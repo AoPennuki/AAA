@@ -1,0 +1,8 @@
+# Preserve the exact upstream bytes recorded in BRIO_SOURCE_REUSE.json.
+source/Brio.Upstream/Appearance/** -text whitespace=-blank-at-eof
+source/Brio.Upstream/GearSelector.cs -text whitespace=-blank-at-eof
+source/Brio.Upstream/ImBrio.Color.cs -text whitespace=-blank-at-eof
+source/Brio.Upstream/ImBrio.IconSelect.cs -text whitespace=-blank-at-eof
+source/Brio.Upstream/Appearance/HumanData.cs -text whitespace=-blank-at-eof,-blank-at-eol
+
+source/Brio.Upstream/Data/NpcNames.json -text whitespace=-blank-at-eof,-blank-at-eol

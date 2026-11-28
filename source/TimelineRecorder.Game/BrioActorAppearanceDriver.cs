@@ -1,0 +1,271 @@
+// Native field assignments and redraw sequence extracted from Brio 0.8.0.12
+// ActorAppearance.FromCharacter, ActorAppearanceService.SetCharacterAppearance
+// and ActorRedrawService (GPL-3.0). The shader partial applies the original
+// Brio native color override; target lock/revert compatibility uses the original
+// Glamourer flow. Broader optional mod services remain separate work.
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using Dalamud.Plugin.Services;
+using Dalamud.Game.ClientState.Objects.Types;
+using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using Brio.Game.Actor.Appearance;
+using TimelineRecorder.Timeline;
+
+namespace TimelineRecorder.Game;
+public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceDriver
+{
+	private sealed class Owned
+	{
+		public ActorBinding Binding=null!;public nint Address;public ActorAppearance Original,Last;public AppearanceImportOptions Options;public ModelShaderOverride? OriginalShaders;
+	}
+	private sealed class Redraw
+	{
+		public ActorBinding Binding=null!;public nint Address;public int Ticks;public bool Enabled;public ActorAppearance Desired;
+		public bool GlamourerRevert,GlamourerHandled,GlamourerSucceeded=true;public int GlamourerDelay;
+	}
+	private readonly IClientState client;private readonly IObjectTable objects;private readonly IPluginLog log;
+	private readonly IFramework? framework;
+	private readonly BrioGlamourerCompatibility? glamourer;
+	private readonly Func<ActorBinding,nint>? resolveFixture;
+	private readonly Dictionary<string,Owned> manual=new(),playback=new();
+	private readonly Dictionary<string,Redraw> redraws=new();
+	private uint territory;private bool logged,disposed;
+	public string Status {get;private set;}="尚未读取角色外观。";
+	public event Action<ActorBinding>? ModelRedrawn;
+	public bool IsRedrawing(ActorBinding binding)=>redraws.Count!=0&&redraws.ContainsKey(Key(binding));
+	public BrioActorAppearanceDriver(IClientState client,IObjectTable objects,IPluginLog log,Func<ActorBinding,nint>? resolve=null,IFramework? framework=null,BrioGlamourerCompatibility? glamourer=null,ISigScanner? scanner=null,IGameInteropProvider? interop=null)
+	{modelScanner=scanner;modelInterop=interop;this.client=client;this.objects=objects;this.log=log;this.framework=framework;this.glamourer=glamourer;resolveFixture=resolve;territory=client.TerritoryType;logged=client.IsLoggedIn;}
+	private static string Key(ActorBinding b)=>$"{b.GameObjectId}:{b.EntityId}:{b.ObjectIndex}:{b.DataId}";
+	private Character* Resolve(ActorBinding b)
+	{
+		if(disposed||(!client.IsLoggedIn&&!client.IsGPosing))return null;
+		if(resolveFixture!=null)return (Character*)resolveFixture(b);
+		return ActorResolver.Resolve(b,objects) is ICharacter c&&ActorResolver.SameLifetime(b,c)?(Character*)c.Address:null;
+	}
+	public bool TryRead(ActorBinding binding,out ActorAppearance appearance)
+	{
+		appearance=new();var native=Resolve(binding);if(native==null)return false;
+		appearance.ModelCharaId=native->ModelContainer.ModelCharaId;
+		appearance.Customize=*(ActorCustomize*)&native->DrawData.CustomizeData;
+		fixed(EquipmentModelId* slots=native->DrawData.EquipmentModelIds)appearance.Equipment=*(ActorEquipment*)slots;
+		appearance.Weapons.MainHand=native->DrawData.Weapon(DrawDataContainer.WeaponSlot.MainHand).ModelId;
+		appearance.Weapons.OffHand=native->DrawData.Weapon(DrawDataContainer.WeaponSlot.OffHand).ModelId;
+		appearance.Facewear=native->DrawData.GlassesIds[0];appearance.ExtendedAppearance.Transparency=native->Alpha;
+		appearance.Runtime.IsHatHidden=native->DrawData.IsHatHidden;
+		appearance.Runtime.IsVisorToggled=native->DrawData.IsVisorToggled;
+		appearance.Runtime.IsVieraEarsHidden=native->DrawData.VieraEarsHidden;
+		appearance.Runtime.IsMainHandHidden=native->DrawData.Weapon(DrawDataContainer.WeaponSlot.MainHand).IsHidden;
+		appearance.Runtime.IsOffHandHidden=native->DrawData.Weapon(DrawDataContainer.WeaponSlot.OffHand).IsHidden;
+		appearance.Runtime.IsPropHandHidden=native->DrawData.Weapon(DrawDataContainer.WeaponSlot.System).IsHidden;
+        if(TryReadWeaponVisibility(binding,out var weaponFlags)){appearance.Runtime.IsMainHandHidden=weaponFlags.MainHidden;appearance.Runtime.IsOffHandHidden=weaponFlags.OffHidden;appearance.Runtime.IsPropHandHidden=weaponFlags.PropHidden;}
+		return true;
+	}
+	private static bool SameBase(ActorAppearance a,ActorAppearance b)=>a.ModelCharaId==b.ModelCharaId && a.Customize.Equals(b.Customize) && a.Equipment.Equals(b.Equipment) && a.Weapons.Equals(b.Weapons) && a.Facewear==b.Facewear && a.Runtime.Equals(b.Runtime) && a.ExtendedAppearance.Transparency==b.ExtendedAppearance.Transparency;
+	private static readonly AppearanceImportOptions[] Channels=[AppearanceImportOptions.Customize,AppearanceImportOptions.Equipment,AppearanceImportOptions.Weapon,AppearanceImportOptions.ExtendedAppearance];
+	private static bool SameChannel(ActorAppearance a,ActorAppearance b,AppearanceImportOptions channel)=>channel switch
+	{
+		AppearanceImportOptions.Customize=>a.ModelCharaId==b.ModelCharaId&&a.Customize.Equals(b.Customize),
+		AppearanceImportOptions.Equipment=>a.Equipment.Equals(b.Equipment)&&a.Facewear==b.Facewear,
+		AppearanceImportOptions.Weapon=>a.Weapons.Equals(b.Weapons),
+		_=>a.Runtime.Equals(b.Runtime)&&a.ExtendedAppearance.Transparency==b.ExtendedAppearance.Transparency
+	};
+	private static ActorAppearance CopyChannel(ActorAppearance from,ActorAppearance into,AppearanceImportOptions channel)
+	{
+		switch(channel)
+		{
+		case AppearanceImportOptions.Customize:into.ModelCharaId=from.ModelCharaId;into.Customize=from.Customize;break;
+		case AppearanceImportOptions.Equipment:into.Equipment=from.Equipment;into.Facewear=from.Facewear;break;
+		case AppearanceImportOptions.Weapon:into.Weapons=from.Weapons;break;
+		default:into.Runtime=from.Runtime;into.ExtendedAppearance=from.ExtendedAppearance;break;
+		}
+		return into;
+	}
+	public bool TryReadBaseAppearance(ActorBinding binding,out ActorAppearance appearance)
+	{
+		UpdateScene();
+		if(!TryRead(binding,out appearance))return false;
+		if(playback.Count!=0 && playback.TryGetValue(Key(binding),out var state) && (nint)Resolve(binding)==state.Address)
+			foreach(var channel in Channels)if(state.Options.HasFlag(channel)&&SameChannel(appearance,state.Last,channel))appearance=CopyChannel(state.Original,appearance,channel);
+		return true;
+	}
+	public static bool IsValidModelId(int id) {if(id==0)return true;if(id<0)return false;var sheet=global::Brio.Resources.GameDataProvider.Instance.GetExcelSheet<Lumina.Excel.Sheets.ModelChara>();return sheet.TryGetRow((uint)id,out var row)&&row.Type is >=1 and <=3&&row.Model!=0;}
+	public bool TryApply(ActorBinding binding,ActorAppearance appearance,AppearanceImportOptions options,bool temporary=false)
+	{
+		UpdateScene();
+		if(!temporary)Reset(binding,temporaryOnly:true);
+		if(!TryRead(binding,out var existing))return false;
+		if(options.HasFlag(AppearanceImportOptions.Customize))
+		{
+			if(appearance.ModelCharaId<0){Status="模型 ID 不能为负数。";return false;}
+			if(resolveFixture==null&&appearance.ModelCharaId!=0&&!IsValidModelId(appearance.ModelCharaId)){Status="模型 ID 不存在或没有可绘制模型，已拒绝写入。";return false;}
+            if(resolveFixture==null&&appearance.ModelCharaId!=0&&!EnsureNpcModelSupport())return false;
+			if(appearance.ModelCharaId==0)
+			{
+				if((byte)appearance.Customize.Race is <1 or >8 || (byte)appearance.Customize.Gender>1){Status="种族或性别参数无效。";return false;}
+				try{AppearanceSanitizer.SanitizeAppearance(ref appearance,existing);}
+				catch(Exception e){Status="无法读取 Brio 原生捏脸菜单："+e.Message;return false;}
+				// Anamnesis ActorCustomizeMemory.Race uses this same race-feature reset.
+				if(existing.Customize.Race!=appearance.Customize.Race && appearance.Customize.Race is Races.Hyur or Races.Roegadyn)appearance.Customize.RaceFeatureType=1;
+			}
+		}
+		else {appearance.ModelCharaId=existing.ModelCharaId;appearance.Customize=existing.Customize;}
+		if(!options.HasFlag(AppearanceImportOptions.Equipment)){appearance.Equipment=existing.Equipment;appearance.Facewear=existing.Facewear;}
+		if(!options.HasFlag(AppearanceImportOptions.Weapon))appearance.Weapons=existing.Weapons;
+		if(!options.HasFlag(AppearanceImportOptions.ExtendedAppearance)){appearance.ExtendedAppearance=existing.ExtendedAppearance;appearance.Runtime=existing.Runtime;}
+		if(!float.IsFinite(appearance.ExtendedAppearance.Transparency) || appearance.ExtendedAppearance.Transparency<0 || appearance.ExtendedAppearance.Transparency>3)return false;
+		if(SameBase(existing,appearance))return true;
+		var owners=temporary?playback:manual;string key=Key(binding);
+		var address=(nint)Resolve(binding);
+		if(!owners.TryGetValue(key,out var state) || state.Address!=address)
+		{
+			owners[key]=state=new(){Binding=CopyBinding(binding),Address=address,Original=existing,Last=existing};
+			if(temporary&&options.HasFlag(AppearanceImportOptions.Customize)&&TryReadShaders(binding,out var originalColors))state.OriginalShaders=originalColors;
+		}
+		foreach(var channel in Channels)
+			if(options.HasFlag(channel)&&(!state.Options.HasFlag(channel)||!SameChannel(existing,state.Last,channel)))state.Original=CopyChannel(existing,state.Original,channel);
+		state.Options|=options;
+		try
+		{
+			state.Last=appearance;Write(binding,appearance);
+			Status="已写入 Brio 原生捏脸、装备及武器参数，等待模型重绘。";return true;
+		}
+		catch(Exception e){Status="外观应用失败："+e.Message;log.Warning(e,"Brio base appearance application failed");return false;}
+	}
+	private void Write(ActorBinding binding,ActorAppearance appearance)
+	{
+		var native=Resolve(binding);if(native==null)throw new InvalidOperationException("Actor is unavailable.");
+		bool compatibilityRevert=false;
+		if(glamourer!=null&&TryRead(binding,out var before))
+		{
+			bool customizeChanged=before.ModelCharaId!=appearance.ModelCharaId||!before.Customize.Equals(appearance.Customize);
+			bool equipmentChanged=!before.Equipment.Equals(appearance.Equipment)||before.Facewear!=appearance.Facewear;
+			if(!glamourer.BeforeWrite(binding,customizeChanged,equipmentChanged,out compatibilityRevert))throw new InvalidOperationException(glamourer.Status);
+		}
+		string key=Key(binding);
+		redraws.TryGetValue(key,out var pending);
+		if(resolveFixture==null&&(pending==null||pending.Enabled))native->GameObject.DisableDraw();
+		native->ModelContainer.ModelCharaId=appearance.ModelCharaId;
+		fixed(byte* dest=native->DrawData.CustomizeData.Data)Buffer.MemoryCopy(appearance.Customize.Data,dest,26,26);
+		fixed(EquipmentModelId* slots=native->DrawData.EquipmentModelIds)*(ActorEquipment*)slots=appearance.Equipment;
+		native->DrawData.Weapon(DrawDataContainer.WeaponSlot.MainHand).ModelId=appearance.Weapons.MainHand;
+		native->DrawData.Weapon(DrawDataContainer.WeaponSlot.OffHand).ModelId=appearance.Weapons.OffHand;
+		native->DrawData.GlassesIds[0]=appearance.Facewear;native->Alpha=appearance.ExtendedAppearance.Transparency;
+		WriteRuntimeFlags(native,appearance);
+		if(resolveFixture==null)
+		{
+			if(pending!=null&&!pending.Enabled&&pending.Address==(nint)native){pending.Desired=appearance;pending.GlamourerRevert|=compatibilityRevert;}
+			else redraws[key]=new(){Binding=CopyBinding(binding),Address=(nint)native,Desired=appearance,GlamourerRevert=compatibilityRevert};
+		}
+	}
+	private static ActorBinding CopyBinding(ActorBinding b)=>new(){Source=b.Source,Name=b.Name,ObjectKind=b.ObjectKind,GameObjectId=b.GameObjectId,EntityId=b.EntityId,DataId=b.DataId,ObjectIndex=b.ObjectIndex};
+	private static void WriteRuntimeFlags(Character* native,ActorAppearance appearance)
+	{
+		native->DrawData.IsHatHidden=appearance.Runtime.IsHatHidden;
+		native->DrawData.IsVisorToggled=appearance.Runtime.IsVisorToggled;
+		native->DrawData.VieraEarsHidden=appearance.Runtime.IsVieraEarsHidden;
+		native->DrawData.Weapon(DrawDataContainer.WeaponSlot.MainHand).IsHidden=appearance.Runtime.IsMainHandHidden;
+		native->DrawData.Weapon(DrawDataContainer.WeaponSlot.OffHand).IsHidden=appearance.Runtime.IsOffHandHidden;
+		native->DrawData.Weapon(DrawDataContainer.WeaponSlot.System).IsHidden=appearance.Runtime.IsPropHandHidden;
+	}
+	private static void ApplyAfterRedraw(Character* native,ActorAppearance appearance)
+	{
+		// Same post-redraw setters as Brio ActorAppearanceService.
+		native->DrawData.IsHatHidden=!appearance.Runtime.IsHatHidden;
+		native->DrawData.HideHeadgear(0,appearance.Runtime.IsHatHidden);
+		native->DrawData.SetVisor(appearance.Runtime.IsVisorToggled);
+		native->DrawData.HideVieraEars(appearance.Runtime.IsVieraEarsHidden);
+		native->DrawData.SetGlasses(0,appearance.Facewear);
+		WriteRuntimeFlags(native,appearance);native->Alpha=appearance.ExtendedAppearance.Transparency;
+	}
+	public void Reset(ActorBinding binding,bool temporaryOnly=false)
+	{
+		if(!temporaryOnly){RestoreWeaponVisibility(binding);ResetShaders(binding);ResetDataPath(binding);}
+		Restore(playback,binding);if(!temporaryOnly)Restore(manual,binding);
+	}
+	private void Restore(Dictionary<string,Owned> owners,ActorBinding binding)
+	{
+		string key=Key(binding);if(!owners.Remove(key,out var owned))return;
+		if((nint)Resolve(owned.Binding)!=owned.Address||!TryRead(owned.Binding,out var current))return;
+		var restored=current;
+		foreach(var channel in Channels)if(owned.Options.HasFlag(channel)&&SameChannel(current,owned.Last,channel))restored=CopyChannel(owned.Original,restored,channel);
+		if(!SameBase(current,restored))
+			try{Write(owned.Binding,restored);}
+			catch(Exception error){Status="外观恢复未完成："+error.Message;log.Warning(error,"Brio appearance restore failed for actor {Index}",binding.ObjectIndex);}
+	}
+	public void ResetAll(bool temporaryOnly=false)
+	{
+		foreach(var state in playback.Values.ToArray())Restore(playback,state.Binding);
+		if(!temporaryOnly){foreach(var weapon in weaponVisibility.Values.ToArray())RestoreWeaponVisibility(weapon.Binding);foreach(var path in dataPaths.Values.ToArray())ResetDataPath(path.Binding);foreach(var shader in shaders.Values.ToArray())ResetShaders(shader.Binding);foreach(var state in manual.Values.ToArray())Restore(manual,state.Binding);}
+	}
+	private void UpdateScene()
+	{
+		if(territory!=client.TerritoryType || logged&&!client.IsLoggedIn){manual.Clear();playback.Clear();redraws.Clear();shaders.Clear();dataPaths.Clear();visibility.Clear();weaponVisibility.Clear();}
+		territory=client.TerritoryType;logged=client.IsLoggedIn;
+	}
+	public void Update()
+	{
+		if(disposed)return;UpdateScene();UpdateShaders();UpdateDataPaths();UpdateWeaponVisibility();
+		foreach(var pair in redraws.ToArray())
+		{
+			var job=pair.Value;var native=Resolve(job.Binding);
+			if(native==null || (nint)native!=job.Address){redraws.Remove(pair.Key);continue;}
+			if(++job.Ticks<2)continue;
+			if(job.GlamourerDelay>0){job.GlamourerDelay--;continue;}
+			if(!job.Enabled && native->GameObject.IsReadyToDraw()){native->GameObject.EnableDraw();job.Enabled=true;}
+			if(job.Enabled && native->GameObject.DrawObject!=null && native->GameObject.DrawObject->IsVisible)
+			{
+				if(job.GlamourerRevert&&!job.GlamourerHandled)
+				{
+					job.GlamourerHandled=true;
+					job.GlamourerSucceeded=glamourer!.AfterRedraw(job.Binding,out int waitTicks);
+					// Original RunOnTick(5), then WaitForDrawing(dontStartFor:2).
+					if(waitTicks>0){job.GlamourerDelay=waitTicks+2;continue;}
+				}
+				redraws.Remove(pair.Key);
+				try{ApplyAfterRedraw(native,job.Desired);ReapplyShaders(job.Binding);if(dataPaths.TryGetValue(pair.Key,out var path)){path.Pending=true;path.Ticks=0;ApplyDataPath(path);}Status=job.GlamourerSucceeded?"角色外观重绘完成。":glamourer!.Status;ModelRedrawn?.Invoke(job.Binding);}
+				catch(Exception e){Status="模型已重绘，外观后处理失败："+e.Message;log.Warning(e,"Brio appearance post-redraw failed");}
+			}
+			else if(job.Ticks>100){redraws.Remove(pair.Key);if(native->GameObject.IsReadyToDraw())native->GameObject.EnableDraw();Status="外观重绘超时，未确认显示完成。";}
+		}
+        UpdateVisibility();
+	}
+	public void Dispose()
+	{
+		if(disposed)return;UpdateScene();ResetAll();RestoreVisibility();
+		foreach(var job in redraws.Values)
+		{
+			if(framework!=null){job.Ticks=0;_ = framework.RunOnTick(()=>FinishRestoreAfterUnload(job),delayTicks:2);}
+			else{var native=Resolve(job.Binding);if(native!=null&&native->GameObject.IsReadyToDraw())native->GameObject.EnableDraw();}
+		}
+		redraws.Clear();manual.Clear();playback.Clear();npcKindHook?.Dispose();npcKindHook=null;disposed=true;
+	}
+	private void FinishRestoreAfterUnload(Redraw job)
+	{
+		// Brio's bounded DrawWhenReady sequence must finish a restore even if the
+		// plugin UI has unloaded. Resolve the original lifetime before every step.
+		if(!client.IsLoggedIn||client.TerritoryType!=territory)return;
+		if(ActorResolver.Resolve(job.Binding,objects) is not ICharacter actor||actor.Address!=job.Address||!ActorResolver.SameLifetime(job.Binding,actor))return;
+		var native=(Character*)actor.Address;
+		try
+		{
+			if(job.GlamourerDelay>0)job.GlamourerDelay--;
+			else
+			{
+				if(!job.Enabled&&native->GameObject.IsReadyToDraw()){native->GameObject.EnableDraw();job.Enabled=true;}
+				if(job.Enabled&&native->GameObject.DrawObject!=null&&native->GameObject.DrawObject->IsVisible)
+				{
+					if(job.GlamourerRevert&&!job.GlamourerHandled)
+					{
+						job.GlamourerHandled=true;job.GlamourerSucceeded=glamourer!.AfterRedraw(job.Binding,out int waitTicks);
+						if(waitTicks>0)job.GlamourerDelay=waitTicks+2;
+					}
+					if(job.GlamourerDelay==0){ApplyAfterRedraw(native,job.Desired);return;}
+				}
+			}
+			if(++job.Ticks<100)_ = framework!.RunOnTick(()=>FinishRestoreAfterUnload(job));
+			else log.Warning("Brio appearance restore timed out while unloading actor {Index}.",job.Binding.ObjectIndex);
+		}
+		catch(Exception e){log.Warning(e,"Brio appearance restore after unload failed");}
+	}
+}
