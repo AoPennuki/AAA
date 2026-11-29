@@ -1,0 +1,26 @@
+{
+  "director": {
+    "checksPassed": 176,
+    "probeDllMatchesPackage": true,
+    "status": "PASS"
+  },
+  "gameVersion": "CN 7.58 / 2026.11.03.0000.0000",
+  "build": {
+    "configuration": "Release",
+    "errors": 0,
+    "mapTools": "hidden",
+    "nativeMapReload": "disabled"
+  },
+  "release": "AAA 3.0.5.1 R40 Public Preview",
+  "inGameR40": {
+    "environment": "NOT RUN",
+    "actorUndo": "NOT RUN",
+    "twoIndependentNetworkGameClients": "NOT RUN"
+  },
+  "date": "2026-11-30",
+  "publicWssR40": {
+    "status": "NOT RUN for this DLL",
+    "report": "public-probe.log"
+  },
+  "dllSha256": "96A46483137FAEB139D8DF38637131FC28042E9BE0526479A283D6B38A944EFB"
+}

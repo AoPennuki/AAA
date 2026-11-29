@@ -1,0 +1,12 @@
+{
+  "Author": "AoPennuki",
+  "Name": "AAA R40 - 动画批发",
+  "Punchline": "游戏内分镜与动画时间轴 / In-game shot and animation timeline",
+  "Description": "AAA R40 公开预览 / R40 public preview",
+  "InternalName": "TimelineRecorder",
+  "AssemblyVersion": "3.0.5.1",
+  "ApplicableVersion": "2026.11.03.0000.0000",
+  "DalamudApiLevel": 15,
+  "EffectiveApiLevel": 15,
+  "Tags": ["相机", "时间轴", "关键帧", "动画", "导演", "CN", "EN"]
+}

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../source/TimelineRecorder.Mirror/MirrorProtocol.cs" Link="MirrorProtocol.cs" />
+    <Compile Include="../mirror-transport/*.cs" Link="V3/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

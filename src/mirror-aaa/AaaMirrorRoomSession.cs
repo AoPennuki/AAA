@@ -1,0 +1,321 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using TimelineRecorder.Entities;
+using TimelineRecorder.Mirror.V3;
+using TimelineRecorder.Recording;
+using TimelineRecorder.Timeline;
+
+namespace TimelineRecorder.Mirror.Aaa;
+
+public enum AaaMirrorMountStatus { Bound, PairCodeUnavailable, NotApproved, TargetUnavailable, RoomClosed }
+public sealed record AaaMirrorMountResult(AaaMirrorMountStatus Status, Guid? RoleId = null);
+public sealed record AaaMirrorPublication(MirrorWriteResult? LastWrite, Exception? Fault);
+
+// The host owns the controller thread. Native operations start there, while the relay handles all approvals.
+public sealed partial class AaaMirrorRoomSession : IAsyncDisposable
+{
+    private sealed record Published(TimelineActorEntity Actor, AaaMirrorActorFeed Feed);
+    private sealed record Mount(TimelineActorEntity Actor, Func<string> ReadRig, Task<Guid?> Pairing,
+        CancellationToken Cancellation)
+    {
+        internal TaskCompletionSource<AaaMirrorMountResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+    private sealed record ApprovalCheck(Mount[] Mounts, MirrorRoomRoleAccess? Access);
+
+    private readonly TimelineController editor;
+    private readonly MirrorActorPublisherSession publisher;
+    private readonly TimeProvider clock;
+    private readonly CancellationTokenSource stopping = new();
+    private readonly Dictionary<Guid, Published> publications = [];
+    private readonly Dictionary<Guid, Task> withdrawals = [];
+    private readonly Dictionary<TimelineActorEntity, Mount> mounts = [];
+    private Task<ApprovalCheck>? approvalCheck;
+    private long? lastApprovalCheck;
+    private string? layout;
+    private bool disposed;
+
+    private AaaMirrorRoomSession(TimelineController editor, MirrorActorPublisherSession publisher, MirrorRoomMember member,
+        AaaMirrorActorReceiver receiver, TimeProvider clock)
+    {
+        this.editor = editor;
+        this.publisher = publisher;
+        this.clock = clock;
+        Member = member;
+        Receiver = receiver;
+    }
+
+    public MirrorRoomHost? Host => publisher.RoomAccess;
+    public MirrorRoomMember Member { get; }
+    public AaaMirrorActorReceiver Receiver { get; }
+    public Exception? Fault => publisher.Fault ?? Receiver.Fault;
+    public Exception? LastControlFault { get; private set; }
+
+    public Task<MirrorProjectEditor> OpenProjectEditorAsync(CancellationToken cancellation = default)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        return MirrorProjectEditor.ConnectRoomAsync(Member, cancellation);
+    }
+
+    public static async Task<AaaMirrorRoomSession> OpenHostAsync(TimelineController editor, Uri relay,
+        Func<ushort, bool>? hasAnimation = null, TimeProvider? clock = null, CancellationToken cancellation = default)
+    {
+        var publisher = await MirrorActorPublisherSession.OpenRoomAsync(relay, cancellation).ConfigureAwait(false);
+        return await OpenAsync(editor, publisher, publisher.RoomAccess!.Member, hasAnimation, clock, cancellation).ConfigureAwait(false);
+    }
+
+    public static async Task<AaaMirrorRoomSession> OpenMemberAsync(TimelineController editor, MirrorRoomMember approvedMember,
+        Func<ushort, bool>? hasAnimation = null, TimeProvider? clock = null, CancellationToken cancellation = default)
+    {
+        var publisher = await MirrorActorPublisherSession.OpenMemberAsync(approvedMember, cancellation).ConfigureAwait(false);
+        return await OpenAsync(editor, publisher, approvedMember, hasAnimation, clock, cancellation).ConfigureAwait(false);
+    }
+
+    private static async Task<AaaMirrorRoomSession> OpenAsync(TimelineController editor, MirrorActorPublisherSession publisher,
+        MirrorRoomMember member, Func<ushort, bool>? hasAnimation, TimeProvider? clock, CancellationToken cancellation)
+    {
+        AaaMirrorRoomSession? session = null;
+        try
+        {
+            var receiver = await AaaMirrorActorReceiver.OpenRoomAsync(editor, member, [],
+                role => session?.ResolvePublishedActor(role), hasAnimation, clock, cancellation).ConfigureAwait(false);
+            return session = new(editor, publisher, member, receiver, clock ?? TimeProvider.System);
+        }
+        catch
+        {
+            await publisher.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public bool TryPublishActor(Guid role, TimelineActorEntity actor, string rigId, IReadOnlyList<ActorBoneId> bones,
+        int updatesPerSecond = 20, bool editableRoot = false, bool bufferedLive = false)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (Receiver.Completion.IsCompleted || Fault is not null || publications.ContainsKey(role) ||
+            withdrawals.TryGetValue(role, out var removal) && !removal.IsCompleted || !editor.TryReserveMirrorSource(actor))
+            return false;
+        AaaMirrorActorSource? source = null;
+        try
+        {
+            source = new AaaMirrorActorSource(editor, actor, ResolveNativeRole);
+            var feed = new AaaMirrorActorFeed(publisher, source, role, rigId, bones, updatesPerSecond, clock)
+                { EditableRoot = editableRoot, LivePublisher = bufferedLive ? publisher : null };
+            publications.Add(role, new(actor, feed));
+            return true;
+        }
+        catch
+        {
+            try { source?.Dispose(); }
+            finally { editor.ReleaseMirrorSource(actor); }
+            throw;
+        }
+    }
+
+    internal (long Sent, long Accepted) ReadLiveCounts(Guid role) =>
+        publications.TryGetValue(role, out var current) ? current.Feed.ReadLiveCounts() : default;
+
+    internal (MirrorSourceProgress Progress, MirrorActorReadStatus ReadStatus, MirrorWriteResult? Receipt, Exception? Fault)?
+        ReadPublicationStatus(Guid role) => publications.TryGetValue(role, out var current)
+            ? (current.Feed.Progress, current.Feed.ReadStatus, current.Feed.LastWrite, current.Feed.Fault) : null;
+
+    internal Task<MirrorWriteResult> PatchRootAsync(Guid role, long profile, long property, JsonElement payload,
+        CancellationToken cancellation) => publisher.PatchActorAsync(role, profile, property, payload, cancellation);
+
+    public AaaMirrorPublication? GetPublication(Guid role) => publications.TryGetValue(role, out var selected)
+        ? new(selected.Feed.LastWrite, selected.Feed.Fault) : null;
+
+    public bool SetPublishedRig(Guid role, string rigId, IReadOnlyList<ActorBoneId> bones)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (!publications.TryGetValue(role, out var selected)) return false;
+        selected.Feed.SetRig(rigId, bones);
+        return true;
+    }
+
+    public Task StopPublishingAsync(Guid role)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        return Withdraw(role);
+    }
+
+    internal Task YieldControl(Guid role) => Withdraw(role, false);
+
+    private Task Withdraw(Guid role, bool remove = true)
+    {
+        if (!publications.Remove(role, out var selected))
+            return withdrawals.GetValueOrDefault(role) ?? Task.CompletedTask;
+        try { return withdrawals[role] = CloseFeedAsync(role, selected.Feed, remove); }
+        finally { editor.ReleaseMirrorSource(selected.Actor); }
+    }
+
+    private async Task CloseFeedAsync(Guid role, AaaMirrorActorFeed feed, bool remove)
+    {
+        await feed.CloseAsync(remove).ConfigureAwait(false);
+        if (!remove) await publisher.ForgetProfileAsync(role).ConfigureAwait(false);
+    }
+
+    // Completion reports the result after Advance receives the role and binds the explicitly selected virtual unit.
+    public Task<AaaMirrorMountResult> RequestMountAsync(string roleCode, TimelineActorEntity target, Func<string> readRig,
+        CancellationToken cancellation = default)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(readRig);
+        cancellation.ThrowIfCancellationRequested();
+        if (Receiver.Completion.IsCompleted) return Task.FromResult(new AaaMirrorMountResult(AaaMirrorMountStatus.RoomClosed));
+        if (!editor.CanSelectMirrorTarget(target)) return Task.FromResult(new AaaMirrorMountResult(AaaMirrorMountStatus.TargetUnavailable));
+        if (mounts.ContainsKey(target)) throw new InvalidOperationException("This virtual actor already has a pending pairing.");
+        var mount = new Mount(target, readRig, RequestPairAsync(roleCode, cancellation), cancellation);
+        mounts.Add(target, mount);
+        return mount.Result.Task;
+    }
+
+    private async Task<Guid?> RequestPairAsync(string code, CancellationToken cancellation)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(stopping.Token, cancellation);
+        return await Member.RequestRolePairAsync(code, stop.Token).ConfigureAwait(false);
+    }
+
+    public IReadOnlyDictionary<Guid, MirrorActorPlaybackStatus> Advance(DateTimeOffset relayTime, string? loadedLayout,
+        Func<TimelineActorEntity, bool>? poseMode = null)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        layout = loadedLayout;
+        var status = Receiver.Advance(relayTime, loadedLayout);
+        AdvanceMounts();
+        AdvanceImport(loadedLayout);
+        foreach (var (role, selected) in publications.ToArray())
+        {
+            if (Receiver.Completion.IsCompleted || !editor.HasMirrorSource(selected.Actor)) _ = Withdraw(role);
+            else selected.Feed.Advance(loadedLayout, poseMode?.Invoke(selected.Actor) == true);
+        }
+        foreach (var (role, withdrawal) in withdrawals.Where(entry => entry.Value.IsCompleted).ToArray())
+        {
+            if (withdrawal.Exception is { } error) LastControlFault = error.GetBaseException();
+            withdrawals.Remove(role);
+        }
+        AdvanceSharedScene(loadedLayout);
+        AdvanceSharedTimeline();
+        return status;
+    }
+
+    private void AdvanceMounts()
+    {
+        if (approvalCheck is { IsCompleted: true } check)
+        {
+            approvalCheck = null;
+            if (check.IsCompletedSuccessfully)
+            {
+                LastControlFault = null;
+                foreach (var mount in check.Result.Mounts)
+                {
+                    if (mounts.GetValueOrDefault(mount.Actor) != mount) continue;
+                    var role = mount.Pairing.Result!.Value;
+                    if (check.Result.Access is { } access && !access.Approved.Contains(role) && !access.Pending.Contains(role))
+                        Finish(mount, AaaMirrorMountStatus.NotApproved, role);
+                }
+            }
+            else if (check.Exception is { } error) LastControlFault = error.GetBaseException();
+        }
+
+        var waiting = new List<Mount>();
+        foreach (var mount in mounts.Values.ToArray())
+        {
+            if (!mount.Pairing.IsCompleted) continue;
+            if (mount.Pairing.Exception is { } error)
+            {
+                mounts.Remove(mount.Actor);
+                mount.Result.TrySetException(error.InnerExceptions);
+            }
+            else if (mount.Pairing.IsCanceled || mount.Cancellation.IsCancellationRequested)
+            {
+                mounts.Remove(mount.Actor);
+                mount.Result.TrySetCanceled(mount.Cancellation);
+            }
+            else if (Receiver.Completion.IsCompleted) Finish(mount, AaaMirrorMountStatus.RoomClosed);
+            else if (mount.Pairing.Result is not { } role) Finish(mount, AaaMirrorMountStatus.PairCodeUnavailable);
+            else if (!editor.CanSelectMirrorTarget(mount.Actor)) Finish(mount, AaaMirrorMountStatus.TargetUnavailable, role);
+            else if (Receiver.View.Actors.ContainsKey(role))
+                Finish(mount, Receiver.TryBind(role, mount.Actor, mount.ReadRig)
+                    ? AaaMirrorMountStatus.Bound : AaaMirrorMountStatus.TargetUnavailable, role);
+            else waiting.Add(mount);
+        }
+
+        long now = clock.GetTimestamp();
+        if (waiting.Count == 0 || approvalCheck is not null ||
+            lastApprovalCheck is { } last && clock.GetElapsedTime(last, now) < TimeSpan.FromSeconds(1)) return;
+        lastApprovalCheck = now;
+        approvalCheck = CheckAndFollowAsync(waiting.ToArray(), stopping.Token);
+    }
+
+    private async Task<ApprovalCheck> CheckAndFollowAsync(Mount[] waiting, CancellationToken cancellation)
+    {
+        var access = await Member.GetRoleAccessAsync(cancellation).ConfigureAwait(false);
+        if (access is not null)
+        {
+            var ready = waiting.Select(mount => mount.Pairing.Result!.Value).Distinct().Intersect(access.Approved).ToArray();
+            if (ready.Length != 0) await Receiver.FollowRolesAsync(ready, cancellation).ConfigureAwait(false);
+        }
+        return new(waiting, access);
+    }
+
+    private void Finish(Mount mount, AaaMirrorMountStatus status, Guid? role = null)
+    {
+        mounts.Remove(mount.Actor);
+        if (mount.Cancellation.IsCancellationRequested) mount.Result.TrySetCanceled(mount.Cancellation);
+        else mount.Result.TrySetResult(new(status, role));
+    }
+
+    private ActorBinding? ResolvePublishedActor(Guid role) =>
+        !string.IsNullOrWhiteSpace(layout) && publications.TryGetValue(role, out var selected) &&
+        editor.HasMirrorSource(selected.Actor) ? selected.Actor.Binding : null;
+
+    private Guid? ResolveNativeRole(ulong nativeId)
+    {
+        var local = publications.Keys.Where(role => ResolvePublishedActor(role) is { } binding &&
+            editor.MatchesMirrorActorTarget(binding, nativeId)).Take(2).ToArray();
+        var remote = Receiver.ResolveBoundRole(nativeId);
+        return local.Length == 0 ? remote : local.Length == 1 && remote is null ? local[0] : null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (disposed) return;
+        disposed = true;
+        stopping.Cancel();
+        var controls = mounts.Values.Select(mount => ObserveControlAsync(mount.Pairing)).ToList();
+        controls.Add(CloseProjectWriterAsync());
+        DisableSharedTimeline();
+        try { DetachSharedScene(); }
+        catch (Exception error) { controls.Add(Task.FromException(error)); }
+        if (approvalCheck is { } check) controls.Add(ObserveControlAsync(check));
+        if (batchImport is { } batch)
+        {
+            if (batch.Check is { } importCheck) controls.Add(ObserveControlAsync(importCheck));
+            FinishImport(batch, roomAvailable: false);
+        }
+        foreach (var mount in mounts.Values.ToArray()) Finish(mount, AaaMirrorMountStatus.RoomClosed);
+        foreach (Guid role in publications.Keys.ToArray()) _ = Withdraw(role);
+        var receiverCleanup = Receiver.DisposeAsync().AsTask();
+        try { await Task.WhenAll(withdrawals.Values.Concat(controls).Append(receiverCleanup)).ConfigureAwait(false); }
+        finally
+        {
+            stopping.Dispose();
+            try { await publisher.DisposeAsync().ConfigureAwait(false); }
+            finally
+            {
+                if (Host is null) await ObserveControlAsync(Member.LeaveAsync()).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task ObserveControlAsync(Task operation)
+    {
+        try { await operation.ConfigureAwait(false); }
+        catch (Exception) { /* Closing still releases the other room resources. */ }
+    }
+}
