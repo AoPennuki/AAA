@@ -8,7 +8,18 @@ public sealed partial class TimelineController
 {
 	private readonly IActorSpawnDriver? actorSpawnDriver;
     private readonly HashSet<TimelineActorEntity> transientRoomActors = new();
-    internal void MarkTransientRoomActor(TimelineActorEntity actor) => transientRoomActors.Add(actor);
+    private readonly HashSet<TimelineActorEntity> retainedRoomActors = new();
+    internal void MarkTransientRoomActor(TimelineActorEntity actor)
+    {
+        retainedRoomActors.Remove(actor);
+        transientRoomActors.Add(actor);
+    }
+    internal void MarkRetainedRoomActor(TimelineActorEntity actor)
+    {
+        transientRoomActors.Remove(actor);
+        retainedRoomActors.Add(actor);
+    }
+    internal bool IsRetainedRoomActor(TimelineActorEntity actor) => retainedRoomActors.Contains(actor);
     internal bool IsTransientRoomActor(TimelineActorEntity actor) => transientRoomActors.Contains(actor);
 
 	public bool CanSpawnVirtualActor=>actorSpawnDriver?.CanSpawn==true;
@@ -85,6 +96,8 @@ public sealed partial class TimelineController
 		mirrorTargetReservations.Remove(actor);
 		mirrorSourceReservations.Remove(actor);
 		ClearReceivedMirrorPose(actor);
+		transientRoomActors.Remove(actor);
+		retainedRoomActors.Remove(actor);
 		StopGroupActorPlayback(actor.Id);
         pendingAppearanceRestores.Remove(actor.Id);
 		if(racePlayback.ContainsKey(RaceIdentity(actor.Binding)))

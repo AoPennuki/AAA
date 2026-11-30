@@ -1,5 +1,0 @@
-PASS key undo/redo preserve live model, visibility and virtual binding: undo=True, redo=True, appearance writes=0, visibility writes=0
-PASS bone key undo/redo preserve model and binding: added=True, undo=True, redo=True
-PASS group undo/redo restore visibility without rewriting model: undo=True, redo=True, appearance writes=0
-PASS explicit actor project import still restores appearance on undo/redo: imported=True, undo=True, redo=True
-PASS public DLL: map UI absent=True, environment editor included=True, excluded assets absent=True

@@ -28,6 +28,53 @@ public sealed partial class TimelineController
         else roomActorFrames[actor] = frame;
     }
 
+    internal (ActorTimeline Root, ActorAnimationTimeline Animation) CaptureAuthoredRoomTracks(TimelineActorEntity actor)
+    {
+        var (root, animation) = GroupActorTimelines(actor);
+        return (AuthoredRootClone(root), AuthoredAnimationClone(animation));
+    }
+
+    internal void RestoreRetainedRoomTracks(TimelineActorEntity actor,
+        ActorTimeline? root, ActorAnimationTimeline? animation)
+    {
+        if (!ActorWorkspaceEntries.Contains(actor)) return;
+        if (root != null)
+        {
+            actor.RootTimeline = CloneActorTimeline(root);
+            actor.RootTimeline.Binding = CloneBinding(actor.Binding);
+        }
+        if (animation != null)
+        {
+            actor.AnimationTimeline = CloneActorAnimationTimeline(animation);
+            actor.AnimationTimeline.Binding = CloneBinding(actor.Binding);
+        }
+        if (SelectedActorWorkspaceEntry == actor)
+        {
+            RefreshCurrentEditorsFromSelectedWorkspace();
+            SyncActorStateDuration();
+            SyncActorAnimationStateDuration();
+        }
+        SyncActorWorkspaceDuration();
+    }
+
+    internal bool TryRetainRoomActor(TimelineActorEntity actor, ActorAppearanceArchive appearance)
+    {
+        if (!OwnsMirrorVirtualActor(actor) || !ActorWorkspaceEntries.Contains(actor) ||
+            ReadRoomActorFrame(actor) is not { } frame) return false;
+        actor.SavedAppearance = appearance.Clone();
+        actor.Visible = frame.Visible;
+        if (actor.RootTimeline.Keyframes.Count == 0)
+        {
+            var position = CloneActorFrame(frame.Root);
+            position.Id = NewKeyframeId();
+            position.Time = 0;
+            actor.RootTimeline.Keyframes.Add(position);
+            if (SelectedActorWorkspaceEntry == actor && ActorTimeline.Keyframes.Count == 0)
+                ActorTimeline.Keyframes.Add(CloneActorFrame(position));
+        }
+        return true;
+    }
+
     internal bool ApplySharedVirtualRoot(TimelineActorEntity actor, ActorRootKeyframe frame) =>
         actorSpawnDriver?.Owns(actor.Binding) == true && ActorWorkspaceEntries.Contains(actor) &&
         actorDriver.TryApply(actor.Binding, frame);

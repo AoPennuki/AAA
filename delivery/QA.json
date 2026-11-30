@@ -1,26 +1,42 @@
 {
-  "director": {
-    "checksPassed": 176,
-    "probeDllMatchesPackage": true,
-    "status": "PASS"
+  "inGameR40": {
+    "twoIndependentNetworkGameClients": "NOT RUN",
+    "actorModelAndVfxRendering": "NOT RUN"
   },
+  "release": "AAA 3.0.5.1 R40 room tracks and disconnect retention QA",
+  "dllSha256": "CA145FD0705D692A28E8487B74C38DDACAD4979BC4C91A2ED6506B8CD46C5FC7",
+  "localLoopback": {
+    "checksPassed": 30,
+    "status": "PASS",
+    "includesTransientDisconnect": true
+  },
+  "supportingFiles": [
+    "loopback.log",
+    "director.log"
+  ],
   "gameVersion": "CN 7.58 / 2026.11.03.0000.0000",
   "build": {
     "configuration": "Release",
+    "nativeMapReload": "disabled",
     "errors": 0,
-    "mapTools": "hidden",
-    "nativeMapReload": "disabled"
-  },
-  "release": "AAA 3.0.5.1 R40 Public Preview",
-  "inGameR40": {
-    "environment": "NOT RUN",
-    "actorUndo": "NOT RUN",
-    "twoIndependentNetworkGameClients": "NOT RUN"
+    "mapTools": "hidden"
   },
   "date": "2026-11-30",
-  "publicWssR40": {
-    "status": "NOT RUN for this DLL",
-    "report": "public-probe.log"
+  "director": {
+    "checksPassed": 176,
+    "status": "PASS",
+    "probeDllMatchesPackage": true
   },
-  "dllSha256": "96A46483137FAEB139D8DF38637131FC28042E9BE0526479A283D6B38A944EFB"
+  "publicWssR40": {
+    "report": "public-wss.log",
+    "driver": "Production WSS with substitute game drivers",
+    "checksPassed": 28,
+    "medianDisplayDelayMs": 643,
+    "status": "PASS",
+    "probeDllMatchesPackage": true,
+    "receivingHz": [
+      15.0,
+      19.0
+    ]
+  }
 }

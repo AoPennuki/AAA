@@ -198,6 +198,15 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
     private bool transferring;
     internal void TakeControl() => transferring = true;
 
+    internal bool TryRetain()
+    {
+        if (transferring) return true;
+        if (!hasFrame || !BindingIsCurrent || profile == null || !editor.TryRetainRoomActor(actor, AaaMirrorPayloads.ReadAppearance(profile)))
+            return false;
+        TakeControl();
+        return true;
+    }
+
     public void Release()
     {
         output.Release(transferring);

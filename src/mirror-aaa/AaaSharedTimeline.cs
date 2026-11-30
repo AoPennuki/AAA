@@ -186,6 +186,28 @@ public sealed class AaaSharedTimeline(SceneProjectFile project)
         return new(Ready(key, revision, []), () => Replace(() => project.Director, value => project.Director = value, settings));
     }
 
+    internal static (ActorTimeline? Root, ActorAnimationTimeline? Animation) ReadActorTracks(
+        Guid role, MirrorReplicaView view, IReadOnlyDictionary<Guid, MirrorLocalRole> roles)
+    {
+        if (!roles.TryGetValue(role, out var local)) return default;
+        var slot = new SceneActorSlot { ActorSlot = local.Slot };
+        var slots = new Dictionary<int, SceneActorSlot> { [local.Slot] = slot };
+        bool root = Apply("root");
+        bool animation = Apply("animation");
+        return (root ? slot.RootTimeline : null, animation ? slot.AnimationTimeline : null);
+
+        bool Apply(string lane)
+        {
+            string key = ActorKey(role, lane);
+            if (!view.Project.TryGetValue(key, out var payload) ||
+                !view.ProjectRevisions.TryGetValue(key, out long revision)) return false;
+            var update = PrepareActor(key, revision, MirrorTimelinePayload.Unpack(payload), roles, slots);
+            if (update.Apply is not { } install) return false;
+            install();
+            return true;
+        }
+    }
+
     private static Update PrepareActor(string key, long revision, JsonElement value,
         IReadOnlyDictionary<Guid, MirrorLocalRole> roles, Dictionary<int, SceneActorSlot> slots)
     {
@@ -272,7 +294,7 @@ public sealed class AaaSharedTimeline(SceneProjectFile project)
                 throw Invalid("Shared timeline keys need stable, unique IDs.");
     }
 
-    private static string ActorKey(Guid role, string track)
+    internal static string ActorKey(Guid role, string track)
     {
         if (role == Guid.Empty) throw new ArgumentException("Expected a shared role ID.", nameof(role));
         return ActorPrefix + role.ToString("N") + ":" + track;

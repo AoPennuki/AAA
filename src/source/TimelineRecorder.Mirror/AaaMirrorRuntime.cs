@@ -20,7 +20,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
 {
     internal sealed record View(bool RelayAvailable, bool HasRoom, bool Busy, bool Hosting,
         string? Invitation, string Status, NetworkRoster Roster, Guid MemberId, Guid? PlayerRole = null, bool ShowPreview = false, bool ShowOthers = true,
-        LocalShareView[]? LocalActors = null, SharedObjectView[]? SharedObjects = null, ReceiveView? Receive = null);
+        LocalShareView[]? LocalActors = null, SharedObjectView[]? SharedObjects = null, ReceiveView? Receive = null, int ActorTrackCount = 0);
     internal sealed record LocalShareView(string Id, string Name, bool Paused, bool Published);
     internal sealed record SharedObjectView(string Id, string Name, bool Local, bool Paused = false, bool Published = true);
     internal sealed record ReceiveView(int Announced, int Subscribed, int Showing, bool CanSpawn,
@@ -31,6 +31,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
     private readonly Dictionary<Guid, TimelineActorEntity> actors = [];
     private readonly HashSet<Guid> writing = [];
     private readonly HashSet<Guid> localRoleIds = [];
+    private readonly Dictionary<TimelineActorEntity, Guid> stableLocalRoles = [];
     private readonly HashSet<string> pausedActors = new(StringComparer.Ordinal);
     private long nextActorScan;
     private readonly Dictionary<Guid, string> rigs = [];
@@ -142,16 +143,18 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
     private IEnumerable<TimelineActorEntity> LocalShareActors() =>
         editor.ActorWorkspaceEntries.Where(actor =>
             !ReferenceEquals(editor.LocalMirrorPlayerSource, actor) &&
-            !editor.IsTransientRoomActor(actor) && !editor.IsMirrorActorPinned(actor) &&
+            !editor.IsTransientRoomActor(actor) && !editor.IsRetainedRoomActor(actor) && !editor.IsMirrorActorPinned(actor) &&
             editor.OwnsMirrorVirtualActor(actor));
 
     private void DiscoverLocalActors()
     {
+        foreach (var old in stableLocalRoles.Keys.Where(actor => !editor.ActorWorkspaceEntries.Contains(actor)).ToArray())
+            stableLocalRoles.Remove(old);
         var registered = actors.Where(item => writing.Contains(item.Key)).Select(item => item.Value).ToHashSet();
         foreach (var actor in LocalShareActors())
         {
             if (registered.Contains(actor) || pausedActors.Contains(actor.Id)) continue;
-            var role = Guid.NewGuid();
+            if (!stableLocalRoles.TryGetValue(actor, out var role)) stableLocalRoles.Add(actor, role = Guid.NewGuid());
             if (StartWriting(role, actor)) actors.Add(role, actor);
         }
     }
@@ -192,6 +195,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             {
                 writing.Remove(role);
                 RemovePreview(role);
+                ForgetPublishedActorTracks(role);
                 Observe(room.StopPublishingAsync(role));
                 actors.Remove(role);
                 rigs.Remove(role);
@@ -215,6 +219,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             {
                 (room, invitation) = opened.Result;
                 status = "已连接";
+                room.Receiver.KeepRemoteActors = true;
                 room.EnableRoomScene();
             }
         }
@@ -258,11 +263,12 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             ReportPlayerPipeline(layout, layoutReadiness, playback, now);
             AdvanceObjects(layout);
             AdvanceRootEdits(layout);
+            AdvanceActorTracks(layout, now);
             if (room.Receiver.Completion.IsCompleted || room.Fault != null) Close("连接已断开");
         }
         var current = new View(relay != null, room != null, opening != null || closing != null, room?.Host != null,
             invitation, relay == null ? "正式服务器地址尚未配置" : importNotice ?? actorNotice ?? status, roster, room?.Member.Id ?? Guid.Empty, playerRole, showPreview, showOthers,
-            ActorSnapshot(), ObjectSnapshot(), receive);
+            ActorSnapshot(), ObjectSnapshot(), receive, ReceivedActorTrackCount);
         if (current != view) Volatile.Write(ref view, current);
     }
 
@@ -385,7 +391,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
                     RemoveRemoteActor(role.Id);
                     continue;
                 }
-                session.Receiver.TryBind(role.Id, actor, () => editor.ReadMirrorRigIdentity(actor) ?? "", preview: true);
+                session.Receiver.TryBind(role.Id, actor, () => editor.ReadMirrorRigIdentity(actor) ?? "");
             }
             if (previewPlayer && layout != null)
             {
@@ -412,16 +418,21 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             nextImport.Remove(id); lastImportNotice.Remove(id);
             if (id == playerRole) playerRole = null;
             if (writing.Remove(id)) Observe(session.YieldControl(id));
-            RemoveRemoteActor(id);
-            rigs.Remove(id); listed.Remove(id); localRoleIds.Remove(id);
+            RemoveRemoteActor(id, retain: true);
+            rigs.Remove(id); listed.Remove(id);
+            if (!writing.Contains(id)) localRoleIds.Remove(id);
         }
     }
 
-    private void RemoveRemoteActor(Guid role)
+    private void RemoveRemoteActor(Guid role, bool retain = false)
     {
         if (!actors.Remove(role, out var entry)) return;
+        if (retain) room?.Receiver.KeepActor(role);
         room?.Receiver.Unbind(role);
         if (editor.IsTransientRoomActor(entry)) editor.RemoveMirrorVirtualActor(entry);
+        else if (retain && editor.IsRetainedRoomActor(entry)) RestoreActorTracks(role, entry);
+        receivedTracks.Remove(role);
+        receivedTrackRevisions.Remove(role);
     }
 
     private readonly Dictionary<Guid, string> lastImportNotice = [];
@@ -439,14 +450,15 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
         TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 
     internal void ReleaseOnFramework() => Close("角色同步中断");
-    internal void ShutdownOnFramework() { commands.Clear(); Close("已退出房间"); }
+    internal void ShutdownOnFramework() { commands.Clear(); Close("已退出房间", retain: false); }
 
-    private void Close(string message)
+    private void Close(string message, bool retain = true)
     {
         foreach (var id in previews.Keys.ToArray()) RemovePreview(id);
-        foreach (var id in actors.Keys.Where(id => !writing.Contains(id)).ToArray()) RemoveRemoteActor(id);
+        foreach (var id in actors.Keys.Where(id => !writing.Contains(id)).ToArray()) RemoveRemoteActor(id, retain);
         ClearLiveObjects();
         ClearRootEdits();
+        ClearActorTracks();
         editor.LocalMirrorPlayerSource = null;
         nextImport.Clear(); lastImportNotice.Clear(); playerRole = null;
         showPreview = false; showOthers = true; actorNotice = importNotice = lastPlayerIssue = null; receive = null;
@@ -457,7 +469,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
         if (polling != null) Observe(polling);
         room = null; opening = null; polling = null;
         roster = Empty; invitation = null; status = message; nextPoll = 0;
-        actors.Clear(); listed.Clear(); writing.Clear(); rigs.Clear(); localRoleIds.Clear();
+        actors.Clear(); listed.Clear(); writing.Clear(); rigs.Clear(); localRoleIds.Clear(); stableLocalRoles.Clear();
         pausedActors.Clear(); nextActorScan = 0;
         stop?.Dispose(); stop = null;
     }

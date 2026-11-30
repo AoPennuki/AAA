@@ -247,7 +247,7 @@ public sealed partial class AaaMirrorRoomSession
         }
     }
 
-    private Dictionary<Guid, MirrorLocalRole> ReadSharedSceneRoles()
+    internal Dictionary<Guid, MirrorLocalRole> ReadSharedSceneRoles()
     {
         var roles = new Dictionary<Guid, MirrorLocalRole>();
         var actors = editor.ActorWorkspaceEntries;

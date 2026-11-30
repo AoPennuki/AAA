@@ -520,9 +520,12 @@ public sealed partial class TimelineController
 
     internal bool TryRetainLiveSceneObject(SceneObjectEntry entry)
     {
-        if (!IsLiveSceneMirror(entry) || entry.Kind == SceneObjectKind.ActorVfx ||
-            !sharedSceneObjects.TryGetValue(entry.Id, out var shared) ||
+        if (!IsLiveSceneMirror(entry) || !sharedSceneObjects.TryGetValue(entry.Id, out var shared) ||
             !ReferenceEquals(shared.Entry, entry) || !shared.Ready || !sceneObjects.Contains(entry)) return false;
+        if (entry.Kind == SceneObjectKind.ActorVfx &&
+            (!ActorWorkspaceEntries.Any(actor => actor.Id == entry.CasterActorId) ||
+             !string.IsNullOrEmpty(entry.TargetActorId) && !ActorWorkspaceEntries.Any(actor => actor.Id == entry.TargetActorId)))
+            return false;
         RetainRoomSceneFrame(entry);
         retainedRoomSceneObjects[entry.Id] = entry;
         RemoveSharedSceneObject(entry, preserveLocal: true);

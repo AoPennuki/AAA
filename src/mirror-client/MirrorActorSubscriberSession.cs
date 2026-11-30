@@ -37,6 +37,7 @@ public sealed class MirrorActorSubscriberSession : IAsyncDisposable
     public Guid? RoomId => replica.RoomId;
     public Exception? Fault => Volatile.Read(ref fault);
     public Task Completion => pump;
+    public event Action<Guid>? ActorRemoving;
     public event Action<Guid>? ActorRemoved;
 
     public static Task<MirrorActorSubscriberSession> OpenAsync(Uri relay, string pairCode,
@@ -108,6 +109,7 @@ public sealed class MirrorActorSubscriberSession : IAsyncDisposable
             View = update.View;
             foreach (var role in actors.Keys.Where(role => !View.Actors.ContainsKey(role)).ToArray())
             {
+                ActorRemoving?.Invoke(role);
                 actors[role].Reset();
                 actors.Remove(role);
                 ActorRemoved?.Invoke(role);
@@ -180,7 +182,11 @@ public sealed class MirrorActorSubscriberSession : IAsyncDisposable
 
     private void ReleaseActors()
     {
-        foreach (var playback in actors.Values) playback.Reset();
+        foreach (var (role, playback) in actors)
+        {
+            ActorRemoving?.Invoke(role);
+            playback.Reset();
+        }
         actors.Clear();
     }
 

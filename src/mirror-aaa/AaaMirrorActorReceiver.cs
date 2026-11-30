@@ -34,6 +34,7 @@ public sealed class AaaMirrorActorReceiver : IAsyncDisposable
     private readonly TimeProvider? rootClock;
     private string? loadedLayout;
     private bool disposed;
+    internal bool KeepRemoteActors { get; set; }
 
     private AaaMirrorActorReceiver(TimelineController editor, MirrorActorSubscriberSession subscriber,
         Dictionary<Guid, Binding> bindings, Func<Guid, ActorBinding?>? resolveOtherRole, Func<ushort, bool>? hasAnimation,
@@ -46,6 +47,7 @@ public sealed class AaaMirrorActorReceiver : IAsyncDisposable
         this.resolveOtherRole = resolveOtherRole;
         this.hasAnimation = hasAnimation;
         this.rootClock = rootClock;
+        subscriber.ActorRemoving += OnActorRemoving;
         subscriber.ActorRemoved += OnActorRemoved;
     }
 
@@ -149,15 +151,21 @@ public sealed class AaaMirrorActorReceiver : IAsyncDisposable
                 return Bind(preferredActor) ? new(role, AaaMirrorImportStatus.Reused, preferredActor)
                     : new(role, AaaMirrorImportStatus.SavedActorUnavailable);
 
-            if (!transient && RoomId is { } room)
+            if (RoomId is { } room)
             {
                 if (remote.Profile.OwnerId is not { } owner) return new(role, AaaMirrorImportStatus.RoleUnavailable);
-                var savedActors = editor.ActorWorkspaceEntries.Where(actor => actor.MirrorAssignment?.Matches(room, owner, role) == true)
+                var savedActors = editor.ActorWorkspaceEntries.Where(actor => (!transient || editor.IsRetainedRoomActor(actor)) &&
+                    actor.MirrorAssignment?.Matches(room, owner, role) == true)
                     .Take(2).ToArray();
                 if (savedActors.Length != 0)
-                    return savedActors.Length == 1 && Bind(savedActors[0])
-                        ? new(role, AaaMirrorImportStatus.Reused, savedActors[0])
-                        : new(role, AaaMirrorImportStatus.SavedActorUnavailable);
+                {
+                    if (savedActors.Length == 1 && Bind(savedActors[0]))
+                    {
+                        if (transient) editor.MarkTransientRoomActor(savedActors[0]);
+                        return new(role, AaaMirrorImportStatus.Reused, savedActors[0]);
+                    }
+                    if (!transient) return new(role, AaaMirrorImportStatus.SavedActorUnavailable);
+                }
             }
             else if (!transient && importedActorIds.TryGetValue(role, out string? id) &&
                 editor.ActorWorkspaceEntries.FirstOrDefault(actor => actor.Id == id) is { } prior && Bind(prior))
@@ -167,7 +175,7 @@ public sealed class AaaMirrorActorReceiver : IAsyncDisposable
             else if (RoomId is null) importedActorIds[role] = created.Id;
             return new(role, AaaMirrorImportStatus.Created, created);
 
-            bool Bind(TimelineActorEntity actor) => TryBind(role, actor, () => readLocalRig(actor), preview: transient);
+            bool Bind(TimelineActorEntity actor) => TryBind(role, actor, () => readLocalRig(actor));
         }
     }
 
@@ -257,6 +265,18 @@ public sealed class AaaMirrorActorReceiver : IAsyncDisposable
         (binding.Preview || RoomId is not { } room || (View.Actors.GetValueOrDefault(role)?.Profile.OwnerId is { } owner &&
             binding.Actor.MirrorAssignment?.Matches(room, owner, role) == true));
 
+    private void OnActorRemoving(Guid role)
+    {
+        if (KeepRemoteActors) KeepActor(role);
+    }
+
+    internal void KeepActor(Guid role)
+    {
+        if (bindings.TryGetValue(role, out var binding) && !binding.Preview &&
+            editor.IsTransientRoomActor(binding.Actor) && binding.Target.TryRetain())
+            editor.MarkRetainedRoomActor(binding.Actor);
+    }
+
     private void OnActorRemoved(Guid role)
     {
         if (resolveOtherRole?.Invoke(role) != null) withdrawnRoles.Add(role);
@@ -273,6 +293,7 @@ public sealed class AaaMirrorActorReceiver : IAsyncDisposable
     {
         if (disposed) return ValueTask.CompletedTask;
         disposed = true;
+        subscriber.ActorRemoving -= OnActorRemoving;
         subscriber.ActorRemoved -= OnActorRemoved;
         importedActorIds.Clear();
         try { return subscriber.DisposeAsync(); }

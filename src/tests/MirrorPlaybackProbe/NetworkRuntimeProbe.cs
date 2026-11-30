@@ -115,8 +115,13 @@ internal static class NetworkRuntimeProbe
             {
                 var stableMember = guest.Snapshot.MemberId;
                 var stableMirror = hostEditor.ActorWorkspaceEntries.Single(a => a.DisplayName == "B");
+                var stableRoot = hostGame.Roots[stableMirror.Binding.GameObjectId];
                 proxy.Disconnect();
-                Until(() => host.Snapshot.Roster.Members.Any(m => m.Id == stableMember && !m.Online), "member offline within grace");
+                Until(() => host.Snapshot.Roster.Members.Any(m => m.Id == stableMember && !m.Online) &&
+                    hostEditor.ActorWorkspaceEntries.Contains(stableMirror) &&
+                    hostEditor.SceneObjects.Contains(mirrorB) &&
+                    hostGame.Roots.GetValueOrDefault(stableMirror.Binding.GameObjectId) == stableRoot,
+                    "temporary network loss keeps the displayed actor and furniture while reconnecting");
                 guestGame.SourceX = 22;
                 Until(() => host.Snapshot.Roster.Members.Any(m => m.Id == stableMember && m.Online) &&
                     Read("B", hostEditor)?.Root.Position.X == 22 &&
@@ -165,13 +170,22 @@ internal static class NetworkRuntimeProbe
             Move(hostEditor, newLight, 43);
             Until(() => guestEditor.SceneObjectEditorFrame(kept).Value.Position.X == 43,
                 "placement arrives before pausing sharing");
+            var keptActor = guestEditor.ActorWorkspaceEntries.Single(a => a.DisplayName == "A virtual 1");
+            var keptActorNativeId = keptActor.Binding.GameObjectId;
+            hostUnits[0].RootTimeline.Keyframes.Add(new() { Id = "authored-room-root", Time = 2, Position = new(18, 3, 7) });
+            hostUnits[0].AnimationTimeline.Keyframes.Add(new() { Id = "authored-room-action", Time = 3, ActionTimelineId = 42 });
+            Until(() => guest.HasReceivedActorTrack(keptActor, "root") && guest.HasReceivedActorTrack(keptActor, "animation"),
+                "root and animation keyframes arrive on the authored actor track channel");
             host.SetActorSharing(false, hostUnits[0].Id, hostExisting.Id);
             host.SetObjectSharing(newLight.Id, false);
             Until(() => Read("A virtual 1", guestEditor) == null && Read("A before room 1", guestEditor) == null &&
                 Read("A virtual 2", guestEditor) != null && guestEditor.IsRetainedRoomSceneObject(kept) &&
                 Find(guestEditor, "Glass A") != null && hostEditor.ActorWorkspaceEntries.Contains(hostUnits[0]) &&
-                hostEditor.SceneObjects.Contains(newLight) && host.Snapshot.Roster.Roles.Length == 7,
-                "pausing sharing updates the room roster and keeps the placed object as a local editable instance");
+                hostEditor.SceneObjects.Contains(newLight) && host.Snapshot.Roster.Roles.Length == 7 &&
+                guestEditor.IsRetainedRoomActor(keptActor) && guestGame.Roots.ContainsKey(keptActorNativeId) &&
+                keptActor.RootTimeline.Keyframes.Any(key => key.Id == "authored-room-root" && key.Position.Y == 3) &&
+                keptActor.AnimationTimeline.Keyframes.Any(key => key.Id == "authored-room-action" && key.Time == 3),
+                "pausing sharing keeps the placed object, actor model, and authored tracks locally");
             long keepPausedUntil = Environment.TickCount64 + 2200;
             Until(() => Environment.TickCount64 >= keepPausedUntil, "advance through multiple automatic discovery scans");
             bool firstActorReturned = Read("A virtual 1", guestEditor) != null;
@@ -186,12 +200,23 @@ internal static class NetworkRuntimeProbe
             host.SetObjectSharing(newLight.Id, true);
             Until(() => Read("A virtual 1", guestEditor) != null && Read("A before room 1", guestEditor) != null &&
                 ReferenceEquals(Find(guestEditor, "Created in room"), kept) && guestEditor.IsRoomSceneReplica(kept) &&
-                host.Snapshot.Roster.Roles.Length == 9, "resuming sharing reuses the kept placement without another copy");
+                host.Snapshot.Roster.Roles.Length == 9 && guestEditor.IsTransientRoomActor(keptActor) &&
+                guestEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == keptActor.DisplayName) == keptActor,
+                "resuming sharing reuses the kept object and actor model without another copy");
+            var keptGuestAvatar = hostEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == "B");
+            var keptHostAvatar = guestEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == "A");
+            var lastHostRoot = guestGame.Roots[keptHostAvatar.Binding.GameObjectId];
+            var lastGuestRoot = hostGame.Roots[keptGuestAvatar.Binding.GameObjectId];
             guest.Leave();
             Until(() => hostEditor.IsRetainedRoomSceneObject(mirrorB) && Read("B", hostEditor) == null &&
                 hostEditor.SceneObjects.Contains(lightA) && guestEditor.SceneObjects.Contains(lightB) &&
-                guestEditor.IsRetainedRoomSceneObject(mirrorA),
-                "leaving keeps placed objects on both ends and clears departing actor mirrors");
+                guestEditor.IsRetainedRoomSceneObject(mirrorA) &&
+                hostEditor.IsRetainedRoomActor(keptGuestAvatar) && guestEditor.IsRetainedRoomActor(keptHostAvatar) &&
+                hostGame.Roots.GetValueOrDefault(keptGuestAvatar.Binding.GameObjectId) == lastGuestRoot &&
+                guestGame.Roots.GetValueOrDefault(keptHostAvatar.Binding.GameObjectId) == lastHostRoot &&
+                keptHostAvatar.RootTimeline.Keyframes.SingleOrDefault()?.Position == lastHostRoot &&
+                keptGuestAvatar.RootTimeline.Keyframes.SingleOrDefault()?.Position == lastGuestRoot,
+                "leaving keeps the last actor models and placed objects on both ends");
             host.Leave();
             extra.Leave();
             Until(() => !host.Snapshot.HasRoom && !host.Snapshot.Busy && !guest.Snapshot.Busy && !extra.Snapshot.Busy,
@@ -201,6 +226,12 @@ internal static class NetworkRuntimeProbe
             host.Join(guest.Snapshot.Invitation!);
             Until(() => Read("B", hostEditor)?.Root.Position.X != null && Read("A", guestEditor)?.Root.Position.X != null,
                 "the same receivers still display both players after swapping host and guest");
+            var activeHostAvatar = hostEditor.ActorWorkspaceEntries.Single(actor =>
+                actor.DisplayName == "B" && hostEditor.ReadRoomActorFrame(actor) != null);
+            guest.Leave();
+            Until(() => !host.Snapshot.HasRoom && hostEditor.IsRetainedRoomActor(activeHostAvatar) &&
+                hostGame.Roots.ContainsKey(activeHostAvatar.Binding.GameObjectId),
+                "room closure retains actors after receiver completion");
             if (deliveryFailure != null) throw new InvalidOperationException(deliveryFailure);
         }
         finally { extra.ShutdownOnFramework(); guest.ShutdownOnFramework(); host.ShutdownOnFramework(); }
@@ -314,7 +345,8 @@ internal static class NetworkRuntimeProbe
         }
 
         static AaaMappedFrame? Read(string name, TimelineRecorder.Recording.TimelineController e) =>
-            e.ActorWorkspaceEntries.FirstOrDefault(actor => actor.DisplayName == name) is { } actor ? e.ReadRoomActorFrame(actor) : null;
+            e.ActorWorkspaceEntries.Where(actor => actor.DisplayName == name)
+                .Select(e.ReadRoomActorFrame).FirstOrDefault(frame => frame != null);
 
         void Until(Func<bool> predicate, string label)
         {

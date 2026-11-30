@@ -122,6 +122,8 @@ internal sealed partial class DirectorPropertiesPanel
                 }
                 ImGui.PopID();
             }
+            if (room.ActorTrackCount > 0)
+                ImGui.TextDisabled($"已收到 {room.ActorTrackCount} 名演员的轨道，断联后可在本地编辑。");
             bool others = room.ShowOthers;
             if (ImGui.Checkbox("显示其他成员角色", ref others)) relay.SetShowOthers(others);
             if (room.Receive is { } received)
