@@ -1471,6 +1471,7 @@ public sealed partial class TimelineController : IDisposable
 
 	private void StopAll(bool resetWorld)
 	{
+		SuppressAppearanceMotionRestore();
 		ClearPlaybackPause();ClearGroupPlayback();ClearManualAnimationLoops();
 		StopActorPoseRecord();
 		CancelNativeBoneRecord();
@@ -4041,6 +4042,7 @@ public sealed partial class TimelineController : IDisposable
 		{
 			return false;
 		}
+		SuppressAppearanceMotionRestore(actorAnimationPlaybackBinding);
 		if (keepLiveGaze) ReleasePlaybackGaze(actorAnimationPlaybackBinding);
 		else actorGazeDriver.Reset(actorAnimationPlaybackBinding);
 

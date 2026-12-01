@@ -12,6 +12,8 @@ public interface IActorAnimationDriver
     bool TryReadTimelineSample(ActorBinding binding,ushort id,uint slot,out AnimationPlaybackSample sample){sample=default;return false;}
 
 	bool TryReadAll(ActorBinding binding, out IReadOnlyList<ActorAnimationKeyframe> frames);
+    bool TryReadForModelRedraw(ActorBinding binding, out IReadOnlyList<ActorAnimationKeyframe> frames) =>
+        TryReadAll(binding, out frames);
 
 	bool TryApply(ActorBinding binding, ActorAnimationKeyframe frame);
     bool TryApplyOnce(ActorBinding binding,ActorAnimationKeyframe frame)=>TryApply(binding,frame);

@@ -16,6 +16,12 @@ using TimelineRecorder.Timeline;
 
 namespace TimelineRecorder.Game;
 
+internal enum EnvironmentReadStatus
+{
+    Ready, DriverUnavailable, NotLoggedIn, SceneLoading, NativeUnavailable, UnsupportedPlatform,
+    UnsupportedSdk, UnsupportedClient, NativeEntryChanged, ImageReadFailed
+}
+
 internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client, IGameInteropProvider interop, IPluginLog log) : IDisposable
 {
     internal const int CopyRva = 0x69D40;
@@ -30,11 +36,21 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
     private Override? held;
     private Hook<CopyEnvironment>? hook;
     private nint? copyAddress;
+    private EnvironmentReadStatus nativeStatus = EnvironmentReadStatus.NativeUnavailable;
+    private long nextImageRead;
     private readonly ConcurrentDictionary<string, bool> textureAvailability = new(StringComparer.Ordinal);
 
-    internal WorldEnvironment? Read()
+    internal WorldEnvironment? Read(out EnvironmentReadStatus status)
     {
-        if (ResolveCopy() == 0 || ReadScene() is not { } scene) return null;
+        if (!client.IsLoggedIn) { status = EnvironmentReadStatus.NotLoggedIn; return null; }
+        if (ResolveCopy() == 0) { status = nativeStatus; return null; }
+        if (ReadScene() is not { } scene)
+        {
+            status = LayoutWorld.Addresses.Instance.Value == 0 || EnvManager.Addresses.Instance.Value == 0
+                ? EnvironmentReadStatus.NativeUnavailable : EnvironmentReadStatus.SceneLoading;
+            return null;
+        }
+        status = EnvironmentReadStatus.Ready;
         return ((EnvironmentFields*)scene.Environment)->Read() with
         {
             IndoorBrightness = ReadIndoorBrightness(),
@@ -45,7 +61,7 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
     internal bool Apply(WorldEnvironment? settings)
     {
         if (settings?.HasOverrides != true) { Reset(); return true; }
-        if (!settings.IsValid || ReadScene() is not { } scene || ResolveCopy() == 0) { Reset(); return false; }
+        if (!settings.IsValid || ResolveCopy() == 0 || ReadScene() is not { } scene) { Reset(); return false; }
         try
         {
             if (held is { } prior && prior.Settings == settings && prior.Scene == scene) return true;
@@ -66,6 +82,7 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
         {
             Reset();
             copyAddress = 0;
+            nativeStatus = EnvironmentReadStatus.NativeUnavailable;
             log.Warning(error, "AAA could not start the sky and ambient lighting controls.");
             return false;
         }
@@ -109,27 +126,44 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
     private nint ResolveCopy()
     {
         if (copyAddress is { } cached) return cached;
-        copyAddress = 0;
+        if (Environment.TickCount64 < nextImageRead) return 0;
+        if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess)
+            return Reject(EnvironmentReadStatus.UnsupportedPlatform);
+        if (typeof(EnvManager).Module.ModuleVersionId != SdkMvid)
+            return Reject(EnvironmentReadStatus.UnsupportedSdk);
         try
         {
-            if (typeof(EnvManager).Module.ModuleVersionId != SdkMvid || !OperatingSystem.IsWindows() || !Environment.Is64BitProcess)
-                return 0;
             using var process = Process.GetCurrentProcess();
             var module = process.MainModule;
             if (module == null || !string.Equals(module.ModuleName, "ffxiv_dx11.exe", StringComparison.OrdinalIgnoreCase) ||
                 module.ModuleMemorySize <= CopyRva + CopyEntry.Length)
-                return 0;
+                return Reject(EnvironmentReadStatus.UnsupportedClient);
             using var file = File.OpenRead(module.FileName);
-            if (Convert.ToHexString(SHA256.HashData(file)) != ImageHash) return 0;
+            if (Convert.ToHexString(SHA256.HashData(file)) != ImageHash)
+                return Reject(EnvironmentReadStatus.UnsupportedClient);
             nint entry = module.BaseAddress + CopyRva;
-            if (new ReadOnlySpan<byte>((void*)entry, CopyEntry.Length).SequenceEqual(CopyEntry))
-                copyAddress = entry;
+            if (!new ReadOnlySpan<byte>((void*)entry, CopyEntry.Length).SequenceEqual(CopyEntry))
+                return Reject(EnvironmentReadStatus.NativeEntryChanged);
+            nativeStatus = EnvironmentReadStatus.Ready;
+            copyAddress = entry;
+            return entry;
         }
-        catch (Exception error)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            log.Warning(error, "AAA could not verify the native environment copy entry.");
+            if (nativeStatus != EnvironmentReadStatus.ImageReadFailed)
+                log.Warning("AAA environment image check failed. ErrorType={Type}", error.GetType().Name);
+            nativeStatus = EnvironmentReadStatus.ImageReadFailed;
+            nextImageRead = Environment.TickCount64 + 5000;
+            return 0;
         }
-        return copyAddress.Value;
+    }
+
+    private nint Reject(EnvironmentReadStatus reason)
+    {
+        nativeStatus = reason;
+        copyAddress = 0;
+        log.Information("AAA environment unavailable. Reason={Reason}; SDK={Sdk}", reason, typeof(EnvManager).Module.ModuleVersionId);
+        return 0;
     }
 
     internal void Reset() => Volatile.Write(ref held, null);

@@ -239,11 +239,12 @@ internal static class PairingClient
     internal static async Task<PairingReply> ExchangeAsync(Uri endpoint, PairingCommand command, CancellationToken cancellation)
     {
         using var socket = new ClientWebSocket();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        timeout.CancelAfter(TimeSpan.FromSeconds(8));
-        await socket.ConnectAsync(endpoint, timeout.Token);
-        await TransportSocket.SendAsync(socket, command, timeout.Token);
-        return await TransportSocket.ReceiveAsync<PairingReply>(socket, timeout.Token) ??
-            throw new JsonException("Relay did not reply to the pairing request.");
+        await RelayConnection.ConnectWebSocketAsync(socket, endpoint, cancellation).ConfigureAwait(false);
+        return await RelayConnection.ExchangeAsync(async token =>
+        {
+            await TransportSocket.SendAsync(socket, command, token).ConfigureAwait(false);
+            return await TransportSocket.ReceiveAsync<PairingReply>(socket, token).ConfigureAwait(false) ??
+                throw new JsonException("Relay did not reply to the pairing request.");
+        }, cancellation).ConfigureAwait(false);
     }
 }

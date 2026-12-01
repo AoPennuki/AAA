@@ -1,0 +1,32 @@
+PASS actual AAA payload root, yaw, animation, jaw control, eyelids, FK bone over WebSocket
+PASS create with automatic player (4625 ms)
+PASS one-way visibility is diagnosed as a local spawn failure even on the same client build (8266 ms)
+PASS both auto-publish native players and receive mirror state without selecting actors (625 ms)
+PASS host displays guest when optional data path cannot be applied and native guest animation state cannot be read
+PASS existing local units and objects share automatically on create and join (15 ms)
+PASS simultaneous moves update inspector model and output drivers (1485 ms)
+MOTION host send=18.1 Hz acknowledged=16.2 Hz guest send=20.2 Hz receive=16.2/17.1 Hz
+MOTION render=59.9 Hz paired progress=185/192 max step=0.161 median view delay=592ms arrival jitter=58.5ms framework both p95=0.68ms
+PASS continuous two-way rendering across frames without restarting the current animation
+PASS final motion state converges (703 ms)
+PASS own preview makes only the local player ghost (16 ms)
+PASS new objects share without clicking and remote mirrors are not republished (359 ms)
+PASS cross-publisher position and intensity on same object merge in panel and output (813 ms)
+PASS advanced light settings publish through object metadata and preserve live edits (625 ms)
+PASS late join renders the current merged scene (7453 ms)
+PASS new virtual units share concurrently without choosing them (6187 ms)
+PASS editable virtual actor has server property versions (0 ms)
+PASS guest position and owner yaw on the same actor converge through server versions and native driver (828 ms)
+PASS individual loop pauses and resumes; unsupported wetness output does not block live action and VFX (922 ms)
+PASS placement arrives before pausing sharing (1000 ms)
+PASS root and animation keyframes arrive on the authored actor track channel (1969 ms)
+PASS pausing sharing keeps the placed object, actor model, and authored tracks locally (2109 ms)
+PASS advance through multiple automatic discovery scans (2203 ms)
+PASS resuming sharing reuses the kept object and actor model without another copy (6672 ms)
+PASS leaving keeps the last actor models and placed objects on both ends (1516 ms)
+PASS both players fully close the previous room (2265 ms)
+PASS the former guest opens the next room (4406 ms)
+PASS the same receivers still display both players after swapping host and guest (10375 ms)
+PASS room closure retains actors after receiver completion (1704 ms)
+
+EXIT 0

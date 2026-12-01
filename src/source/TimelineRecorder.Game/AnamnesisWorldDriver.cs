@@ -46,7 +46,11 @@ public sealed unsafe class AnamnesisWorldDriver : IWorldDriver
 		this.getWeather = getWeather ?? (() => (nint)WeatherManager.Instance());
 		if (interop != null) sceneEnvironment = new(client, interop, log);
 	}
-	internal WorldEnvironment? ReadEnvironment() => sceneEnvironment?.Read();
+	internal WorldEnvironment? ReadEnvironment(out EnvironmentReadStatus status)
+	{
+		status = EnvironmentReadStatus.DriverUnavailable;
+		return sceneEnvironment?.Read(out status);
+	}
 	private bool HasScene => !disposed && (client.IsLoggedIn || client.IsGPosing);
 	public bool TryRead(out WorldKeyframe frame)
 	{

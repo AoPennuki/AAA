@@ -13,6 +13,45 @@ using TimelineRecorder.Mirror.V3;
 using TimelineRecorder.Recording;
 using TimelineRecorder.Timeline;
 
+if (args is ["--relay-failure-test"])
+{
+    using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    var endpoint = new Uri($"ws://127.0.0.1:{((System.Net.IPEndPoint)listener.LocalEndpoint).Port}");
+    listener.Stop();
+    using var ws = new System.Net.WebSockets.ClientWebSocket();
+    try
+    {
+        await RelayConnection.ConnectWebSocketAsync(ws, endpoint, CancellationToken.None);
+        throw new InvalidOperationException("Closed endpoint unexpectedly accepted a connection");
+    }
+    catch (MirrorRelayFailure error) when (error.Kind == MirrorRelayFailureKind.Unreachable)
+    {
+        Console.WriteLine("PASS a closed TCP endpoint is reported as unreachable rather than invalid room code");
+    }
+    using var canceled = new CancellationTokenSource();
+    canceled.Cancel();
+    using var canceledWs = new System.Net.WebSockets.ClientWebSocket();
+    try
+    {
+        await RelayConnection.ConnectWebSocketAsync(canceledWs, endpoint, canceled.Token);
+        throw new InvalidOperationException("Caller cancellation was lost");
+    }
+    catch (OperationCanceledException)
+    {
+        Console.WriteLine("PASS user cancellation remains distinct from relay timeout");
+    }
+    var tls = new System.Net.WebSockets.WebSocketException("Fixture TLS",
+        new System.Security.Authentication.AuthenticationException("Fixture certificate"));
+    var proxy = new System.Net.WebSockets.WebSocketException("Fixture proxy",
+        new HttpRequestException(HttpRequestError.ProxyTunnelError, "Fixture proxy"));
+    if (RelayConnection.ClassifyHandshake(tls) != MirrorRelayFailureKind.Tls ||
+        RelayConnection.ClassifyHandshake(proxy) != MirrorRelayFailureKind.Proxy)
+        throw new InvalidOperationException("Expected distinct TLS and proxy failures");
+    Console.WriteLine("PASS TLS and proxy errors have distinct classifications");
+    return;
+}
+
 if (args is ["--network-public"])
 {
     using var endpoint = typeof(TimelineRecorder.Mirror.AaaMirrorRuntime).Assembly.GetManifestResourceStream("AAA.MirrorRelayEndpoint")

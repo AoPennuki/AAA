@@ -79,7 +79,13 @@ public sealed partial class ActorAnimationDriver : IActorAnimationDriver, IDispo
 		return true;
 	}
 
-	public unsafe bool TryReadAll(ActorBinding binding, out IReadOnlyList<ActorAnimationKeyframe> frames)
+	public bool TryReadAll(ActorBinding binding, out IReadOnlyList<ActorAnimationKeyframe> frames) =>
+		TryReadAll(binding, out frames, readBeforePause: false);
+
+	public bool TryReadForModelRedraw(ActorBinding binding, out IReadOnlyList<ActorAnimationKeyframe> frames) =>
+		TryReadAll(binding, out frames, readBeforePause: true);
+
+	private unsafe bool TryReadAll(ActorBinding binding, out IReadOnlyList<ActorAnimationKeyframe> frames, bool readBeforePause)
 	{
 		frames = Array.Empty<ActorAnimationKeyframe>();
 		IGameObject gameObject = ResolveActor(binding);
@@ -91,7 +97,10 @@ public sealed partial class ActorAnimationDriver : IActorAnimationDriver, IDispo
 		try
 		{
 			Character* address = (Character*)gameObject.Address;
-			float speed = ((!float.IsFinite(address->Timeline.OverallSpeed) || address->Timeline.OverallSpeed < 0f) ? 1f : address->Timeline.OverallSpeed);
+			var pause = readBeforePause && nativePauses.TryGetValue(gameObject.Address, out var saved) &&
+                ActorResolver.SameLifetime(saved.Binding, gameObject) ? saved : null;
+			float speed = pause?.Overall ?? address->Timeline.OverallSpeed;
+			if (!float.IsFinite(speed) || speed < 0f) speed = 1f;
 			List<ActorAnimationKeyframe> list = new List<ActorAnimationKeyframe>();
 			foreach (uint item in ActorAnimationSlots.All)
 			{
@@ -110,7 +119,7 @@ public sealed partial class ActorAnimationDriver : IActorAnimationDriver, IDispo
 				{
 					Slot = item,
 					ActionTimelineId = actionTimelineId,
-					Speed = Math.Max(0,speed * address->Timeline.TimelineSequencer.GetSlotSpeed(item)),
+					Speed = Math.Max(0, speed * (pause?.Slots[item] ?? address->Timeline.TimelineSequencer.GetSlotSpeed(item))),
 					// Only authored Blend events opt into the Brio playback path.
 					Blend = false,
 					Interrupt = true

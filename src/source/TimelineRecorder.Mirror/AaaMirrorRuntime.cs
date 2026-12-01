@@ -133,11 +133,21 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             else member = await MirrorRoomMember.JoinShortCodeAsync(relay!, invite, name, token);
             if (member == null) throw new InvalidOperationException("房间码无效或房间已关闭");
             try { return (await AaaMirrorRoomSession.OpenMemberAsync(editor, member, hasAnimation, cancellation: token), invite); }
-            catch { await member.LeaveAsync(); throw; }
+            catch
+            {
+                try { await member.LeaveAsync(); }
+                catch (Exception cleanup) { log.Debug("AAA room cleanup failed. ErrorType={Type}", cleanup.GetType().Name); }
+                throw;
+            }
         }
         var host = await AaaMirrorRoomSession.OpenHostAsync(editor, relay!, hasAnimation, cancellation: token);
         try { return (host, (await host.Member.OpenNetworkRoomAsync(token)).DisplayCode); }
-        catch { await host.DisposeAsync(); throw; }
+        catch
+        {
+            try { await host.DisposeAsync(); }
+            catch (Exception cleanup) { log.Debug("AAA room cleanup failed. ErrorType={Type}", cleanup.GetType().Name); }
+            throw;
+        }
     }
 
     private IEnumerable<TimelineActorEntity> LocalShareActors() =>
@@ -214,7 +224,13 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
         if (opening is { IsCompleted: true } opened)
         {
             opening = null;
-            if (!opened.IsCompletedSuccessfully) { Close(Failure(opened)); }
+            if (!opened.IsCompletedSuccessfully)
+            {
+                var error = opened.Exception?.GetBaseException();
+                log.Warning("AAA room open failed. Kind={Kind}; ErrorType={ErrorType}",
+                    (error as MirrorRelayFailure)?.Kind, error?.GetType().Name ?? "Canceled");
+                Close(Failure(opened));
+            }
             else
             {
                 (room, invitation) = opened.Result;
@@ -443,8 +459,18 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
         editor.RemoveMirrorVirtualActor(copy);
     }
 
-    private static string Failure(Task operation) => operation.Exception?.GetBaseException() is InvalidOperationException e
-        ? e.Message : "服务器连接失败";
+    private static string Failure(Task operation) => operation.Exception?.GetBaseException() switch
+    {
+        MirrorRelayFailure { Kind: MirrorRelayFailureKind.HandshakeTimeout } => "连接房间中继超时（尚未建立 WSS）",
+        MirrorRelayFailure { Kind: MirrorRelayFailureKind.ReplyTimeout } => "已连接中继，等待房间协议回复超时",
+        MirrorRelayFailure { Kind: MirrorRelayFailureKind.Tls } => "房间中继 TLS 证书或握手验证失败",
+        MirrorRelayFailure { Kind: MirrorRelayFailureKind.Proxy } => "当前代理拒绝了房间中继连接",
+        MirrorRelayFailure { Kind: MirrorRelayFailureKind.Unreachable } => "当前网络无法到达房间中继",
+        MirrorRelayFailure => "房间中继未接受 WebSocket 握手",
+        System.Text.Json.JsonException => "房间中继回复的协议数据无效",
+        InvalidOperationException error => error.Message,
+        _ => operation.IsCanceled ? "连接已取消" : "房间中继连接失败"
+    };
     private void Observe(Task operation) => _ = operation.ContinueWith(t =>
         log.Debug(t.Exception!.GetBaseException(), "AAA room operation ended"), CancellationToken.None,
         TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);

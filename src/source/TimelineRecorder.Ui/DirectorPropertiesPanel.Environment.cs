@@ -5,6 +5,7 @@ using Brio.Resources;
 using Brio.UI.Controls.Stateless;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures;
+using TimelineRecorder.Game;
 using TimelineRecorder.Timeline;
 
 namespace TimelineRecorder.Ui;
@@ -19,9 +20,18 @@ internal sealed partial class DirectorPropertiesPanel
         if (!UiLayout.Tree(UiText.T("天空与环境光", "Sky and Ambient Lighting", "空と環境光"))) return;
         try
         {
-            if (controller.ReadWorldEnvironment() is not { } native)
+            if (controller.ReadWorldEnvironment(out var status) is not { } native)
             {
-                ImGui.TextDisabled(UiText.T("当前场景的环境参数不可读。", "Environment controls are unavailable in this scene."));
+                ImGui.TextWrapped(status switch
+                {
+                    EnvironmentReadStatus.NotLoggedIn => UiText.T("登录并进入场景后可读取环境。", "Enter a scene to read environment settings."),
+                    EnvironmentReadStatus.SceneLoading => UiText.T("正在等待当前场景加载完成。", "Waiting for the current scene to load."),
+                    EnvironmentReadStatus.UnsupportedSdk => UiText.T("当前 Dalamud SDK 版本未通过环境接口核验。", "The environment interface has not been verified for this Dalamud SDK."),
+                    EnvironmentReadStatus.UnsupportedClient => UiText.T("当前游戏客户端未通过核验。本版环境工具仅支持已核验的国服 7.58 构建。", "This build supports environment tools on the verified CN 7.58 client only."),
+                    EnvironmentReadStatus.ImageReadFailed => UiText.T("暂时无法读取游戏文件，将自动重试。", "The game image could not be read. Retrying automatically."),
+                    EnvironmentReadStatus.NativeEntryChanged => UiText.T("游戏的环境接口已变化。", "The game's environment interface has changed."),
+                    _ => UiText.T("当前无法读取环境接口。", "The environment interface is unavailable.")
+                });
                 return;
             }
 

@@ -1,42 +1,27 @@
 {
-  "inGameR40": {
-    "twoIndependentNetworkGameClients": "NOT RUN",
-    "actorModelAndVfxRendering": "NOT RUN"
-  },
-  "release": "AAA 3.0.5.1 R40 room tracks and disconnect retention QA",
-  "dllSha256": "CA145FD0705D692A28E8487B74C38DDACAD4979BC4C91A2ED6506B8CD46C5FC7",
-  "localLoopback": {
-    "checksPassed": 30,
-    "status": "PASS",
-    "includesTransientDisconnect": true
-  },
-  "supportingFiles": [
-    "loopback.log",
-    "director.log"
-  ],
-  "gameVersion": "CN 7.58 / 2026.11.03.0000.0000",
-  "build": {
-    "configuration": "Release",
-    "nativeMapReload": "disabled",
-    "errors": 0,
-    "mapTools": "hidden"
-  },
-  "date": "2026-11-30",
+  "dllSha256": "0D669B844C1EE747A0C67164DE6A4C7D4D6384A5CB2F63ED925DDF02DC06AFC9",
+  "release": "AAA 3.0.5.3 R40 appearance and motion QA",
   "director": {
-    "checksPassed": 176,
+    "checksPassed": 180,
     "status": "PASS",
+    "baselineReproduced": 2,
     "probeDllMatchesPackage": true
   },
+  "inGameR40": {
+    "changedModelAnimationCompatibility": "NOT RUN",
+    "appearanceMotion": "NOT RUN"
+  },
+  "supportingFiles": [
+    "director.log",
+    "baseline-appearance.log"
+  ],
   "publicWssR40": {
-    "report": "public-wss.log",
-    "driver": "Production WSS with substitute game drivers",
-    "checksPassed": 28,
-    "medianDisplayDelayMs": 643,
-    "status": "PASS",
-    "probeDllMatchesPackage": true,
-    "receivingHz": [
-      15.0,
-      19.0
-    ]
-  }
+    "status": "NOT RUN for 3.0.5.3",
+    "report": "3052-public-wss.log"
+  },
+  "build": {
+    "errors": 0,
+    "configuration": "Release"
+  },
+  "date": "2026-12-01"
 }

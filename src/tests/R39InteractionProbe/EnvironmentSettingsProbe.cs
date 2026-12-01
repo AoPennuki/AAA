@@ -54,9 +54,33 @@ internal static class EnvironmentSettingsProbe
             "Advanced light keyframes must round-trip, hold through sampling and reject invalid shadow bounds.");
         Console.WriteLine("PASS sky and ambient edits round-trip and release independently of weather/time; light settings survive project save and playback.");
 
+        CheckReadiness();
         CheckWrites(environment);
         CheckWeatherEffects(environment);
         CheckTransport();
+    }
+
+    private static void CheckReadiness()
+    {
+        var client = System.Reflection.DispatchProxy.Create<Dalamud.Plugin.Services.IClientState, LoginFixture>();
+        using var driver = new KtisisEnvironmentDriver(client, null!, DispatchLog());
+        Check(driver.Read(out var loggedOut) == null && loggedOut == EnvironmentReadStatus.NotLoggedIn,
+            "Logging out should not be reported as an unsupported client.");
+        ((LoginFixture)(object)client).LoggedIn = true;
+        Check(driver.Read(out var unsupported) == null &&
+            unsupported is EnvironmentReadStatus.UnsupportedClient or EnvironmentReadStatus.UnsupportedSdk,
+            "An unverified process must stop before dereferencing any game pointers.");
+        Console.WriteLine("PASS environment readiness separates logged out from unsupported native client or SDK");
+
+        static Dalamud.Plugin.Services.IPluginLog DispatchLog() =>
+            System.Reflection.DispatchProxy.Create<Dalamud.Plugin.Services.IPluginLog, RootSourceProbe.NullProxy>();
+    }
+
+    public class LoginFixture : System.Reflection.DispatchProxy
+    {
+        public bool LoggedIn { get; set; }
+        protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) =>
+            method?.Name == "get_IsLoggedIn" ? LoggedIn : throw new InvalidOperationException(method?.Name);
     }
 
     private static void CheckTransport()

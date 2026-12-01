@@ -17,6 +17,7 @@ internal static class ActorToolkitProbe
     internal static void Verify()
     {
         VerifyActorRowRemoval();
+        VerifyAppearancePlayback();
         VerifyKeyUndoKeepsActorModel();
         VerifyActorProjectAndGroupUndo();
         VerifyWholeActorTrackTiming();
@@ -204,6 +205,115 @@ internal static class ActorToolkitProbe
         }
     }
 
+    private static void VerifyAppearancePlayback()
+    {
+        const float rate = 1.35f;
+        var appearance = new Appearance { EmulateRedraw = true };
+        var animation = new AppearanceMotionDriver();
+        using var c = Create(appearance: appearance, animation: animation);
+        var actor = c.AddActorWorkspaceEntry(Binding(8));
+        c.ActorAnimationPlaybackSpeed = .5f;
+        c.ManualActorAnimationFrame.ActionTimelineId = 42;
+        c.ManualActorAnimationFrame.Speed = rate;
+        bool started = c.PlayManualActorAnimationLoop();
+        bool changed = c.ApplyManualAppearance(new() { ModelCharaId = appearance.Model }, AppearanceImportOptions.Equipment);
+        animation.ClearModel();
+        appearance.FinishRedraw(actor.Binding);
+        bool restored = animation.Live is { ActionTimelineId: 42, Speed: rate };
+        int starts = animation.Starts;
+        animation.EndCurrentAction();
+        c.Update(.3f);
+        bool stillLoops = animation.Starts == starts + 1 && animation.Live is { ActionTimelineId: 42, Speed: rate };
+        Check(started && changed && restored && stillLoops,
+            $"appearance redraw preserves live rate and actor loop: restored={restored}, loops={stillLoops}");
+
+        string path = Path.Combine(Path.GetTempPath(), $"aaa-appearance-motion-{Guid.NewGuid():N}.chara");
+        try
+        {
+            File.WriteAllText(path, "{\"ModelType\":12}");
+            bool imported = c.ImportCharacterAppearance(path, AppearanceImportOptions.Equipment);
+            animation.ClearModel();
+            appearance.FinishRedraw(actor.Binding);
+            c.PausePlayback();
+            bool changedPaused = c.ApplyManualAppearance(new() { ModelCharaId = appearance.Model }, AppearanceImportOptions.Equipment);
+            animation.ClearModel();
+            appearance.FinishRedraw(actor.Binding);
+            bool paused = c.IsPlaybackPaused && animation.Live is { ActionTimelineId: 42, Speed: 0 };
+            c.PlayDirector();
+            bool resumed = animation.Live is { ActionTimelineId: 42, Speed: rate };
+            Check(imported && changedPaused && paused && resumed,
+                $"appearance import and redraw preserve pause and original resume rate: imported={imported}, paused={paused}, resumed={resumed}");
+
+            c.ApplyManualAppearance(new() { ModelCharaId = appearance.Model }, AppearanceImportOptions.Equipment);
+            c.StopAllAndResetActorAnimation();
+            animation.ClearModel();
+            int afterStop = animation.Starts;
+            appearance.FinishRedraw(actor.Binding);
+            Check(animation.Starts == afterStop,
+                $"explicit reset during appearance redraw does not restart the old action: before={afterStop}, after={animation.Starts}");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private sealed class AppearanceMotionDriver : IActorAnimationDriver
+    {
+        private float? savedRate;
+        internal ActorAnimationKeyframe? Live { get; private set; }
+        internal int Starts { get; private set; }
+        public string Status => "";
+        internal void ClearModel() => Live = null;
+        internal void EndCurrentAction() { if (Live is { } motion) motion.ActionTimelineId = 0; }
+        public bool TryRead(ActorBinding binding, out ActorAnimationKeyframe frame)
+        {
+            frame = Live ?? new();
+            return Live != null;
+        }
+        public bool TryReadAll(ActorBinding binding, out IReadOnlyList<ActorAnimationKeyframe> frames)
+        {
+            frames = Live is { } active ? [active] : [];
+            return true;
+        }
+        public bool TryReadForModelRedraw(ActorBinding binding, out IReadOnlyList<ActorAnimationKeyframe> frames)
+        {
+            frames = Live is { } active
+                ? [new() { Slot = active.Slot, ActionTimelineId = active.ActionTimelineId, Speed = savedRate ?? active.Speed }] : [];
+            return true;
+        }
+        public bool TryReadPlaybackSample(ActorBinding binding, uint slot, out AnimationPlaybackSample frame)
+        {
+            frame = new(Live?.ActionTimelineId ?? 0, 0, Live?.ActionTimelineId > 0, Live?.Speed ?? 1, slot);
+            return true;
+        }
+        public bool TryApply(ActorBinding binding, ActorAnimationKeyframe frame)
+        {
+            Starts++;
+            Live = new() { Slot = frame.Slot, ActionTimelineId = frame.ActionTimelineId, Speed = frame.Speed };
+            return true;
+        }
+        public bool TryPause(ActorBinding binding)
+        {
+            if (Live is not { } active) return false;
+            savedRate ??= active.Speed;
+            active.Speed = 0;
+            return true;
+        }
+        public bool TryResume(ActorBinding binding)
+        {
+            if (savedRate is not { } rate) return false;
+            if (Live is { } active) active.Speed = rate;
+            savedRate = null;
+            return true;
+        }
+        public bool TryApplyOverallSpeed(ActorBinding binding, float speed)
+        {
+            if (Live is { } active) active.Speed = speed;
+            return true;
+        }
+        public bool TryApplySpeed(ActorBinding binding, uint slot, float speed) => TryApplyOverallSpeed(binding, speed);
+        public bool TryReset(ActorBinding binding) { ResetAll(); return true; }
+        public void ResetAll() { Live = null; savedRate = null; }
+    }
+
     private static void VerifyWholeActorTrackTiming()
     {
         using var c = Create(new CameraHandoffProbe.RecordingRoot());
@@ -386,8 +496,15 @@ internal static class ActorToolkitProbe
             return true;
         }
         public string Status => "";
-        public bool IsRedrawing(ActorBinding actor) => false;
-        public event Action<ActorBinding>? ModelRedrawn { add { } remove { } }
+        internal bool EmulateRedraw { get; init; }
+        private bool redrawing;
+        public bool IsRedrawing(ActorBinding actor) => redrawing;
+        public event Action<ActorBinding>? ModelRedrawn;
+        internal void FinishRedraw(ActorBinding actor)
+        {
+            redrawing = false;
+            ModelRedrawn?.Invoke(actor);
+        }
         public bool TryRead(ActorBinding actor, out ActorAppearance appearance)
         {
             appearance = new() { ModelCharaId = Model };
@@ -396,6 +513,7 @@ internal static class ActorToolkitProbe
         public bool TryApply(ActorBinding actor, ActorAppearance appearance, AppearanceImportOptions options, bool temporary = false)
         {
             Model = appearance.ModelCharaId;
+            redrawing = EmulateRedraw;
             Applied++;
             return true;
         }

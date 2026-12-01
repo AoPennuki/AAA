@@ -80,6 +80,7 @@ public sealed partial class TimelineController
 
     public void PausePlaybackAndResetAnimations()
     {
+        SuppressAppearanceMotionRestore();
         ReleaseDirectorEndHolds();
         PausePlayback(freezeAnimations: false);
         pausedActorSpeeds.Clear();

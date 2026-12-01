@@ -43,7 +43,7 @@ internal sealed class PluginRuntime
 public sealed class Plugin : IDalamudPlugin, IDisposable
 #endif
 {
-	internal const string BuildVersion = "3.0.5.1";
+	internal const string BuildVersion = "3.0.5.3";
 	internal const string DisplayVersion = "R40 · " + BuildVersion;
 
 #if HIDE_BONE_EDITING

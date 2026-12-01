@@ -124,7 +124,11 @@ public sealed partial class TimelineController
 	}
 	internal uint LocalMapTerritory => worldDriver is AnamnesisWorldDriver native ? native.LoggedInTerritory : 0;
 	public uint WorldTerritoryType => worldDriver is AnamnesisWorldDriver native ? native.TerritoryType : 0;
-	internal WorldEnvironment? ReadWorldEnvironment() => (worldDriver as AnamnesisWorldDriver)?.ReadEnvironment();
+	internal WorldEnvironment? ReadWorldEnvironment(out EnvironmentReadStatus status)
+	{
+		status = EnvironmentReadStatus.DriverUnavailable;
+		return (worldDriver as AnamnesisWorldDriver)?.ReadEnvironment(out status);
+	}
 	public bool ReadCurrentWorld()
 	{
 		if (worldDriver == null || !worldDriver.TryRead(out var current)) return false;

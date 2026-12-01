@@ -60,7 +60,7 @@ PASS camera punch-in OrbitDown: no-op=True, edited=True, key=True, position erro
 PASS camera punch-in trimmed-orbit: no-op=True, edited=True, key=True, position error=3.371748E-07, outside aim error=0, undo=True, redo=True, saved=True, follow=True
 PASS recorded camera 180-degree turn: minimum adjacent view dot=0.999657, explicitCut=True
 PASS camera following root: keys=201, preset reads=3, viewport reads=901->1, unchanged=True, nextDrawRefreshes=True
-PASS dense camera follow route: nodes=3601, bytes=360, elapsed=1.547ms, error=0
+PASS dense camera follow route: nodes=3601, bytes=360, elapsed=1.804ms, error=0
 PASS camera reset, resume, and completion director=False wasFree=False
 PASS camera reset, resume, and completion director=False wasFree=True
 PASS camera reset, resume, and completion director=True wasFree=False
@@ -68,6 +68,7 @@ PASS camera reset, resume, and completion director=True wasFree=True
 PASS record all actors preserves independent FreeCam, sync=False
 PASS record all actors preserves independent FreeCam, sync=True
 PASS sky and ambient edits round-trip and release independently of weather/time; light settings survive project save and playback.
+PASS environment readiness separates logged out from unsupported native client or SDK
 PASS native environment write fixture touches only the sky ID and named lighting fields.
 PASS cloud, fog, rain, stars, particles, wind and water fixtures keep named fields and untouched bytes separate.
 PASS director play and seek acquire authored environment keys while preserving unrelated manual world controls.
@@ -77,6 +78,9 @@ PASS camera whole-track paste at a new rate keeps distinct left and right poses 
 PASS camera bake rejects unresolved explicitly bound actors atomically: rejected=True, unchanged=True
 PASS unbound camera still bakes the selected actor from the opening root anchor
 PASS actor row removal removes only its entry, preserves selected edits, protects live mirrors, and despawns only owned virtual actors: True, True, True, True
+PASS appearance redraw preserves live rate and actor loop: restored=True, loops=True
+PASS appearance import and redraw preserve pause and original resume rate: imported=True, paused=True, resumed=True
+PASS explicit reset during appearance redraw does not restart the old action: before=5, after=5
 PASS key undo/redo preserve live model, visibility and virtual binding: undo=True, redo=True, appearance writes=0, visibility writes=0
 PASS bone key undo/redo preserve model and binding: added=True, undo=True, redo=True
 PASS group undo/redo restore visibility without rewriting model: undo=True, redo=True, appearance writes=0
