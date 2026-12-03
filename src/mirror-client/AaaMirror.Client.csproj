@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../mirror-transport/*.cs" Link="Wire/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="AaaMirror.Client.Smoke" />
+    <InternalsVisibleTo Include="NativeEye" />
+    <InternalsVisibleTo Include="TimelineRecorder" />
+    <InternalsVisibleTo Include="AAA" Condition="'$(AaaRootDll)' == 'true'" />
+    <InternalsVisibleTo Include="AaaMirror.Star" />
+    <InternalsVisibleTo Include="AaaP2p.NativeProbe" />
+    <InternalsVisibleTo Include="AaaP2p.Probe" />
+  </ItemGroup>
+</Project>

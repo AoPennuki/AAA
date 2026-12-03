@@ -1,0 +1,33 @@
+        // e3e4 Doma finale (b79, user in-game finding): swapping WHOLE states was overkill — the composite (intact keep +
+        // rubble) reads FINE doubled; the ONLY visible z-fight is the throne-room CARPET. It has exactly two coplanar floor
+        // twins: e3e4_a1_flr01 (clean, in layer `tenshukaku_tenjou`) and e3e4_a1_flr02 (rubble, in layer `gareki`). So we
+        // ISOLATE the carpet and hide just ONE twin, leaving everything else drawn. Default hides the CLEAN twin (user pick:
+        // "remove the clean one, keep the rest"). Toggle to A/B the two carpets in-game. Substrings are exact per-file.
+        ["ex2/02_est_e3/evt/e3e4/level/e3e4"] = new[]
+        {
+            new StageHideState("carpet-rubble", new[] { "e3e4_a1_flr01" }, NoIds),   // keep RUBBLE carpet, hide clean twin (default)
+            new StageHideState("carpet-clean",  new[] { "e3e4_a1_flr02" }, NoIds),   // keep CLEAN carpet, hide rubble twin
+        },
+        // u5e2 "The Edge of Creation" (b77, offline-derived): battle-phase floor (`battle_floor`: lsa02/lsa03 SGBs +
+        // u5e1_a2_flor1.mdl, plus the a0_gmc01 battle gimmick) vs event-phase floor (`event_floor`: u5e1_a1_flor1.sgb) drawn
+        // coplanar → the floor flicker. The a3_sta00 base platform is present in BOTH states (shared, always-on). a2 vs a1
+        // in the flor1 name disambiguates the two floor twins. DEFAULT=event (b80, user in-game pick — supersedes b78's
+        // battle default: battle shimmers on LOAD; the event twin loads clean). `hms stagestate` flips to battle.
+        ["ex4/04_uvs_u5/evt/u5e2/level/u5e2"] = new[]
+        {
+            new StageHideState("event",
+                new[] { "u5e1_a1_lsa02", "u5e1_a2_lsa03", "u5e1_a2_flor1", "u5e1_a0_gmc01" }, NoIds),
+            new StageHideState("battle",
+                new[] { "u5e1_a1_flor1" }, NoIds),
+        },
+        // b300: TRIAL/RAID ARENAS loaded directly by territory (no encounter director). The director normally shows one
+        // phase's floor at a time; without it every phase layer draws and the coplanar floors z-fight (the "race" flicker:
+        // which twin wins depends on stream-in order, so it can look clean on one load and flicker on the next). Keyed by
+        // TerritoryType.Bg (ApplyStageHide now falls back to it on a plain load). Offline-derived: scratchpad coplanar
+
+// Separate x6t1 overlay datum.
+        // Solution Nine (x6t1, TT 1186): the aftermath overlay is ONE SharedGroup instance, InstanceId 10399297
+        // (sgbg_x6t1_q1_qic00.sgb) in layer `x6t1_battle_zoneshared` (LayerId 280968, FilterOp=NoMatch key 280670 → draws in
+        // the peaceful 1186 overworld, hides only in the live 1213 battle). Server toggles it off by LayerId post-cleanup-quest;
+        // HMS never gets that. Hide the SGB (cascades to children) → peaceful Solution Nine. NOT a cast key (see note above).
+        { 1186u, ("x6t1.debris-hide.txt", 3000) },

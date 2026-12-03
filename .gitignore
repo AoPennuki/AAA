@@ -1,10 +1,5 @@
-bin/
-obj/
-out/
-artifacts/
-.vs/
-*.user
-*.suo
-*.log
-.env
-.env.*
+**/bin/
+**/obj/
+/validation/
+/artifacts/
+/runtime-input/native-source/AAA-3.0.5.0-R39-MIRROR-QA-A7856BA4-NOT-RELEASED-NATIVE-SOURCE.zip

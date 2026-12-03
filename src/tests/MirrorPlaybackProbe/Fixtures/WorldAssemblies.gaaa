@@ -1,0 +1,6708 @@
+{
+  "Version": 1,
+  "ProjectName": "",
+  "Duration": 2,
+  "Camera": {
+    "Version": 5,
+    "RouteColor": 3439316039,
+    "DisabledTracks": [],
+    "Duration": 0,
+    "Keyframes": [],
+    "LensKeyframes": [],
+    "FovKeyframes": [],
+    "DistanceKeyframes": [],
+    "DofKeyframes": []
+  },
+  "World": {
+    "WeatherSequence": [
+      {
+        "WeatherId": 0,
+        "Seconds": 2
+      },
+      {
+        "WeatherId": 0,
+        "Seconds": 2
+      },
+      {
+        "WeatherId": 0,
+        "Seconds": 2
+      },
+      {
+        "WeatherId": 0,
+        "Seconds": 2
+      },
+      {
+        "WeatherId": 0,
+        "Seconds": 2
+      }
+    ],
+    "WeatherPlaybackSpeed": 1,
+    "Keyframes": [],
+    "EndHoldSeconds": 10,
+    "Duration": 0
+  },
+  "AudioReference": null,
+  "SceneObjects": [
+    {
+      "Id": "z2r3",
+      "Name": "\u5F71\u4E4B\u56FD\u98DE\u8247",
+      "Kind": 0,
+      "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta5.mdl",
+      "ModelParts": [
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta5.mdl",
+          "Position": {
+            "X": 45.211487,
+            "Y": 1.1010491,
+            "Z": 9.717865
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta5.mdl",
+          "Position": {
+            "X": 45.2045,
+            "Y": 1.1010491,
+            "Z": -10.4661255
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta5.mdl",
+          "Position": {
+            "X": 21.011597,
+            "Y": 1.085049,
+            "Z": 7.065277
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta5.mdl",
+          "Position": {
+            "X": 21.006409,
+            "Y": 1.085049,
+            "Z": -7.7967224
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta1.mdl",
+          "Position": {
+            "X": -8.463715,
+            "Y": 1.2710489,
+            "Z": 6.1774597
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta1.mdl",
+          "Position": {
+            "X": -8.468292,
+            "Y": 1.2710489,
+            "Z": -6.8885193
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta1.mdl",
+          "Position": {
+            "X": -23.759705,
+            "Y": 1.3410488,
+            "Z": 6.18277
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta1.mdl",
+          "Position": {
+            "X": -23.764313,
+            "Y": 1.3410488,
+            "Z": -6.8832397
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta1.mdl",
+          "Position": {
+            "X": -41.1597,
+            "Y": 1.3410488,
+            "Z": 6.1887817
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta1.mdl",
+          "Position": {
+            "X": -41.164307,
+            "Y": 1.3410488,
+            "Z": -6.877228
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta1.mdl",
+          "Position": {
+            "X": -58.559814,
+            "Y": 1.3410488,
+            "Z": 6.194763
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta1.mdl",
+          "Position": {
+            "X": -58.5643,
+            "Y": 1.3410488,
+            "Z": -6.871216
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.8844361E-15,
+            "Y": -0.7069847,
+            "Z": 1.8837856E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_ball3.mdl",
+          "Position": {
+            "X": 46.896606,
+            "Y": -6.963951,
+            "Z": 33.152283
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 6.947742E-14,
+            "Y": -0.6592159,
+            "Z": -3.9345426E-15,
+            "W": 0.7519537
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_ball3.mdl",
+          "Position": {
+            "X": 46.873413,
+            "Y": -6.963951,
+            "Z": -33.90164
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 6.168558E-08,
+            "Y": 0.7517257,
+            "Z": -4.0323638E-09,
+            "W": 0.659476
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_root1.mdl",
+          "Position": {
+            "X": 39.29721,
+            "Y": 2.0590491,
+            "Z": 20.486969
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 3.091395E-08,
+            "Y": 0.7069847,
+            "Z": -3.0903276E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_root1.mdl",
+          "Position": {
+            "X": 39.282806,
+            "Y": 2.0590491,
+            "Z": -21.231018
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 2.5125799E-15,
+            "Y": -0.7069847,
+            "Z": 2.5117125E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 72.237,
+            "Y": -19.294952,
+            "Z": 27.849579
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0.18874581,
+            "Y": 3.7968462E-08,
+            "Z": 0.982026,
+            "W": -5.1808996E-08
+          },
+          "Scale": {
+            "X": 0.439,
+            "Y": 0.439,
+            "Z": 0.439
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 71.76471,
+            "Y": -16.632952,
+            "Z": 27.849762
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0.34103766,
+            "Y": 3.863928E-08,
+            "Z": 0.94004965,
+            "W": -6.051685E-08
+          },
+          "Scale": {
+            "X": 0.439,
+            "Y": 0.439,
+            "Z": 0.439
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 68.589905,
+            "Y": -19.294952,
+            "Z": 31.299866
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0.3963483,
+            "Y": 4.119139E-08,
+            "Z": 0.91810024,
+            "W": -6.5393216E-08
+          },
+          "Scale": {
+            "X": 0.439,
+            "Y": 0.439,
+            "Z": 0.439
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 68.589905,
+            "Y": -16.632952,
+            "Z": 31.299866
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0.54706115,
+            "Y": 6.723336E-08,
+            "Z": 0.83709264,
+            "W": -9.6156796E-08
+          },
+          "Scale": {
+            "X": 0.439,
+            "Y": 0.439,
+            "Z": 0.439
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 71.77121,
+            "Y": -19.294952,
+            "Z": -28.56723
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 5.1207678E-08,
+            "Y": 0.98185337,
+            "Z": -3.462867E-08,
+            "W": 0.18964179
+          },
+          "Scale": {
+            "X": 0.439,
+            "Y": 0.439,
+            "Z": 0.439
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 71.77121,
+            "Y": -16.632952,
+            "Z": -28.56723
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -2.6152115E-08,
+            "Y": -0.9398575,
+            "Z": -5.6012837E-08,
+            "W": -0.34156686
+          },
+          "Scale": {
+            "X": 0.439,
+            "Y": 0.439,
+            "Z": 0.439
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 68.594086,
+            "Y": -19.294952,
+            "Z": -32.015137
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 5.7477763E-08,
+            "Y": 0.9177276,
+            "Z": -2.275253E-08,
+            "W": 0.39721036
+          },
+          "Scale": {
+            "X": 0.439,
+            "Y": 0.439,
+            "Z": 0.439
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 68.594086,
+            "Y": -16.632952,
+            "Z": -32.015137
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -6.049681E-08,
+            "Y": 0.83737165,
+            "Z": 1.2708547E-08,
+            "W": 0.546634
+          },
+          "Scale": {
+            "X": 0.439,
+            "Y": 0.439,
+            "Z": 0.439
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 38.88611,
+            "Y": 0.4140489,
+            "Z": 49.141083
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0.5734352,
+            "Y": 7.9538175E-08,
+            "Z": 0.81925094,
+            "W": -1.0902811E-07
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 38.88611,
+            "Y": -1.2598652,
+            "Z": 49.141083
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0.38252386,
+            "Y": 4.037546E-08,
+            "Z": 0.9239456,
+            "W": -6.402537E-08
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 38.79889,
+            "Y": -1.5388681,
+            "Z": -49.859924
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -2.3646557E-08,
+            "Y": -0.92381334,
+            "Z": -5.711577E-08,
+            "W": -0.38284317
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_wing1.mdl",
+          "Position": {
+            "X": 38.79889,
+            "Y": 0.17204893,
+            "Z": -49.859924
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -1.0723911E-08,
+            "Y": -0.8190527,
+            "Z": -6.0879955E-08,
+            "W": -0.57371825
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_body1.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.34105,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_ball2.mdl",
+          "Position": {
+            "X": 89.30759,
+            "Y": -4.998951,
+            "Z": -18.83133
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_ball2.mdl",
+          "Position": {
+            "X": 89.320404,
+            "Y": -4.998951,
+            "Z": 18.052673
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta8.mdl",
+          "Position": {
+            "X": 127.664215,
+            "Y": -27.435883,
+            "Z": -14.533539
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta8.mdl",
+          "Position": {
+            "X": 127.674286,
+            "Y": -27.435883,
+            "Z": 13.728668
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_ball4.mdl",
+          "Position": {
+            "X": 24.738007,
+            "Y": 34.20012,
+            "Z": 8.461975
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_ball4.mdl",
+          "Position": {
+            "X": 24.731903,
+            "Y": 34.20011,
+            "Z": -9.196045
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": 39.473694,
+            "Y": 1.082049,
+            "Z": 13.264862
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": 33.60199,
+            "Y": 1.0830489,
+            "Z": 8.405884
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": 13.586792,
+            "Y": 1.0830489,
+            "Z": 10.509857
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": 16.212189,
+            "Y": 1.0830489,
+            "Z": 6.0209656
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta4.mdl",
+          "Position": {
+            "X": 29.067993,
+            "Y": 0.9290489,
+            "Z": -0.36843872
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.70710677,
+            "Z": 0,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.566,
+            "Y": 1.566,
+            "Z": 1.566
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta4.mdl",
+          "Position": {
+            "X": 11.015991,
+            "Y": 1.096049,
+            "Z": -0.36224365
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.70710677,
+            "Z": 0,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.566,
+            "Y": 1.566,
+            "Z": 1.566
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta4.mdl",
+          "Position": {
+            "X": -79.481995,
+            "Y": 0.990049,
+            "Z": -0.33093262
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.70710677,
+            "Z": 0,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.566,
+            "Y": 1.566,
+            "Z": 1.566
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta4.mdl",
+          "Position": {
+            "X": 3.4913025,
+            "Y": 1.0770489,
+            "Z": -11.040619
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 3.0941292E-29,
+            "Y": -0.7069847,
+            "Z": 3.0930612E-29,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.122,
+            "Y": 1.122,
+            "Z": 1.122
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta4.mdl",
+          "Position": {
+            "X": -80.86069,
+            "Y": 1.066049,
+            "Z": -8.160522
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.122,
+            "Y": 1.122,
+            "Z": 1.122
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta4.mdl",
+          "Position": {
+            "X": -80.855286,
+            "Y": 1.066049,
+            "Z": 7.499481
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.122,
+            "Y": 1.122,
+            "Z": 1.122
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta4.mdl",
+          "Position": {
+            "X": 3.4986877,
+            "Y": 1.0770489,
+            "Z": 10.321259
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 3.0941292E-29,
+            "Y": -0.7069847,
+            "Z": 3.0930612E-29,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.122,
+            "Y": 1.122,
+            "Z": 1.122
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 33.803314,
+            "Y": 1.0937608,
+            "Z": 16.712677
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.1739992E-34,
+            "Y": -0.70710677,
+            "Z": 1.1739992E-34,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.044,
+            "Y": 1.044,
+            "Z": 1.044
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 31.575714,
+            "Y": 1.1022879,
+            "Z": 15.377869
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.1739992E-34,
+            "Y": -0.70710677,
+            "Z": 1.1739992E-34,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.044,
+            "Y": 1.044,
+            "Z": 1.044
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 29.68509,
+            "Y": 1.093757,
+            "Z": 12.992157
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.1739992E-34,
+            "Y": -0.70710677,
+            "Z": 1.1739992E-34,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.044,
+            "Y": 1.044,
+            "Z": 1.044
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 29.029785,
+            "Y": 1.0937549,
+            "Z": 9.6006775
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.1739992E-34,
+            "Y": -0.70710677,
+            "Z": 1.1739992E-34,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.044,
+            "Y": 1.044,
+            "Z": 1.044
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 29.051208,
+            "Y": 1.093753,
+            "Z": 6.158783
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.1739992E-34,
+            "Y": -0.70710677,
+            "Z": 1.1739992E-34,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.044,
+            "Y": 1.044,
+            "Z": 1.044
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": -0.054595947,
+            "Y": 1.1760489,
+            "Z": -7.9974365
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -1.284888E-26,
+            "Y": -0.5421572,
+            "Z": 3.903661E-27,
+            "W": 0.8402771
+          },
+          "Scale": {
+            "X": 1.566,
+            "Y": 1.566,
+            "Z": 1.566
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": -2.817505,
+            "Y": 1.177049,
+            "Z": 1.055481
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -3.44356E-27,
+            "Y": -0.54215693,
+            "Z": 5.3338688E-28,
+            "W": 0.84027725
+          },
+          "Scale": {
+            "X": 1.566,
+            "Y": 1.566,
+            "Z": 1.566
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": -1.9623108,
+            "Y": 1.177049,
+            "Z": 4.424164
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -3.4435508E-27,
+            "Y": -0.54215693,
+            "Z": 5.333857E-28,
+            "W": 0.84027725
+          },
+          "Scale": {
+            "X": 1.566,
+            "Y": 1.566,
+            "Z": 1.566
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": -0.04940796,
+            "Y": 1.1760489,
+            "Z": 7.2805786
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -1.557979E-26,
+            "Y": -0.5421571,
+            "Z": 4.939783E-27,
+            "W": 0.84027714
+          },
+          "Scale": {
+            "X": 1.566,
+            "Y": 1.566,
+            "Z": 1.566
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 22.523285,
+            "Y": 1.385557,
+            "Z": -18.822632
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.70710677,
+            "Z": 0,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 0.65,
+            "Y": 0.65,
+            "Z": 0.65
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 18.861298,
+            "Y": 1.3854009,
+            "Z": -18.357117
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.70710677,
+            "Z": 0,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 0.65,
+            "Y": 0.65,
+            "Z": 0.65
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 22.524292,
+            "Y": 1.389131,
+            "Z": 18.107483
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.70710677,
+            "Z": 0,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 0.65,
+            "Y": 0.65,
+            "Z": 0.65
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 18.86969,
+            "Y": 1.387487,
+            "Z": 17.617859
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.70710677,
+            "Z": 0,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 0.65,
+            "Y": 0.65,
+            "Z": 0.65
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": -1.9656067,
+            "Y": 1.177049,
+            "Z": -5.1398315
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -3.4435508E-27,
+            "Y": -0.54215693,
+            "Z": 5.333857E-28,
+            "W": 0.84027725
+          },
+          "Scale": {
+            "X": 1.566,
+            "Y": 1.566,
+            "Z": 1.566
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": -2.818512,
+            "Y": 1.177049,
+            "Z": -1.7705383
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -3.44356E-27,
+            "Y": -0.54215693,
+            "Z": 5.3338688E-28,
+            "W": 0.84027725
+          },
+          "Scale": {
+            "X": 1.566,
+            "Y": 1.566,
+            "Z": 1.566
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": 13.579193,
+            "Y": 1.0830489,
+            "Z": -11.236145
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": 16.207794,
+            "Y": 1.0830489,
+            "Z": -6.749115
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": 33.59601,
+            "Y": 1.0830489,
+            "Z": -9.146118
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": 39.464294,
+            "Y": 1.082049,
+            "Z": -14.009125
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": 39.4675,
+            "Y": 1.082049,
+            "Z": -4.6161194
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.875,
+            "Y": 0.875,
+            "Z": 0.875
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 29.046692,
+            "Y": 1.093753,
+            "Z": -6.8958435
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.1739992E-34,
+            "Y": -0.70710677,
+            "Z": 1.1739992E-34,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.044,
+            "Y": 1.044,
+            "Z": 1.044
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 29.022888,
+            "Y": 1.0937549,
+            "Z": -10.337738
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.1739992E-34,
+            "Y": -0.70710677,
+            "Z": 1.1739992E-34,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.044,
+            "Y": 1.044,
+            "Z": 1.044
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 29.675903,
+            "Y": 1.093757,
+            "Z": -13.729645
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.1739992E-34,
+            "Y": -0.70710677,
+            "Z": 1.1739992E-34,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.044,
+            "Y": 1.044,
+            "Z": 1.044
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 31.564789,
+            "Y": 1.1022879,
+            "Z": -16.116638
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.1739992E-34,
+            "Y": -0.70710677,
+            "Z": 1.1739992E-34,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.044,
+            "Y": 1.044,
+            "Z": 1.044
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta2.mdl",
+          "Position": {
+            "X": 33.791504,
+            "Y": 1.0937608,
+            "Z": -17.453033
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 1.1739992E-34,
+            "Y": -0.70710677,
+            "Z": 1.1739992E-34,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 1.044,
+            "Y": 1.044,
+            "Z": 1.044
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -2.914795,
+            "Y": 1.4036978,
+            "Z": 13.758484
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -5.4132996,
+            "Y": 1.4036978,
+            "Z": 13.758484
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -7.9086914,
+            "Y": 1.4036978,
+            "Z": 13.758484
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -10.401703,
+            "Y": 1.4036978,
+            "Z": 13.758484
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -0.4079895,
+            "Y": 1.4036978,
+            "Z": 13.758484
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -1.739685,
+            "Y": 1.3194131,
+            "Z": 13.847473
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.3726487E-08,
+            "Y": 0.99999994,
+            "Z": 4.3696282E-08,
+            "W": 0.00034546855
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -4.263214,
+            "Y": 1.3194131,
+            "Z": 13.847473
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.3726487E-08,
+            "Y": 0.99999994,
+            "Z": 4.3696282E-08,
+            "W": 0.00034546855
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -6.736786,
+            "Y": 1.3194131,
+            "Z": 13.847473
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.3726487E-08,
+            "Y": 0.99999994,
+            "Z": 4.3696282E-08,
+            "W": 0.00034546855
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -9.253998,
+            "Y": 1.3194131,
+            "Z": 13.847473
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.3726487E-08,
+            "Y": 0.99999994,
+            "Z": 4.3696282E-08,
+            "W": 0.00034546855
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -11.7229,
+            "Y": 1.3194131,
+            "Z": 13.847473
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.3726487E-08,
+            "Y": 0.99999994,
+            "Z": 4.3696282E-08,
+            "W": 0.00034546855
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -12.861603,
+            "Y": 1.4036978,
+            "Z": 13.758484
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -14.1736145,
+            "Y": 1.3194131,
+            "Z": 13.847473
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.3726487E-08,
+            "Y": 0.99999994,
+            "Z": 4.3696282E-08,
+            "W": 0.00034546855
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -80.19211,
+            "Y": 1.394554,
+            "Z": 13.149658
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -6.155081E-08,
+            "Y": 0.7696392,
+            "Z": 5.7331935E-09,
+            "W": 0.63847905
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -82.66641,
+            "Y": 1.394554,
+            "Z": 12.596283
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -6.128224E-08,
+            "Y": 0.79381526,
+            "Z": 8.115293E-09,
+            "W": 0.608159
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -85.07681,
+            "Y": 1.394554,
+            "Z": 11.902069
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -6.108798E-08,
+            "Y": 0.80705816,
+            "Z": 9.467284E-09,
+            "W": 0.590472
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -75.81149,
+            "Y": 1.3410488,
+            "Z": 13.899475
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.3726487E-08,
+            "Y": 0.99999994,
+            "Z": 4.3696282E-08,
+            "W": 0.00034546855
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -93.82941,
+            "Y": 1.394554,
+            "Z": 8.729584
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.148172E-08,
+            "Y": -0.9803126,
+            "Z": -3.421993E-08,
+            "W": 0.19745187
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -86.320496,
+            "Y": 1.394554,
+            "Z": 11.597961
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.033451E-08,
+            "Y": -0.98624814,
+            "Z": -3.5886043E-08,
+            "W": 0.16527121
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -83.90619,
+            "Y": 1.394554,
+            "Z": 12.361359
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.9103264E-08,
+            "Y": -0.99123406,
+            "Z": -3.755317E-08,
+            "W": 0.13211764
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -81.45151,
+            "Y": 1.394554,
+            "Z": 13.000885
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.8666763E-08,
+            "Y": -0.99269223,
+            "Z": -3.811715E-08,
+            "W": 0.12067353
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -78.971985,
+            "Y": 1.394554,
+            "Z": 13.464172
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.6753005E-08,
+            "Y": -0.9973906,
+            "Z": -4.0441652E-08,
+            "W": 0.07219347
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -87.53281,
+            "Y": 1.394554,
+            "Z": 11.07077
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -6.087162E-08,
+            "Y": 0.8194971,
+            "Z": 1.0771087E-08,
+            "W": 0.57308334
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -89.9915,
+            "Y": 1.394554,
+            "Z": 10.163757
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -6.0785055E-08,
+            "Y": 0.8239778,
+            "Z": 1.124938E-08,
+            "W": 0.566622
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -92.5414,
+            "Y": 1.394554,
+            "Z": 9.165466
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -6.058322E-08,
+            "Y": 0.8335725,
+            "Z": 1.229E-08,
+            "W": 0.55241007
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -91.2899,
+            "Y": 1.394554,
+            "Z": 9.776184
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.1015068E-08,
+            "Y": -0.9828888,
+            "Z": -3.4911803E-08,
+            "W": 0.18419985
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -88.7921,
+            "Y": 1.394554,
+            "Z": 10.709259
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.041923E-08,
+            "Y": -0.98585457,
+            "Z": -3.576691E-08,
+            "W": 0.16760299
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": 0.7504883,
+            "Y": 1.3194131,
+            "Z": 13.847473
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.3726487E-08,
+            "Y": 0.99999994,
+            "Z": 4.3696282E-08,
+            "W": 0.00034546855
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": 0.7504883,
+            "Y": 1.3194131,
+            "Z": -14.53302
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -1.1150891E-11,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -78.971985,
+            "Y": 1.394554,
+            "Z": -14.149628
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -9.1738467E-10,
+            "Y": 0.072193645,
+            "Z": -6.296306E-09,
+            "W": 0.9973906
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -81.45151,
+            "Y": 1.394554,
+            "Z": -13.686432
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -2.6015299E-09,
+            "Y": 0.120674044,
+            "Z": -1.053467E-08,
+            "W": 0.9926922
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -83.90619,
+            "Y": 1.394554,
+            "Z": -13.046936
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -3.1326248E-09,
+            "Y": 0.13211775,
+            "Z": -1.153513E-08,
+            "W": 0.991234
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -86.320404,
+            "Y": 1.394554,
+            "Z": -12.283539
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.9798468E-09,
+            "Y": 0.16527139,
+            "Z": -1.44335885E-08,
+            "W": 0.98624814
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -75.81149,
+            "Y": 1.3410488,
+            "Z": -14.585022
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -1.1150891E-11,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -14.1736145,
+            "Y": 1.3194131,
+            "Z": -14.53302
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -1.1150891E-11,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -11.7229,
+            "Y": 1.3194131,
+            "Z": -14.53302
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -1.1150891E-11,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -9.253998,
+            "Y": 1.3194131,
+            "Z": -14.53302
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -1.1150891E-11,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -6.736786,
+            "Y": 1.3194131,
+            "Z": -14.53302
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -1.1150891E-11,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -4.263214,
+            "Y": 1.3194131,
+            "Z": -14.53302
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -1.1150891E-11,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol02.mdl",
+          "Position": {
+            "X": -1.739685,
+            "Y": 1.3194131,
+            "Z": -14.53302
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -1.1150891E-11,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -87.53281,
+            "Y": 1.394554,
+            "Z": -11.756317
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.5730829,
+            "Z": 0,
+            "W": 0.81949735
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -85.07669,
+            "Y": 1.394554,
+            "Z": -12.587616
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.5904716,
+            "Z": 0,
+            "W": 0.8070584
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -82.66641,
+            "Y": 1.394554,
+            "Z": -13.28183
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.608159,
+            "Z": 0,
+            "W": 0.79381526
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -80.19211,
+            "Y": 1.394554,
+            "Z": -13.835144
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.63847893,
+            "Z": 0,
+            "W": 0.7696393
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -12.861603,
+            "Y": 1.4036978,
+            "Z": -14.444031
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -0.4079895,
+            "Y": 1.4036978,
+            "Z": -14.444031
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -10.401703,
+            "Y": 1.4036978,
+            "Z": -14.444031
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -7.9086914,
+            "Y": 1.4036978,
+            "Z": -14.444031
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -5.4132996,
+            "Y": 1.4036978,
+            "Z": -14.444031
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol01.mdl",
+          "Position": {
+            "X": -2.914795,
+            "Y": 1.4036978,
+            "Z": -14.444031
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": -32.45981,
+            "Y": 1.3410488,
+            "Z": 6.037781
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": -49.859802,
+            "Y": 1.3410488,
+            "Z": 6.043762
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": -49.864197,
+            "Y": 1.3410488,
+            "Z": -6.726227
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": -32.464203,
+            "Y": 1.3410488,
+            "Z": -6.732239
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol03.mdl",
+          "Position": {
+            "X": -77.399414,
+            "Y": 1.3943869,
+            "Z": -14.331024
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.6624909,
+            "Z": 0,
+            "W": 0.74907
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_pol03.mdl",
+          "Position": {
+            "X": -77.38959,
+            "Y": 1.3943869,
+            "Z": 13.667572
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 4.7321936E-07,
+            "Y": 0.66274935,
+            "Z": 5.7928048E-08,
+            "W": 0.7488413
+          },
+          "Scale": {
+            "X": 1.305,
+            "Y": 1.305,
+            "Z": 1.305
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air01.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air02.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.70710677,
+            "Z": 0,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air03.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air04.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air05.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air06.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.70710677,
+            "Z": 0,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air07.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.70710677,
+            "Z": 0,
+            "W": 0.70710677
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air08.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air09.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air10.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air11.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air12.mdl",
+          "Position": {
+            "X": -41.1597,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air13.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_air14.mdl",
+          "Position": {
+            "X": 54.537994,
+            "Y": 1.341051,
+            "Z": -0.37731934
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        },
+        {
+          "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta3.mdl",
+          "Position": {
+            "X": 39.4675,
+            "Y": 1.082049,
+            "Z": 3.867859
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 0.87,
+            "Y": 0.87,
+            "Z": 0.87
+          }
+        }
+      ],
+      "PartTracks": {
+        "layout/1/bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta5.mdl": [
+          {
+            "Id": "d39347e6fa964c578066f40117be67c0",
+            "Time": 0,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 0,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          },
+          {
+            "Id": "1a9c231b71124f569c352d0438f09dbb",
+            "Time": 2,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 1,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          }
+        ]
+      },
+      "Enabled": true,
+      "CasterActorId": null,
+      "TargetActorId": null,
+      "CasterActorSlot": 0,
+      "TargetActorSlot": 0,
+      "PropModel": 0,
+      "PropType": 0,
+      "PropVariant": 1,
+      "Initial": {
+        "Id": "2b6234806b684ad18bddd63a98706a00",
+        "Time": 0,
+        "Value": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Color": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1,
+            "W": 1
+          }
+        },
+        "Intensity": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        },
+        "Speed": 1,
+        "LightRange": 8,
+        "LightIntensity": 1,
+        "LightAngle": 45,
+        "Visible": true,
+        "Interpolation": 0
+      },
+      "Keys": [
+        {
+          "Id": "30dda94c795e4c71986d66063b4441e0",
+          "Time": 0,
+          "Value": {
+            "Position": {
+              "X": 0,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        },
+        {
+          "Id": "a49c2dfc9f6e4c2ba98132857dc5fdd4",
+          "Time": 2,
+          "Value": {
+            "Position": {
+              "X": 1,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        }
+      ],
+      "Cues": [],
+      "DisabledTracks": [],
+      "Duration": 2
+    },
+    {
+      "Id": "r2t1",
+      "Name": "\u4F0A\u4FEE\u52A0\u5FB7\u57FA\u7840\u5C42\u5C71\u4F53",
+      "Kind": 0,
+      "Path": "bg/ex1/01_roc_r2/twn/common/bgparts/r2t1_u0_ter0a.mdl",
+      "ModelParts": [
+        {
+          "Path": "bg/ex1/01_roc_r2/twn/common/bgparts/r2t1_u0_ter0a.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex1/01_roc_r2/twn/common/bgparts/r2t1_u0_ter1a.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex1/01_roc_r2/twn/common/bgparts/r2t1_u0_ter2a.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex1/01_roc_r2/twn/common/bgparts/r2t1_u0_ter3a.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex1/01_roc_r2/twn/common/bgparts/r2t1_u0_ter4a.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        }
+      ],
+      "PartTracks": {
+        "layout/1/bg/ex1/01_roc_r2/twn/common/bgparts/r2t1_u0_ter1a.mdl": [
+          {
+            "Id": "36a5a8a59f4241f980603bcadf9d6212",
+            "Time": 0,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 0,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          },
+          {
+            "Id": "aba3dfc6c9b049bbbf29cd0c0eb78701",
+            "Time": 2,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 1,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          }
+        ]
+      },
+      "ParentAssemblyId": "assembly",
+      "Enabled": true,
+      "CasterActorId": null,
+      "TargetActorId": null,
+      "CasterActorSlot": 0,
+      "TargetActorSlot": 0,
+      "PropModel": 0,
+      "PropType": 0,
+      "PropVariant": 1,
+      "Initial": {
+        "Id": "5d63bec12f50466699f06dac576cc628",
+        "Time": 0,
+        "Value": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Color": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1,
+            "W": 1
+          }
+        },
+        "Intensity": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        },
+        "Speed": 1,
+        "LightRange": 8,
+        "LightIntensity": 1,
+        "LightAngle": 45,
+        "Visible": true,
+        "Interpolation": 0
+      },
+      "Keys": [
+        {
+          "Id": "e5a8c516267f426cbdd705172a227359",
+          "Time": 0,
+          "Value": {
+            "Position": {
+              "X": 0,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        },
+        {
+          "Id": "f2dfa82d046748c393e6e164d0eee75f",
+          "Time": 2,
+          "Value": {
+            "Position": {
+              "X": 1,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        }
+      ],
+      "Cues": [],
+      "DisabledTracks": [],
+      "Duration": 2
+    },
+    {
+      "Id": "f1t1",
+      "Name": "\u683C\u91CC\u8FBE\u5C3C\u4E9A\u767D\u72FC\u95E8",
+      "Kind": 0,
+      "Path": "bg/ffxiv/fst_f1/twn/common/bgparts/f1t0_b0_gat00.mdl",
+      "ModelParts": [
+        {
+          "Path": "bg/ffxiv/fst_f1/twn/common/bgparts/f1t0_b0_gat00.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.5735765,
+            "Z": 0,
+            "W": 0.819152
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/fst_f1/shared/for_bg/sgbg_f1t0_a0_door2.sgb",
+          "Position": {
+            "X": 0.9267044,
+            "Y": 0,
+            "Z": -0.337265
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.5735765,
+            "Z": 0,
+            "W": 0.819152
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "InitialDoorState": 3
+        },
+        {
+          "Path": "bg/ffxiv/fst_f1/twn/common/bgparts/f1t0_b1_gat02.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 4.5776367E-05
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.5735765,
+            "Z": 0,
+            "W": 0.819152
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/fst_f1/twn/common/bgparts/f1t0_b1_flow2.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 4.5776367E-05
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.5735765,
+            "Z": 0,
+            "W": 0.819152
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        }
+      ],
+      "PartTracks": {
+        "layout/1/bg/ffxiv/fst_f1/shared/for_bg/sgbg_f1t0_a0_door2.sgb": [
+          {
+            "Id": "3ae72d856e324543b51bd99a0c4ae2f6",
+            "Time": 0,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 0,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          },
+          {
+            "Id": "0ba19043134443ab974776bc54744aed",
+            "Time": 2,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 1,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          }
+        ]
+      },
+      "ParentAssemblyId": "assembly",
+      "Enabled": true,
+      "CasterActorId": null,
+      "TargetActorId": null,
+      "CasterActorSlot": 0,
+      "TargetActorSlot": 0,
+      "PropModel": 0,
+      "PropType": 0,
+      "PropVariant": 1,
+      "Initial": {
+        "Id": "5af2810531d247d09773df387d015d41",
+        "Time": 0,
+        "Value": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Color": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1,
+            "W": 1
+          }
+        },
+        "Intensity": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        },
+        "Speed": 1,
+        "LightRange": 8,
+        "LightIntensity": 1,
+        "LightAngle": 45,
+        "Visible": true,
+        "Interpolation": 0
+      },
+      "Keys": [
+        {
+          "Id": "44376aba22484b83a6a32b89c0efd966",
+          "Time": 0,
+          "Value": {
+            "Position": {
+              "X": 0,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        },
+        {
+          "Id": "422ada47d732471bb7a8d6c577c1ec69",
+          "Time": 2,
+          "Value": {
+            "Position": {
+              "X": 1,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        }
+      ],
+      "Cues": [],
+      "DisabledTracks": [],
+      "Duration": 2
+    },
+    {
+      "Id": "e3d1",
+      "Name": "\u7D2B\u6C34\u5BAB\u9AD8\u5ECA\u680F\u6746\u4E0E\u6881\u67B6",
+      "Kind": 0,
+      "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf39.mdl",
+      "ModelParts": [
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf39.mdl",
+          "Position": {
+            "X": -2.2888184E-05,
+            "Y": -0.082201004,
+            "Z": -30.17389
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 6.0294075,
+            "Y": 9.536743E-06,
+            "Z": -52.195602
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 6.0294075,
+            "Y": 9.536743E-06,
+            "Z": -49.695602
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 6.0294075,
+            "Y": 9.536743E-06,
+            "Z": -47.195587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_stc47.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 3.552714E-14,
+            "Y": -5.960463E-08,
+            "Z": -2.601218E-15,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_stc48.mdl",
+          "Position": {
+            "X": -2.2888184E-05,
+            "Y": 9.536743E-06,
+            "Z": -42.44989
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_stc48.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 9.536743E-06,
+            "Z": -18.341888
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 3.5527126E-15,
+            "Y": -5.960463E-08,
+            "Z": 4.499004E-15,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf43.mdl",
+          "Position": {
+            "X": 6.0706787,
+            "Y": 9.536743E-06,
+            "Z": 6.000107
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 4.3718934E-08,
+            "Y": 1,
+            "Z": -4.3703842E-08,
+            "W": 0.00017264484
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf43.mdl",
+          "Position": {
+            "X": 6.0167656,
+            "Y": 9.536743E-06,
+            "Z": -5.999893
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -1.1324564E-15,
+            "Y": -0.38252398,
+            "Z": 2.7391093E-15,
+            "W": 0.92394555
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 3.122837,
+            "Y": 9.536743E-06,
+            "Z": 6.000107
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 4.3718938E-08,
+            "Y": -1,
+            "Z": 4.370384E-08,
+            "W": 0.00017273428
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 0.6228485,
+            "Y": 9.536743E-06,
+            "Z": 5.9998016
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 4.3718938E-08,
+            "Y": -1,
+            "Z": 4.370384E-08,
+            "W": 0.00017273428
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -1.8771515,
+            "Y": 0,
+            "Z": 6.000107
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 4.3718938E-08,
+            "Y": -1,
+            "Z": 4.370384E-08,
+            "W": 0.00017273428
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf43.mdl",
+          "Position": {
+            "X": -6.0000153,
+            "Y": 9.536743E-06,
+            "Z": 6.000107
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 5.71076E-08,
+            "Y": -0.92394555,
+            "Z": 2.3666288E-08,
+            "W": 0.38252398
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf43.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -5.999893
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 3.0913956E-08,
+            "Y": 0.7069847,
+            "Z": -3.0903283E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.0000305,
+            "Y": 9.536743E-06,
+            "Z": 3.1054077
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.0000305,
+            "Y": 9.536743E-06,
+            "Z": 0.645401
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394334E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375903E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.0000305,
+            "Y": 9.536743E-06,
+            "Z": -1.8345947
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.33943E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375867E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf13.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -6.5145874
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf13.mdl",
+          "Position": {
+            "X": 5.622837,
+            "Y": 9.536743E-06,
+            "Z": 6.000107
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 4.3718938E-08,
+            "Y": -1,
+            "Z": 4.370384E-08,
+            "W": 0.00017273428
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf13.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": 5.5854034
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": -6.0000153,
+            "Y": 9.536743E-06,
+            "Z": -4.3246
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339436E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375928E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf13.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -6.5145874
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -9.014587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -11.514587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -14.014587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.0000153,
+            "Y": 9.536743E-06,
+            "Z": -21.31459
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.0000153,
+            "Y": 9.536743E-06,
+            "Z": -23.81459
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf43.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -18.299896
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 3.0913956E-08,
+            "Y": 0.7069847,
+            "Z": -3.0903283E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -16.514587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf13.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -18.81459
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -30.414597
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394327E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375896E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -32.914597
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394327E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375896E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -35.414597
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394334E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375903E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -37.914597
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf43.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -42.5999
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 3.0913956E-08,
+            "Y": 0.7069847,
+            "Z": -3.0903283E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf13.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -43.114594
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.0000305,
+            "Y": 9.536743E-06,
+            "Z": -45.614594
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -48.11458
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -50.61458
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": -5.9705963,
+            "Y": 9.536743E-06,
+            "Z": -53.095596
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -26.31459
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -28.014587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf10.mdl",
+          "Position": {
+            "X": -6.000023,
+            "Y": 9.536743E-06,
+            "Z": -29.614594
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": -6.0000153,
+            "Y": 9.536743E-06,
+            "Z": -40.414597
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -9.014587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -11.514587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -14.014587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf43.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -18.299896
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -3.0913956E-08,
+            "Y": -0.7069847,
+            "Z": -3.0903283E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -16.514587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf13.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -18.81459
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -21.31459
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -23.81459
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394327E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375896E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -26.31459
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394327E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375896E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -28.014587
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.3394317E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375885E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf10.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -29.687393
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 6.0294075,
+            "Y": 9.536743E-06,
+            "Z": -34.99559
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -2.7056268E-22,
+            "Y": 0.7069847,
+            "Z": 2.7046928E-22,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 6.029419,
+            "Y": 9.536743E-06,
+            "Z": -32.49559
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -2.7056268E-22,
+            "Y": 0.7069847,
+            "Z": 2.7046928E-22,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": 5.9999886,
+            "Y": 9.536743E-06,
+            "Z": -30.814697
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.339431E-08,
+            "Y": 0.7069847,
+            "Z": 5.3375874E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf43.mdl",
+          "Position": {
+            "X": 5.999977,
+            "Y": 9.536743E-06,
+            "Z": -42.5999
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -3.0913956E-08,
+            "Y": -0.7069847,
+            "Z": -3.0903283E-08,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 6.0294075,
+            "Y": 9.536743E-06,
+            "Z": -37.49559
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -1.6650295E-15,
+            "Y": 0.7069847,
+            "Z": 1.6644548E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl",
+          "Position": {
+            "X": 6.0294075,
+            "Y": 9.536743E-06,
+            "Z": -39.99559
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -1.6650295E-15,
+            "Y": 0.7069847,
+            "Z": 1.6644548E-15,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf13.mdl",
+          "Position": {
+            "X": 6.0294075,
+            "Y": 9.536743E-06,
+            "Z": -43.108887
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": 6.0294075,
+            "Y": 9.536743E-06,
+            "Z": -45.595596
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.7069847,
+            "Z": 0,
+            "W": 0.70722884
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf12.mdl",
+          "Position": {
+            "X": -4.3771515,
+            "Y": 1.9073486E-05,
+            "Z": 6.000107
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.3718938E-08,
+            "Y": -1,
+            "Z": -4.370384E-08,
+            "W": 0.00017273428
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        }
+      ],
+      "PartTracks": {
+        "layout/1/bg/ex2/02_est_e3/dun/e3d1/bgparts/e3d1_a0_arf09.mdl": [
+          {
+            "Id": "e6b916ddfdb4432c9b3b62a6c527d8fd",
+            "Time": 0,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 0,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          },
+          {
+            "Id": "92e104435b62416f98f5ae96e9157d28",
+            "Time": 2,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 1,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          }
+        ]
+      },
+      "Enabled": true,
+      "CasterActorId": null,
+      "TargetActorId": null,
+      "CasterActorSlot": 0,
+      "TargetActorSlot": 0,
+      "PropModel": 0,
+      "PropType": 0,
+      "PropVariant": 1,
+      "Initial": {
+        "Id": "cecc84a8137b43daa2a929dbcfd0b404",
+        "Time": 0,
+        "Value": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Color": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1,
+            "W": 1
+          }
+        },
+        "Intensity": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        },
+        "Speed": 1,
+        "LightRange": 8,
+        "LightIntensity": 1,
+        "LightAngle": 45,
+        "Visible": true,
+        "Interpolation": 0
+      },
+      "Keys": [
+        {
+          "Id": "cd7d5f3c5ee349bfa46cc494ba64be39",
+          "Time": 0,
+          "Value": {
+            "Position": {
+              "X": 0,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        },
+        {
+          "Id": "a6fc3621ec1542c39c102e8a71ef1a51",
+          "Time": 2,
+          "Value": {
+            "Position": {
+              "X": 1,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        }
+      ],
+      "Cues": [],
+      "DisabledTracks": [],
+      "Duration": 2
+    },
+    {
+      "Id": "w1d5",
+      "Name": "\u5929\u5E55\u9B54\u5BFC\u57CE\u5899\u677F\u5E03\u7F6E",
+      "Kind": 0,
+      "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+      "ModelParts": [
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.5442197E-08,
+            "Y": -0.9469301,
+            "Z": -2.7341063E-08,
+            "W": 0.32143947
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": 9.229706,
+            "Y": 0.00039672852,
+            "Z": 9.229561
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.8536607E-08,
+            "Y": -0.89687276,
+            "Z": -1.9870498E-08,
+            "W": 0.44228873
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": 15.755798,
+            "Y": 0.00039672852,
+            "Z": 20.53356
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -6.062944E-08,
+            "Y": -0.83146966,
+            "Z": -1.20599495E-08,
+            "W": 0.5555702
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": 15.755905,
+            "Y": 0.00039672852,
+            "Z": 58.80195
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.5555706,
+            "Z": 0,
+            "W": 0.83146936
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": 19.134201,
+            "Y": 0.00039672852,
+            "Z": 46.19405
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.65934587,
+            "Z": 0,
+            "W": 0.75183976
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": 19.134201,
+            "Y": 0.00039672852,
+            "Z": 33.14139
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -6.168488E-08,
+            "Y": -0.75183976,
+            "Z": -4.043036E-09,
+            "W": 0.65934587
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -11.303894,
+            "Y": 0.00039672852,
+            "Z": -6.526329
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -5.139915E-08,
+            "Y": -0.9807853,
+            "Z": -3.4343824E-08,
+            "W": 0.19509023
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -23.911789,
+            "Y": 0.00039672852,
+            "Z": 89.24005
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.06540313,
+            "Z": 0,
+            "W": 0.99785894
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -36.964294,
+            "Y": 0.00050354004,
+            "Z": 89.24002
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.06540305,
+            "Z": 0,
+            "W": 0.99785894
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -49.572296,
+            "Y": 0.00050354004,
+            "Z": 85.861755
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.19509041,
+            "Z": 0,
+            "W": 0.98078525
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -11.303894,
+            "Y": 0.00050354004,
+            "Z": 85.861786
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.19509032,
+            "Z": 0,
+            "W": 0.98078525
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -49.572296,
+            "Y": 0.00050354004,
+            "Z": -6.52631
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -3.4343813E-08,
+            "Y": -0.98078525,
+            "Z": -5.1399155E-08,
+            "W": -0.19509041
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": 9.229706,
+            "Y": 0.00050354004,
+            "Z": 70.105896
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.44228888,
+            "Z": 0,
+            "W": 0.89687264
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0.00050354004,
+            "Z": 79.33548
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": 0.32143956,
+            "Z": 0,
+            "W": 0.9469301
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -60.87619,
+            "Y": 0.00050354004,
+            "Z": 79.33548
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.3214394,
+            "Z": 0,
+            "W": 0.94693017
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -60.87619,
+            "Y": 0.00050354004,
+            "Z": 4.9591064E-05
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -2.734106E-08,
+            "Y": -0.9469301,
+            "Z": -5.54422E-08,
+            "W": -0.32143956
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -36.9644,
+            "Y": 0.00050354004,
+            "Z": -9.90453
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.0758938E-08,
+            "Y": -0.99785894,
+            "Z": -4.647666E-08,
+            "W": -0.06540314
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -23.911896,
+            "Y": 0.00050354004,
+            "Z": -9.904518
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -4.6476657E-08,
+            "Y": -0.99785894,
+            "Z": -4.075894E-08,
+            "W": 0.065403014
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -70.10579,
+            "Y": 0.00050354004,
+            "Z": 9.2296505
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -1.9870498E-08,
+            "Y": -0.89687276,
+            "Z": -5.8536607E-08,
+            "W": -0.44228873
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -70.105896,
+            "Y": 0.00039672852,
+            "Z": 70.10585
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.44228873,
+            "Z": 0,
+            "W": 0.89687276
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -76.632095,
+            "Y": 0.00039672852,
+            "Z": 58.80194
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": 0,
+            "Y": -0.5555705,
+            "Z": 0,
+            "W": 0.8314694
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Path": "bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl",
+          "Position": {
+            "X": -76.632095,
+            "Y": 0.00039672852,
+            "Z": 20.533571
+          },
+          "Rotation": {
+            "IsIdentity": false,
+            "X": -6.062944E-08,
+            "Y": 0.8314694,
+            "Z": 1.2059926E-08,
+            "W": 0.5555705
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        }
+      ],
+      "PartTracks": {
+        "layout/1/bg/ffxiv/wil_w1/dun/w1d5/bgparts/w1d5_q1_wall1.mdl": [
+          {
+            "Id": "3721beb1b75147faa3abe9ec62974bcc",
+            "Time": 0,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 0,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          },
+          {
+            "Id": "f12934becb9b4114be7ad931dec76664",
+            "Time": 2,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 1,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          }
+        ]
+      },
+      "Enabled": true,
+      "CasterActorId": null,
+      "TargetActorId": null,
+      "CasterActorSlot": 0,
+      "TargetActorSlot": 0,
+      "PropModel": 0,
+      "PropType": 0,
+      "PropVariant": 1,
+      "Initial": {
+        "Id": "c081287ef4784e8d9875e1a1bcf44ec4",
+        "Time": 0,
+        "Value": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Color": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1,
+            "W": 1
+          }
+        },
+        "Intensity": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        },
+        "Speed": 1,
+        "LightRange": 8,
+        "LightIntensity": 1,
+        "LightAngle": 45,
+        "Visible": true,
+        "Interpolation": 0
+      },
+      "Keys": [
+        {
+          "Id": "4c5ff29c1a6f4dd5a4b051c76f17875e",
+          "Time": 0,
+          "Value": {
+            "Position": {
+              "X": 0,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        },
+        {
+          "Id": "e71c932f6fa3428391da11132300c783",
+          "Time": 2,
+          "Value": {
+            "Position": {
+              "X": 1,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        }
+      ],
+      "Cues": [],
+      "DisabledTracks": [],
+      "Duration": 2
+    },
+    {
+      "Id": "gration",
+      "Name": "\u98DE\u7A7A\u6218\u8230\u683C\u62C9\u63D0\u7FC1\u53F7",
+      "Kind": 3,
+      "Path": "bg/ex1/03_abr_a2/shared/for_bg/sgbg_a2f2_q2_airship2.sgb",
+      "Enabled": true,
+      "CasterActorId": null,
+      "TargetActorId": null,
+      "CasterActorSlot": 0,
+      "TargetActorSlot": 0,
+      "PropModel": 0,
+      "PropType": 0,
+      "PropVariant": 1,
+      "Initial": {
+        "Id": "ec7d3cc0459843c0b5673a08bb686153",
+        "Time": 0,
+        "Value": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Color": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1,
+            "W": 1
+          }
+        },
+        "Intensity": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        },
+        "Speed": 1,
+        "LightRange": 8,
+        "LightIntensity": 1,
+        "LightAngle": 45,
+        "Visible": true,
+        "Interpolation": 0
+      },
+      "Keys": [],
+      "Cues": [],
+      "DisabledTracks": [],
+      "Duration": 0
+    },
+    {
+      "Id": "moon",
+      "Name": "\u5F71\u4E4B\u56FD\u5DE8\u6708",
+      "Kind": 0,
+      "Path": "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_a0_moon1.mdl",
+      "Enabled": true,
+      "CasterActorId": null,
+      "TargetActorId": null,
+      "CasterActorSlot": 0,
+      "TargetActorSlot": 0,
+      "PropModel": 0,
+      "PropType": 0,
+      "PropVariant": 1,
+      "Initial": {
+        "Id": "09b326ebbddb40908111eb19ee6e0fa5",
+        "Time": 0,
+        "Value": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Color": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1,
+            "W": 1
+          }
+        },
+        "Intensity": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        },
+        "Speed": 1,
+        "LightRange": 8,
+        "LightIntensity": 1,
+        "LightAngle": 45,
+        "Visible": true,
+        "Interpolation": 0
+      },
+      "Keys": [],
+      "Cues": [],
+      "DisabledTracks": [],
+      "Duration": 0
+    },
+    {
+      "Id": "temple-Closed",
+      "Name": "\u653E\u6D6A\u795E\u53E4\u795E\u6BBF \u00B7 sgbg_s1d3_a1_door2\uFF08BG_a1_door\uFF09\uFF08\u95E8\u5DF2\u5173\u95ED\uFF09",
+      "Kind": 0,
+      "Path": "bg/ffxiv/sea_s1/dun/s1d3/bgparts/s1d3_a1_door2.mdl",
+      "ModelParts": [
+        {
+          "Path": "bg/ffxiv/sea_s1/shared/for_bg/sgbg_s1d3_a1_door2.sgb",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "InitialDoorState": 3
+        },
+        {
+          "Path": "bg/ffxiv/sea_s1/dun/s1d3/bgparts/s1d3_a1_door2.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        }
+      ],
+      "PartTracks": {
+        "layout/1/bg/ffxiv/sea_s1/dun/s1d3/bgparts/s1d3_a1_door2.mdl": [
+          {
+            "Id": "15fbf51740224fb6b1b90052c4e45eeb",
+            "Time": 0,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 0,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          },
+          {
+            "Id": "bc7447a6979c451e967ceaa4e616f47e",
+            "Time": 2,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 1,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          }
+        ]
+      },
+      "Enabled": true,
+      "CasterActorId": null,
+      "TargetActorId": null,
+      "CasterActorSlot": 0,
+      "TargetActorSlot": 0,
+      "PropModel": 0,
+      "PropType": 0,
+      "PropVariant": 1,
+      "Initial": {
+        "Id": "fb087e1d4363411bbab004a13d59d022",
+        "Time": 0,
+        "Value": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Color": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1,
+            "W": 1
+          }
+        },
+        "Intensity": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        },
+        "Speed": 1,
+        "LightRange": 8,
+        "LightIntensity": 1,
+        "LightAngle": 45,
+        "Visible": true,
+        "Interpolation": 0
+      },
+      "Keys": [
+        {
+          "Id": "081d0706f31243a59e5314cc84e5624f",
+          "Time": 0,
+          "Value": {
+            "Position": {
+              "X": 0,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        },
+        {
+          "Id": "becddca6b0b643ad884d87df7b6d8334",
+          "Time": 2,
+          "Value": {
+            "Position": {
+              "X": 1,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        }
+      ],
+      "Cues": [],
+      "DisabledTracks": [],
+      "Duration": 2
+    },
+    {
+      "Id": "temple-Open",
+      "Name": "\u653E\u6D6A\u795E\u53E4\u795E\u6BBF \u00B7 sgbg_s1d3_a1_door2\uFF08BG_a1_door\uFF09\uFF08\u95E8\u5DF2\u5F00\u542F\uFF09",
+      "Kind": 0,
+      "Path": "bg/ffxiv/sea_s1/dun/s1d3/bgparts/s1d3_a1_door2.mdl",
+      "ModelParts": [
+        {
+          "Path": "bg/ffxiv/sea_s1/shared/for_bg/sgbg_s1d3_a1_door2.sgb",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "InitialDoorState": 2
+        },
+        {
+          "Path": "bg/ffxiv/sea_s1/dun/s1d3/bgparts/s1d3_a1_door2.mdl",
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": -0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        }
+      ],
+      "PartTracks": {
+        "layout/1/bg/ffxiv/sea_s1/dun/s1d3/bgparts/s1d3_a1_door2.mdl": [
+          {
+            "Id": "0dbf93e1f0194d30a000b33e34246d98",
+            "Time": 0,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 0,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          },
+          {
+            "Id": "9e4acdb3e462482d9e146fc8ef0ce895",
+            "Time": 2,
+            "Value": {
+              "Position": {
+                "X": 0,
+                "Y": 1,
+                "Z": 0
+              },
+              "Rotation": {
+                "IsIdentity": true,
+                "X": 0,
+                "Y": 0,
+                "Z": 0,
+                "W": 1
+              },
+              "Scale": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1
+              },
+              "Color": {
+                "X": 1,
+                "Y": 1,
+                "Z": 1,
+                "W": 1
+              }
+            },
+            "Intensity": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Speed": 1,
+            "LightRange": 8,
+            "LightIntensity": 1,
+            "LightAngle": 45,
+            "Visible": true,
+            "Interpolation": 0
+          }
+        ]
+      },
+      "Enabled": true,
+      "CasterActorId": null,
+      "TargetActorId": null,
+      "CasterActorSlot": 0,
+      "TargetActorSlot": 0,
+      "PropModel": 0,
+      "PropType": 0,
+      "PropVariant": 1,
+      "Initial": {
+        "Id": "b6f2d3a1f36f4dd1937d7e1772abbc2f",
+        "Time": 0,
+        "Value": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Color": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1,
+            "W": 1
+          }
+        },
+        "Intensity": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        },
+        "Speed": 1,
+        "LightRange": 8,
+        "LightIntensity": 1,
+        "LightAngle": 45,
+        "Visible": true,
+        "Interpolation": 0
+      },
+      "Keys": [
+        {
+          "Id": "57045ad401c2413c891eb54f0cec7f8e",
+          "Time": 0,
+          "Value": {
+            "Position": {
+              "X": 0,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        },
+        {
+          "Id": "621ce7562a2e424d95ca4b3ba4f293ac",
+          "Time": 2,
+          "Value": {
+            "Position": {
+              "X": 1,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        }
+      ],
+      "Cues": [],
+      "DisabledTracks": [],
+      "Duration": 2
+    },
+    {
+      "Id": "assembly",
+      "Name": "\u573A\u666F\u7EC4\u5408",
+      "Kind": 7,
+      "Path": "",
+      "AssemblyPivot": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Enabled": true,
+      "CasterActorId": null,
+      "TargetActorId": null,
+      "CasterActorSlot": 0,
+      "TargetActorSlot": 0,
+      "PropModel": 0,
+      "PropType": 0,
+      "PropVariant": 1,
+      "Initial": {
+        "Id": "029ccdc2c8ca4a4a9cdd1aba827600bc",
+        "Time": 0,
+        "Value": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "IsIdentity": true,
+            "X": 0,
+            "Y": 0,
+            "Z": 0,
+            "W": 1
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Color": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1,
+            "W": 1
+          }
+        },
+        "Intensity": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        },
+        "Speed": 1,
+        "LightRange": 8,
+        "LightIntensity": 1,
+        "LightAngle": 45,
+        "Visible": true,
+        "Interpolation": 0
+      },
+      "Keys": [
+        {
+          "Id": "22bc83a4ba7144b3818945af830b42dc",
+          "Time": 0,
+          "Value": {
+            "Position": {
+              "X": 0,
+              "Y": 0,
+              "Z": 0
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        },
+        {
+          "Id": "f526505dc3a943d9ab29b313bd672002",
+          "Time": 2,
+          "Value": {
+            "Position": {
+              "X": 0,
+              "Y": 0,
+              "Z": 4
+            },
+            "Rotation": {
+              "IsIdentity": true,
+              "X": 0,
+              "Y": 0,
+              "Z": 0,
+              "W": 1
+            },
+            "Scale": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            },
+            "Color": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1,
+              "W": 1
+            }
+          },
+          "Intensity": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          },
+          "Speed": 1,
+          "LightRange": 8,
+          "LightIntensity": 1,
+          "LightAngle": 45,
+          "Visible": true,
+          "Interpolation": 0
+        }
+      ],
+      "Cues": [],
+      "DisabledTracks": [],
+      "Duration": 2
+    }
+  ],
+  "Actors": [],
+  "CameraActorLinks": [],
+  "KeyGroups": [],
+  "Director": {
+    "CurrentTime": 0,
+    "PlaybackSpeed": 1,
+    "CameraPlaybackSpeed": 1,
+    "ActorRootPlaybackSpeed": 1,
+    "ActorAnimationPlaybackSpeed": 1,
+    "SyncPlaybackSpeedWithCamera": true,
+    "SyncPlaybackSpeedWithActorRoot": true,
+    "SyncPlaybackSpeedWithActorAnimation": true,
+    "LoopDirectorPlayback": false,
+    "ResetAnimationOnDirectorEnd": true,
+    "LoopActorWorkspacePlayback": false,
+    "SyncCameraWithActorPlayback": false,
+    "SyncActorAnimationWithActorPlayback": true,
+    "CameraBreathingOverlayEnabled": false,
+    "CameraBreathingSpeed": 1,
+    "CameraBreathingStrength": 1
+  }
+}

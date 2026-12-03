@@ -1,0 +1,26 @@
+{
+  "release": "AAA-造物主 3.0.6.2",
+  "assemblyVersion": "3.0.6.2",
+  "date": "2026-12-04",
+  "dllSha256": "4DE3BFB15DEB6ED45E7FA8476ACC78B9ED170C3A6ABFA3B8EBC13CC76EE5F7A7",
+  "testDllMatchesPackage": true,
+  "releaseBuild": "PASS",
+  "liveGame": "NOT RUN",
+  "publicWssR40": {
+    "scope": "Two AAA runtimes with replacement game drivers against the public WSS relay",
+    "report": "validation/3062-room-public.log",
+    "status": "PASS",
+    "checksPassed": 27
+  },
+  "supportingFiles": [
+    "validation/3062-director.log",
+    "validation/3062-etheirys.log",
+    "validation/crystal-catalog-check/catalog-and-cache.log"
+  ],
+  "checks": {
+    "validation/3062-room-public.log": 27,
+    "validation/3062-director.log": 193,
+    "validation/3062-etheirys.log": 12,
+    "validation/crystal-catalog-check/catalog-and-cache.log": 5
+  }
+}

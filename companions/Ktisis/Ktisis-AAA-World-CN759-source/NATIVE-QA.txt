@@ -1,0 +1,15 @@
+PASS native binary checks on installed CN 7.59. Live runtime NOT RUN.
+L:\WeGameApps\rail_apps\ffxiv(2000340)\game\ffxiv_dx11.exe
+15a24e8e26491b0cd0cb210897b8cc3540b786cf9d982e4102f6681fefdb3fb4
+PASS EnvStateCopyDetour RVA 0x69D40 unique
+PASS 737-byte state copy hash and verified destination EnvManager + 0x58
+PASS EnvUpdateDetour RVA 0x74680 unique
+PASS UpdateTimeDetour RVA 0xE10DD0 unique
+PASS UpdateWaterDetour RVA 0x298D80 unique
+PASS SetBoneSignature RVA 0x2F9790 unique and 46-byte signature matches the CN7.58 routine
+PASS SyncBoneSignature RVA 0x1EFCEB0 unique and 72-byte signature matches the CN7.58 routine
+PASS PreserveBoneSignature RVA 0x184B840 unique and 64-byte signature matches the CN7.58 routine
+PASS CalculateBoneSignature RVA 0x1EFDF80 unique and 72-byte signature matches the CN7.58 routine
+PASS locked dependency graph and package contain KamiToolKit 1.1.18 without ImageSharp
+PASS compiled companion room overlay preserves authored weather, time and day and clears
+Ktisis.dll SHA256 fa35861622173947dec9390006680ae1306eec3bfba5c9f63ef11aea74e40961

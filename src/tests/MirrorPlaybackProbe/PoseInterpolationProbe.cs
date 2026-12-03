@@ -1,0 +1,52 @@
+using System.Numerics;
+using TimelineRecorder.Mirror.Aaa;
+using TimelineRecorder.Timeline;
+
+internal static class PoseInterpolationProbe
+{
+    internal static void Verify()
+    {
+        var head = new ActorBoneId("j_kao", 0, ActorBoneSlot.Character);
+        var wrist = new ActorBoneId("j_te_l", 0, ActorBoneSlot.Character);
+        var before = Frame(0);
+        var after = Frame(2);
+        var halfway = AaaMirrorFrameInterpolation.Sample(before, after, .5f);
+        var blended = halfway.Bones[head];
+        Require(halfway.Root.Position == new Vector3(1, 0, 0) && blended.Position == new Vector3(1, 0, 0) &&
+            blended.Scale == new Vector3(2) && blended.Rotation is { } rotation &&
+            MathF.Abs(Quaternion.Dot(rotation, Quaternion.CreateFromAxisAngle(Vector3.UnitY, .5f))) > .99999f &&
+            halfway.IkTargets[wrist] == Vector3.One, "same-space samples interpolate FK translation, shortest rotation, scale and IK");
+
+        var newSpace = after with { BoneOffsets = true };
+        var justBefore = AaaMirrorFrameInterpolation.Sample(before, newSpace, .99f);
+        Require(!justBefore.BoneOffsets && ReferenceEquals(justBefore.Bones, before.Bones) &&
+            ReferenceEquals(justBefore.IkTargets, before.IkTargets) && MathF.Abs(justBefore.Root.Position.X - 1.98f) < 1e-5,
+            "root motion stays continuous while FK and IK hold their last complete pose space");
+        var edge = AaaMirrorFrameInterpolation.Sample(before, newSpace, 1);
+        Require(edge.BoneOffsets && ReferenceEquals(edge.Bones, newSpace.Bones) &&
+            ReferenceEquals(edge.IkTargets, newSpace.IkTargets), "offset pose and IK activate together at the selected sample");
+        var native = Frame(3) with
+        {
+            PoseMode = false, Bones = new Dictionary<ActorBoneId, ActorBoneAdjustment>(),
+            IkTargets = new Dictionary<ActorBoneId, Vector3>()
+        };
+        var exiting = AaaMirrorFrameInterpolation.Sample(newSpace, native, 1);
+        Require(exiting.Bones.Count == 0 && exiting.IkTargets.Count == 0 && !exiting.PoseMode,
+            "native mode releases the entire precise pose and preserves root motion");
+        var rebuilt = AaaMirrorFrameInterpolation.Sample(before, after with { RigMatches = false }, .5f);
+        Require(ReferenceEquals(rebuilt.Bones, before.Bones) && ReferenceEquals(rebuilt.IkTargets, before.IkTargets),
+            "a sample with an unresolved rig cannot influence the preceding precise pose");
+
+        AaaMappedFrame Frame(float t) => new(new() { Position = new(t, 0, 0) }, [], [], true, null, null, [],
+            true, new Dictionary<ActorBoneId, ActorBoneAdjustment>
+            {
+                [head] = new(new Vector3(t, 0, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, t / 2), new Vector3(1 + t))
+            }, true, new Dictionary<ActorBoneId, Vector3> { [wrist] = new(t) });
+    }
+
+    private static void Require(bool condition, string label)
+    {
+        if (!condition) throw new InvalidOperationException(label);
+        Console.WriteLine("PASS " + label);
+    }
+}

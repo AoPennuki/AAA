@@ -1,0 +1,13 @@
+L:\WeGameApps\rail_apps\ffxiv(2000340)\game\sqpack
+PASS the shipped plugin contains no private Etheirys file-loader detour
+PASS the original mesh and material remain loadable
+PASS the original group references the original model
+PASS native VFX, timelines and existing furniture-part track keys retained
+PASS paused material zeros only the original nonzero surface/cloud UV velocities
+PASS paused copies preserve geometry, native effects, timeline bytes and original references
+PASS the paused aliases do not replace game assets and use the same furniture-part identity
+PASS project stores portable original resource paths
+PASS the original Model offers the material pause
+PASS Model position and XYZ rotation keys interpolate and hold
+PASS the original Furniture offers the material pause
+PASS Furniture position and XYZ rotation keys interpolate and hold

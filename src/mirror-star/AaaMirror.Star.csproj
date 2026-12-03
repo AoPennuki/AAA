@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <MirrorNativeDll Condition="'$(MirrorNativeDll)' == ''">$(MSBuildThisFileDirectory)../../artifacts/datachannel.dll</MirrorNativeDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../mirror-client/AaaMirror.Client.csproj" />
+    <InternalsVisibleTo Include="TimelineRecorder" />
+    <InternalsVisibleTo Include="AAA" Condition="'$(AaaRootDll)' == 'true'" />
+    <InternalsVisibleTo Include="NativeEye" />
+    <InternalsVisibleTo Include="AaaP2p.NativeProbe" />
+    <None Include="$(MirrorNativeDll)" Condition="Exists('$(MirrorNativeDll)')"
+          Link="datachannel.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

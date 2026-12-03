@@ -1,8 +1,0 @@
-<Project>
-  <PropertyGroup>
-    <DalamudSdkPath Condition="'$(DalamudSdkPath)' == ''">$(AAA_DALAMUD_SDK)</DalamudSdkPath>
-    <DalamudSdkPath Condition="'$(DalamudSdkPath)' == '' and '$(APPDATA)' != ''">$(APPDATA)/XIVLauncherCN/addon/Hooks/15.0.4.0</DalamudSdkPath>
-    <Deterministic>true</Deterministic>
-    <PathMap>$(MSBuildThisFileDirectory)=/_/aaa/</PathMap>
-  </PropertyGroup>
-</Project>

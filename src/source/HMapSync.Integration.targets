@@ -1,0 +1,32 @@
+<Project>
+  <PropertyGroup>
+    <HMapSyncSource>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../HMapSync_FULL_PORT_CN758'))</HMapSyncSource>
+    <PathMap>$(PathMap),$(HMapSyncSource)=/_/hmapsync</PathMap>
+    <DefineConstants>$(DefineConstants);AAA_EMBED_HMAPSYNC</DefineConstants>
+    <DefineConstants Condition="'$(HMapSyncImmediateStageQa)' == 'true'">$(DefineConstants);AAA_HMAPSYNC_IMMEDIATE_STAGE_QA</DefineConstants>
+    <DefineConstants Condition="'$(HMapSyncNaturalLoadQa)' == 'true'">$(DefineConstants);AAA_HMAPSYNC_NATURAL_LOAD_QA</DefineConstants>
+    <DefineConstants Condition="'$(HMapSyncNaturalLoadQa)' == 'true' And '$(HMapSyncAftermathQa)' == 'true'">$(DefineConstants);AAA_HMAPSYNC_AFTERMATH_QA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(HMapSyncNaturalLoadQa)' == 'true' And '$(HMapSyncAftermathQa)' == 'true'">
+    <Compile Include="TimelineRecorder.Game.MapAdditionalContent/AdditionalContentLoader.cs;TimelineRecorder.Game.MapAdditionalContent/Cn758AdditionalContentAttachment.cs;TimelineRecorder.Game.MapAdditionalContent/X6f3AdditionalContent.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="$(HMapSyncSource)/**/*.cs"
+      Exclude="$(HMapSyncSource)/obj/**;$(HMapSyncSource)/bin/**"
+      Link="HMapSync/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(HMapSyncSource)/opcodes.min.json;$(HMapSyncSource)/cutscene-quests.json;$(HMapSyncSource)/cutscene-spawns.json;$(HMapSyncSource)/weather-presets.json;$(HMapSyncSource)/keyframe-sets.json;$(HMapSyncSource)/bgm-attribution.json;$(HMapSyncSource)/y6t1.debris-hide.txt;$(HMapSyncSource)/x6t1.debris-hide.txt"
+      LogicalName="HMSync.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(HMapSyncSource)/Features/CutsceneDressing/cutscene-dressings.json;$(HMapSyncSource)/Features/CutsceneDressing/cutscene-dressings-lab.json"
+      LogicalName="HMSync.Features.CutsceneDressing.%(Filename)%(Extension)" />
+    <PackageReference Include="Glamourer.Api" Version="2.8.2" />
+    <PackageReference Include="MessagePack" Version="2.5.302" />
+    <Reference Include="InteropGenerator.Runtime" HintPath="$(DalamudSdkPath)/InteropGenerator.Runtime.dll" Private="false" />
+    <Reference Include="Lumina" HintPath="$(DalamudSdkPath)/Lumina.dll" Private="false" />
+    <Reference Include="Lumina.Excel" HintPath="$(DalamudSdkPath)/Lumina.Excel.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(DalamudSdkPath)/Newtonsoft.Json.dll" Private="false" />
+    <None Include="$(HMapSyncSource)/LICENSE" Link="LICENSES/HMapSync-AGPL-3.0.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="RequireFullHMapSyncSource" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(HMapSyncSource)/HMSync.csproj')" Text="The HMapSync_FULL_PORT_CN758 source tree must be next to HMapStageRebuild." />
+  </Target>
+</Project>

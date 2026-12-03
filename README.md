@@ -1,51 +1,23 @@
-# AAA 3.0.5.0 R39
+# AAA-造物主
 
-[简体中文](README.zh-CN.md)
+完整解压，再将根目录的 AAA.dll 加入 Dalamud 开发插件。3.0.6.2 面向国服 7.59 与 Dalamud API 15。
 
-AAA is an animation, actor editing, camera control, and in-game filmmaking tool for Final Fantasy XIV. `v3.0.5.0-R39` is the first public preview and targets the Chinese client 7.58 with Dalamud API 15.
+3.0.6.0 从插件启用时索引地图组合。家具和世界模型沿用上次选择的类型，可在组合里选中单件编辑。联机支持共享选中的 NPC、怪物和其他玩家，已共享演员可同步坐骑及注视目标。传送后双方进入同一地图时，房间继续同步同一个演员。
 
-## Features
+在「世界物体 → 添加物体 → 世界模型」搜索物体或地图名。单击可查看原版组合，双击单件会直接加载，有多个加载方式时可以选单件、原版共享组或布局组。
 
-- Director workspace and timeline, with actor animation, recording, and playback.
-- Bone posing, FK, IK, facial expressions, gaze, and actor editing.
-- Free camera, camera keyframes, and camera moves.
-- World objects, furniture, lighting, and project save and load.
+双方进房搭建后可各自保存场景工程。在现有香港房间里，另一端会保留自建组里每件物体的世界位置。配套 V2 中继另支持双方保存组名、轴心和成员关系，重开工程后可继续整组编辑。
 
-## Framework support
+3.0.5.8 在保存原版组合时采用房间已确认的名称、摆放和部件关键帧。上传途中保存仍可继续编辑草稿。暂停共享或失去连接后，两人都保留最后确认的布景。
 
-| Component | R39 public preview |
-| --- | --- |
-| Game client | Final Fantasy XIV China 7.58 |
-| Plugin framework | Dalamud API 15 for the Chinese client |
-| Building from source | Windows, .NET 10 SDK, and the CN Dalamud SDK. The release was built with Hooks 15.0.4.0. See [BUILD.md](BUILD.md). |
+3.0.5.9 降低了多人布景对游戏更新线程的开销。物件静止时会复用上一次已校验的场景数据。改名、移动、编辑组合部件或触发特效仍通过原有房间通道同步。
 
-## Installation
+「天气 / 时间 → Ktisis 环境编辑器」打开随版提供的 Ktisis 修改版。先将配套包完整解压，再在 Dalamud 加入其中的 `Ktisis.dll`。同一客户端启用一份 Ktisis。
 
-### Dalamud custom repository
+地图加载后，可用 `/ktisis` 在普通场景打开工作区，编辑环境或绑定现有演员调整姿态。使用 `/ktisis off` 退出。普通国服客户端的原生相机、动画、输入、演员重绘和灯光生成仍有兼容性限制。原版 GPose 工作区走原有入口。
 
-1. Enter `/xlsettings` in chat and open **Experimental**.
-2. Under **Custom Plugin Repositories**, add the AAA repository below, enable it, and save your settings.
+联机时，同一地图的双方可以分别编辑天气和时间。「世界模型」和「家具」列表中的物体可右键收藏置顶。
 
-   ```text
-   https://raw.githubusercontent.com/AoPennuki/AAA/main/repo.json
-   ```
+[验收记录](delivery/QA.md) · [构建说明](BUILD.md)
 
-3. Open **Dalamud Plugins**, search for **AAA**, and select **Install**. After enabling the plugin, enter `/aaa` in chat to open it.
-
-If you previously added AAA under **Dev Plugin Locations**, remove that entry before switching to the repository installation. [Dalamud custom repository documentation](https://dalamud.dev/plugin-publishing/custom-repositories/)
-
-### Manual installation
-
-1. Download the runtime ZIP and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/AoPennuki/AAA/releases/tag/v3.0.5.0-R39). Run `Get-FileHash -Algorithm SHA256 -LiteralPath .\AAA-v3.0.5.0-R39-RUNTIME.zip` in PowerShell and compare the hash.
-2. Extract the entire runtime ZIP to a permanent folder. Keep `AAA.dll`, `AAA.json`, the dependency DLLs, and `images/` in their original relative locations.
-3. In Dalamud, enter `/xlsettings`, open the experimental settings, and add the extracted `AAA.dll` to the dev plugin locations. Enable AAA in the plugin list and enter `/aaa` to open it. Menu names depend on the client language. See the [Dalamud dev plugin path instructions](https://dalamud.dev/news/#legacy-devplugins-directory-support-removed).
-
-## Known issues
-
-- Map replacement and stages, multiplayer and actor mirroring, and AAA VFX creation and timeline editing are temporarily unavailable. Existing project VFX data is retained. Experimental features are planned to return in future updates.
-- The public build uses available client model and animation names, original bone names, and a generic Legacy tattoo icon. See [BUILD.md](BUILD.md) for optional local name tables.
-- The Release build passed with 0 errors and 530 warnings. The offline distribution probe passed. It covered the plugin entry point, the exclusion of maps and mirroring, release resources, local reference fallback, viewport path defaults, and bulk toggle behavior. This exact DLL has yet to undergo in-game acceptance testing on the Chinese client. See [QA.md](QA.md).
-
-## License and provenance
-
-AAA is licensed under GPL-3.0. Third-party components are subject to their respective licenses. See [LICENSE](LICENSE), [LICENSES](LICENSES), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [THIRD_PARTY_DELTA.md](THIRD_PARTY_DELTA.md).
+本标签对应的完整源码发布包包含 datachannel 原生依赖的上游归档，位置为 runtime-input/native-source。对应归档作为发布资产分发。

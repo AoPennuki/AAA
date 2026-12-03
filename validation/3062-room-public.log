@@ -1,0 +1,27 @@
+PASS host opened room
+PASS both sides see the other local player
+PASS host label uses the native player name instead of the synthetic Host identity
+PASS both clients apply independent live weather and time edits to the same scene
+PASS releasing shared weather leaves the independent time channel active
+PASS EventNpc selected in the game appears in the sharing list and peer scene
+PASS BattleNpc selected in the game appears in the sharing list and peer scene
+PASS Player selected in the game appears in the sharing list and peer scene
+PASS training dummy is excluded when targeted and when added to the actor workspace
+PASS selection is deduplicated and does not grant control of the live native actor
+PASS remote head, eye and torso gaze resolves to the real local player with self mirror off
+PASS live head, eyes and torso coordinates reach the peer without timeline playback
+PASS selected mirror's gaze panel reads all three received live channels
+PASS gaze to a selected monster resolves to the recipient's corresponding mirror
+PASS shared battle NPC has a native VFX observer
+PASS native VFX without an animation ID reaches the guest's copied actor and starts playback
+PASS native VFX end releases the matching remote effect
+PASS mount appears on opponent mirror
+PASS dismount clears opponent mirror
+PASS spawned unit shared
+PASS explicitly deleted unit disappears on the guest
+PASS placed model shared to guest
+PASS explicitly deleted model disappears on the guest
+PASS placed furniture shared to host
+PASS after teleport the remapped source streams its new position to a recreated replica
+PASS teleport preserves the room role and discards the stale editor row without native deletion
+PASS a guest leaving preserves their furniture on the host

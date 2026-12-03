@@ -1,0 +1,5 @@
+PASS 摩杜纳 l1f1_u1_cryt1.mdl placements=1, native groups=0, bg.lgb · bgparts_u1_crystaltower
+PASS 雷克兰德 n4f1_c1_towr1.mdl placements=12, native groups=0, bg.lgb · BG_003
+PASS 水晶都 n4t1_c1_towr1.mdl placements=17, native groups=0, bg.lgb · n4t1_ct_crystal_tower
+PASS 亚马乌罗提 n4d6_a3_all01.mdl placements=0, native groups=1, bg.lgb · dst03 · sgbg_n4d6_a3_lsf10.sgb
+PASS old directory invalidated; new 596-map cache reopened; all-map picker resolves all three assemblies

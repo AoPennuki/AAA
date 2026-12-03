@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows7.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The plugin compiles the adapter into its own assembly for native lifecycle ownership. -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../mirror-client/AaaMirror.Client.csproj" />
+    <ProjectReference Include="../source/TimelineRecorder.csproj" />
+  </ItemGroup>
+</Project>
