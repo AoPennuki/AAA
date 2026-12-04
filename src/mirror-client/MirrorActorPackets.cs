@@ -8,6 +8,7 @@ public enum MirrorBoneSlot { Character, MainHand, OffHand, Prop, Ornament }
 public sealed record MirrorBoneId(string Name, int Partial, MirrorBoneSlot Slot);
 public sealed record MirrorBoneSample(ushort BoneIndex, Vector3? Position, Quaternion? Rotation, Vector3? Scale);
 public sealed record MirrorIkTarget([property: JsonRequired] ushort BoneIndex, [property: JsonRequired] Vector3 ModelPosition);
+public enum MirrorNativeActorKind { None, Player, Npc, Hostile }
 
 public sealed record MirrorActorProfile(Guid RoleId, string LayoutId, string RigId,
     IReadOnlyList<MirrorBoneId> Bones, JsonElement Appearance)
@@ -20,6 +21,8 @@ public sealed record MirrorActorProfile(Guid RoleId, string LayoutId, string Rig
     public bool RootEditAcks { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool LocalPlayer { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public MirrorNativeActorKind NativeKind { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Deleted { get; init; }
 }
@@ -145,7 +148,7 @@ public static class MirrorActorPackets
     {
         if (profile.RoleId == Guid.Empty || !Text(profile.LayoutId, 256) || !Text(profile.RigId, 128) ||
             profile.Appearance.ValueKind != JsonValueKind.Object || profile.Bones is null || profile.Bones.Count > MaxBones ||
-            profile.DisplayName != null && !Text(profile.DisplayName, 128))
+            profile.DisplayName != null && !Text(profile.DisplayName, 128) || !Enum.IsDefined(profile.NativeKind))
             throw Invalid("Invalid actor profile.");
         var distinct = new HashSet<MirrorBoneId>(profile.Bones.Count);
         foreach (var bone in profile.Bones)

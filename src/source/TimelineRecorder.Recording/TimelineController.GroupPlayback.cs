@@ -169,7 +169,7 @@ public sealed partial class TimelineController
                 previousAnimation = 0;
             }
             TriggerGroupActorBetween(actor,state,previousAnimation,animationTime);
-            if(actor.TryGetCapability<PlaybackCapability>(out var capability)&&capability.IncludeRootTimeline)capability.PlayAt(state.Time*ActorRootPlaybackScale,actorDriver,actorAnimationDriver,false);
+            if(actor.TryGetCapability<PlaybackCapability>(out var capability)&&capability.IncludeRootTimeline)capability.PlayAt(state.Time*ActorRootPlaybackScale,actorDriver,actorAnimationDriver,false,actorSpawnDriver);
             ApplyActorGazeAtTime(actor.AnimationTimeline,actor.Binding,animationTime);
             ApplyActorAnimationSpeedsAtOrBefore(actor.AnimationTimeline,actor.Binding,animationTime);
         }

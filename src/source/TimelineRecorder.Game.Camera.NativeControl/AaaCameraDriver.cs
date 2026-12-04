@@ -32,6 +32,7 @@ internal sealed unsafe class AaaCameraDriver(
         ? status + " Character movement lock unavailable." : status;
     public bool IsFreeCameraEnabled { get; private set; }
     internal Func<bool>? OwnsViewportDrag { get; set; }
+    internal Func<bool>? AllowsViewportWheel { get; set; }
 
     public IReadOnlyList<CameraPointerDiagnostic> GetCameraPointerDiagnostics() => diagnostics.GetDiagnostics();
     public NativeCameraSnapshot GetCameraSnapshot() => diagnostics.GetSnapshot();
@@ -108,7 +109,8 @@ internal sealed unsafe class AaaCameraDriver(
         }
         if (!IsFreeCameraEnabled) return;
         var pose = CopyPose(held);
-        if (input.Update(pose, deltaSeconds, OwnsViewportDrag?.Invoke() == true) && !Publish(active, pose))
+        if (input.Update(pose, deltaSeconds, OwnsViewportDrag?.Invoke() == true,
+            AllowsViewportWheel?.Invoke() == true) && !Publish(active, pose))
             StopPlayback();
     }
 

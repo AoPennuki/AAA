@@ -84,7 +84,8 @@ public sealed class AaaMirrorActorSource : IDisposable
         profile = AaaMirrorPayloads.Profile(role, layoutId, rigId, bones, appearance) with
         {
             DisplayName = name.Length is >= 1 and <= 128 && !name.Any(char.IsControl) ? name : null,
-            LocalPlayer = ReferenceEquals(actor, editor.LocalMirrorPlayerSource)
+            LocalPlayer = ReferenceEquals(actor, editor.LocalMirrorPlayerSource),
+            NativeKind = editor.ClassifyRoomSource(actor)
         };
         return true;
     }
@@ -102,6 +103,7 @@ public sealed class AaaMirrorActorSource : IDisposable
         {
             ActiveVfx = readActiveVfx?.Invoke(),
             MountId = sample.MountId,
+            Mount = sample.Mount,
             DirectorActor = directorActor,
         };
         var phases = sample.AnimationPhases;
@@ -156,7 +158,8 @@ public sealed class AaaMirrorActorSource : IDisposable
                 mode = 3;
                 position = world;
             }
-            channels.Add(new(channel, enabled && (mode != 1 || role.HasValue), position, mode, role, FollowCamera: false));
+            if (enabled && mode == 1 && !role.HasValue) return;
+            channels.Add(new(channel, enabled, position, mode, role, FollowCamera: false));
         }
     }
 

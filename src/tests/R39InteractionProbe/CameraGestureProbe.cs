@@ -28,6 +28,13 @@ internal static class CameraGestureProbe
             Step(Owner.Viewport, held: true, hit: true);
         Report(popupSequence, "Popup cancellation holds until release");
 
+        double fast = AaaCameraInput.AdvanceWheelSpeed(0, 42);
+        double slow = AaaCameraInput.AdvanceWheelSpeed(0, -42);
+        if (AaaCameraInput.WheelSpeed(fast) <= 40 || AaaCameraInput.WheelSpeed(slow) >= .1f ||
+            AaaCameraInput.WheelSpeed(AaaCameraInput.AdvanceWheelSpeed(fast, -42)) != 2f ||
+            !float.IsFinite(AaaCameraInput.WheelSpeed(AaaCameraInput.AdvanceWheelSpeed(0, int.MaxValue), true)))
+            throw new InvalidOperationException("Viewport wheel must move beyond the old limits and stay reversible.");
+        Console.WriteLine("PASS free camera wheel exceeds both old speed limits and remains reversible");
         bool yield = PluginWindow.ShouldYieldMouseToGame(true, true, true, false) &&
             !PluginWindow.ShouldYieldMouseToGame(true, false, true, false) &&
             !PluginWindow.ShouldYieldMouseToGame(true, true, true, true);

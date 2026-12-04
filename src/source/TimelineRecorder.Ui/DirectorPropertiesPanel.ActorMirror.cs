@@ -116,6 +116,15 @@ internal sealed partial class DirectorPropertiesPanel
                 }
             }
             ImGui.TextUnformatted("在线成员");
+            bool showNames = UiLayout.Current.ShowRoomActorNames;
+            if (ImGui.Checkbox("显示队友头顶游戏名", ref showNames))
+                UiLayout.Current.ShowRoomActorNames = showNames;
+            bool autoClean = UiLayout.Current.AutoRemoveDespawnedRoomActors;
+            if (ImGui.Checkbox("自动清除已消失的 NPC／敌人镜像", ref autoClean))
+            {
+                UiLayout.Current.AutoRemoveDespawnedRoomActors = autoClean;
+                relay.SetAutoRemoveDespawnedActors(autoClean);
+            }
             foreach (var person in room.Roster.Members)
             {
                 ImGui.TextUnformatted($"{relay.MemberDisplayName(person)} · {(person.Online ? "在线" : "正在重连")}");
@@ -126,7 +135,10 @@ internal sealed partial class DirectorPropertiesPanel
             {
                 if (role.Owner == room.MemberId && role.Id != room.PlayerRole) continue;
                 var owner = System.Array.Find(room.Roster.Members, m => m.Id == role.Owner);
-                ImGui.TextUnformatted($"{role.Name} · {(owner != null ? relay.MemberDisplayName(owner) : "成员")}");
+                string label = $"{role.Name} · {(owner != null ? relay.MemberDisplayName(owner) : "成员")}";
+                if (relay.ReadNativeRoleLabel(role.Id) is { } identity)
+                    ImGui.TextColored(RoomActorIdColor(identity.Kind), $"{label}  [{identity.Number}]");
+                else ImGui.TextUnformatted(label);
             }
             foreach (var entry in room.LocalActors ?? [])
             {

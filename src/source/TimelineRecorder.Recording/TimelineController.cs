@@ -413,7 +413,6 @@ public sealed partial class TimelineController : IDisposable
 	private readonly Dictionary<string, ActorAnimationTimeline> pendingWorkspaceGaze = new(StringComparer.Ordinal);
 	private readonly HashSet<string> failedWorkspaceGaze = new(StringComparer.Ordinal);
 	private ActorAnimationTimeline? pendingSingleGaze;
-	private bool singleGazeReadFailed;
 	private string gazeRecordingStatus = string.Empty;
 	private bool rootOwnsGazeRecording, rootOwnsAnimationRecording, rootOwnsCameraRecording, workspaceOwnsCameraRecording;
 	private TimelineActorEntity? singleGazeWorkspace;
@@ -1755,7 +1754,7 @@ public sealed partial class TimelineController : IDisposable
 		{
 			if ((viewportRootActor == null || !RootPlaybackOwns(viewportRootActor)) &&
 				TryGetRootPlaybackTimelines(out var root, out _) && root.Keyframes.Count > 0 && ActorLaneEnabled(rootPlaybackBinding, "root"))
-				actorDriver.TryApply(rootPlaybackBinding, TimelineMath.Sample(root, actorPlaybackTime));
+				ApplyActorRootAndMount(rootPlaybackBinding, TimelineMath.Sample(root, actorPlaybackTime));
 		}
 		else if (pausedPlayback is not { Animation: true } and not { Multi: true })
 		{
@@ -5187,7 +5186,7 @@ public sealed partial class TimelineController : IDisposable
 		ActorRootKeyframe frame = TimelineMath.Sample(root, time);
 		if (rootPlaybackActorId == SelectedActorWorkspaceEntry?.Id)
 			ActorPreviewTime = ActorState.CurrentTime = time;
-		if (ActorLaneEnabled(rootPlaybackBinding,"root") && !actorDriver.TryApply(rootPlaybackBinding, frame))
+		if (ActorLaneEnabled(rootPlaybackBinding,"root") && !ApplyActorRootAndMount(rootPlaybackBinding, frame))
 		{
 			StopActorPlayback();
 			return;
@@ -5726,8 +5725,17 @@ public sealed partial class TimelineController : IDisposable
 			Rotation = frame.Rotation,
 			ModelRotation = frame.ModelRotation,
 			IncomingBend = frame.IncomingBend,
-			IncomingTangents = frame.IncomingTangents
+			IncomingTangents = frame.IncomingTangents,
+			Mount = frame.Mount,
 		};
+	}
+
+	private bool ApplyActorRootAndMount(ActorBinding binding, ActorRootKeyframe frame)
+	{
+		if (!actorDriver.TryApply(binding, frame)) return false;
+		if (frame.Mount is { IsValid: true } mount && actorSpawnDriver?.Owns(binding) == true)
+			actorSpawnDriver.TryApplyMountFrame(binding, mount);
+		return true;
 	}
 
 	private static ActorAnimationKeyframe CloneActorAnimationFrame(ActorAnimationKeyframe frame)
@@ -5790,7 +5798,8 @@ public sealed partial class TimelineController : IDisposable
 			GameObjectId = binding.GameObjectId,
 			EntityId = binding.EntityId,
 			DataId = binding.DataId,
-			ObjectIndex = binding.ObjectIndex
+			ObjectIndex = binding.ObjectIndex,
+			NativeAddress = binding.NativeAddress
 		};
 	}
 
@@ -6985,7 +6994,7 @@ public sealed partial class TimelineController : IDisposable
 			if (actorWorkspacePlaybackEntry != exactPreviewActor &&
 				actorWorkspacePlaybackEntry.TryGetCapability<PlaybackCapability>(out var capability) && capability.IncludeRootTimeline)
 			{
-				capability.PlayAt(ActorRootTime(actorWorkspacePlaybackEntry, time), actorDriver, actorAnimationDriver, triggerAnimationAtOrBefore: false);
+				capability.PlayAt(ActorRootTime(actorWorkspacePlaybackEntry, time), actorDriver, actorAnimationDriver, triggerAnimationAtOrBefore: false, actorSpawnDriver);
 			}
 		}
 	}
@@ -7439,10 +7448,9 @@ public sealed partial class TimelineController : IDisposable
 	{
 		pose = new ActorGazePose();
 		if (!TryGetActorEditorBinding(out var binding)) return false;
-		bool readable = SelectedActorWorkspaceEntry is { } selected && activeMirrorOutputs.TryGetValue(selected, out var mirror)
-			? mirror.TryReadDisplayedGaze(out pose) : actorGazeDriver.TryRead(binding, out pose);
+		bool readable = actorGazeDriver.TryRead(binding, out pose);
 		if (readable) ReadDisplayedGazeCoordinates(pose);
-		return readable;
+		return readable && pose.Channels != 0;
 	}
 
 	public bool TryApplyLiveGaze(ActorGazePose pose)
@@ -7476,12 +7484,13 @@ public sealed partial class TimelineController : IDisposable
 
 	public bool AddLiveGazeKeyframes(ActorGazePose pose)
 	{
-		if (pose == null || !TryGetActorEditorBinding(out var binding)) return false;
+		if (pose == null || (pose.Channels & 7) == 0 || !TryGetActorEditorBinding(out var binding)) return false;
 		PushTimelineUndoSnapshot();
 		ActorAnimationTimeline.Binding = CloneBinding(binding);
 		float time = ActorGazeState.CurrentTime;
 		void Add(ActorGazeChannel channel, bool enabled, Vector3 target, uint? mode, ulong objectId, bool followCamera)
 		{
+			if ((pose.Channels & (1u << (int)channel)) == 0) return;
 			ActorAnimationTimeline.GazeKeyframes.RemoveAll(k => k.Channel == channel && Math.Abs(k.Time - time) < .0005f);
 			ActorAnimationTimeline.GazeKeyframes.Add(new ActorGazeKeyframe { Id=NewKeyframeId(), Time=time, Channel=channel,
 				Enabled=enabled, Target=target, NativeMode=followCamera ? 3u : mode, NativeTargetId=objectId, TargetActorSlot=GazeTargetSlot(objectId), FollowCamera=false, Interpolation=KeyframeInterpolationMode.Smooth });
@@ -7646,33 +7655,28 @@ public sealed partial class TimelineController : IDisposable
 
 	private void InitializeSingleActorGazeRecording(ActorBinding binding, float time)
 	{
-		lastActorGazeKeyframes.Clear(); singleGazeReadFailed = false; gazeRecordingStatus = string.Empty;
+		lastActorGazeKeyframes.Clear(); gazeRecordingStatus = string.Empty;
 		pendingSingleGaze = new ActorAnimationTimeline { Binding = CloneBinding(binding) };
 		var selected = SelectedActorWorkspaceEntry;
 		singleGazeWorkspace = selected != null && SameActorBinding(selected.Binding, binding) ? selected : null;
-		if (!actorGazeDriver.TryRead(binding, out var pose)) { singleGazeReadFailed = true; gazeRecordingStatus = "注视录制读取失败，保留原轨道：" + actorGazeDriver.Status; return; }
-		RecordGazePose(pendingSingleGaze, pose, time, lastActorGazeKeyframes, force:true);
+		UpdateSingleActorGazeRecording(binding, time);
 	}
 
 	private void UpdateSingleActorGazeRecording(ActorBinding binding, float time)
 	{
-		if (pendingSingleGaze == null || singleGazeReadFailed) return;
-		if (!actorGazeDriver.TryRead(binding, out var pose)) { singleGazeReadFailed = true; gazeRecordingStatus = "注视录制读取失败，保留原轨道：" + actorGazeDriver.Status; return; }
+		if (pendingSingleGaze == null) return;
+		if (!actorGazeDriver.TryRead(binding, out var pose)) { gazeRecordingStatus = "当前帧注视不可读取，正在继续录制。"; return; }
 		RecordGazePose(pendingSingleGaze, pose, time, lastActorGazeKeyframes, force:false);
 	}
 
 	private void FinishSingleGazeRecording()
 	{
-		if (!singleGazeReadFailed && pendingSingleGaze is { GazeKeyframes.Count: > 0 } pending)
+		if (pendingSingleGaze is { GazeKeyframes.Count: > 0 } pending)
 		{
 			AppendGazeHolds(pending, lastActorGazeKeyframes);
-			float end = pending.Duration;
 			void Commit(ActorAnimationTimeline timeline)
 			{
-				timeline.GazeKeyframes.RemoveAll(k => k.Time >= 0 && k.Time <= end);
-				timeline.GazeKeyframes.AddRange(pending.GazeKeyframes.Select(CloneActorGazeFrame));
-				timeline.GazeKeyframes.Sort((a,b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Channel.CompareTo(b.Channel));
-				timeline.Duration = TimelineMath.ActorAnimationDuration(timeline);
+				CommitRecordedGaze(timeline, pending);
 			}
 			if (RecordingOwnerInEditor(singleGazeWorkspace, pending.Binding, ActorAnimationTimeline.Binding)) Commit(ActorAnimationTimeline);
 			if (singleGazeWorkspace != null && !ReferenceEquals(singleGazeWorkspace.AnimationTimeline, ActorAnimationTimeline)) Commit(singleGazeWorkspace.AnimationTimeline);
@@ -7692,7 +7696,7 @@ public sealed partial class TimelineController : IDisposable
 
 	private void UpdateActorWorkspaceGazeRecording(TimelineActorEntity entry, float time)
 	{
-		if (WorkspaceRecordingEnded(entry.Id) || failedWorkspaceGaze.Contains(entry.Id) || !pendingWorkspaceGaze.TryGetValue(entry.Id, out var pending)) return;
+		if (WorkspaceRecordingEnded(entry.Id) || !pendingWorkspaceGaze.TryGetValue(entry.Id, out var pending)) return;
 		if (!actorGazeDriver.TryRead(entry.Binding, out var pose)) { failedWorkspaceGaze.Add(entry.Id); return; }
 		RecordGazePose(pending, pose, time, lastActorWorkspaceGazeKeyframes[entry.Id], force:false);
 	}
@@ -7703,24 +7707,39 @@ public sealed partial class TimelineController : IDisposable
 		foreach (var actor in actors)
 		{
 			if (!pendingWorkspaceGaze.TryGetValue(actor.Id, out var pending)) continue;
-			if (failedWorkspaceGaze.Contains(actor.Id)) { failed++; continue; }
+			if (failedWorkspaceGaze.Contains(actor.Id)) failed++;
 			if (pending.GazeKeyframes.Count == 0) continue;
 			AppendGazeHolds(pending, lastActorWorkspaceGazeKeyframes[actor.Id]);
-			float start = pending.GazeKeyframes.Min(k => k.Time), end = pending.Duration;
-			var timeline = actor.AnimationTimeline;
-			timeline.GazeKeyframes.RemoveAll(k => k.Time >= start && k.Time <= end);
-			timeline.GazeKeyframes.AddRange(pending.GazeKeyframes.Select(CloneActorGazeFrame));
-			timeline.GazeKeyframes.Sort((a,b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Channel.CompareTo(b.Channel));
-			timeline.Duration = TimelineMath.ActorAnimationDuration(timeline);
+			CommitRecordedGaze(actor.AnimationTimeline, pending);
 		}
-		gazeRecordingStatus = failed > 0 ? $"{failed} 个演员的注视读取中断，原轨道已保留。" : string.Empty;
+		gazeRecordingStatus = failed > 0 ? $"{failed} 个演员有未读取的注视帧，已保存有效通道。" : string.Empty;
 		pendingWorkspaceGaze.Clear(); failedWorkspaceGaze.Clear();
 		RefreshCurrentEditorsFromSelectedWorkspace();
 	}
 
 	private bool RecordGazePose(ActorAnimationTimeline timeline, ActorGazePose pose, float time, Dictionary<ActorGazeChannel, ActorGazeKeyframe> last, bool force)
 	{
-		return RecordGazeChannel(timeline, ActorGazeChannel.Torso, pose.TorsoEnabled, pose.TorsoTarget, time, last, force, pose.TorsoNativeMode, pose.TorsoNativeTargetId, pose.TorsoFollowCamera) | RecordGazeChannel(timeline, ActorGazeChannel.Head, pose.HeadEnabled, pose.HeadTarget, time, last, force, pose.HeadNativeMode, pose.HeadNativeTargetId, pose.HeadFollowCamera) | RecordGazeChannel(timeline, ActorGazeChannel.Eyes, pose.EyesEnabled, pose.EyesTarget, time, last, force, pose.EyesNativeMode, pose.EyesNativeTargetId, pose.EyesFollowCamera);
+		ReadDisplayedGazeCoordinates(pose);
+		return Record(ActorGazeChannel.Torso, pose.TorsoEnabled, pose.TorsoTarget, pose.TorsoNativeMode, pose.TorsoNativeTargetId, pose.TorsoFollowCamera)
+			| Record(ActorGazeChannel.Head, pose.HeadEnabled, pose.HeadTarget, pose.HeadNativeMode, pose.HeadNativeTargetId, pose.HeadFollowCamera)
+			| Record(ActorGazeChannel.Eyes, pose.EyesEnabled, pose.EyesTarget, pose.EyesNativeMode, pose.EyesNativeTargetId, pose.EyesFollowCamera);
+
+		bool Record(ActorGazeChannel channel, bool enabled, Vector3 target, uint? mode, ulong objectId, bool followCamera) =>
+			(pose.Channels & (1u << (int)channel)) != 0 &&
+			RecordGazeChannel(timeline, channel, enabled, target, time, last, force, mode, objectId, followCamera);
+	}
+
+	private static void CommitRecordedGaze(ActorAnimationTimeline destination, ActorAnimationTimeline recorded)
+	{
+		foreach (var group in recorded.GazeKeyframes.GroupBy(frame => frame.Channel))
+		{
+			float start = group.Min(frame => frame.Time);
+			float end = group.Max(frame => frame.Time);
+			destination.GazeKeyframes.RemoveAll(frame => frame.Channel == group.Key && frame.Time >= start && frame.Time <= end);
+			destination.GazeKeyframes.AddRange(group.Select(CloneActorGazeFrame));
+		}
+		destination.GazeKeyframes.Sort((a,b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Channel.CompareTo(b.Channel));
+		destination.Duration = TimelineMath.ActorAnimationDuration(destination);
 	}
 
 	private static void AppendGazeHolds(ActorAnimationTimeline timeline, Dictionary<ActorGazeChannel, ActorGazeKeyframe> last)

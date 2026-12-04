@@ -130,9 +130,13 @@ internal sealed class AaaRoomPlayback(TimelineController editor, Func<TimelineAc
         }
     }
 
-    internal Guid? ResolveNativeRole(ulong nativeId) => bindings
-        .Where(item => item.Value.Target.BindingIsCurrent && item.Value.Actor.Binding.GameObjectId == nativeId)
-        .Select(item => (Guid?)item.Key.Actor).FirstOrDefault();
+    internal Guid? ResolveNativeRole(ulong nativeId)
+    {
+        var matches = bindings.Where(item => item.Value.Target.CanReceiveLinkedEffects(layout, item.Value.ProfileRevision) &&
+            editor.MatchesMirrorActorTarget(item.Value.Actor.Binding, nativeId))
+            .Select(item => item.Key.Actor).Distinct().Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
+    }
 
     internal void PauseNetwork()
     {

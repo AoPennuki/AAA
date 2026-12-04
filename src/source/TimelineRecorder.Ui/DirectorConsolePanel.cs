@@ -347,12 +347,15 @@ internal sealed class DirectorConsolePanel
 	{
 		bool bone = Plugin.BoneEditingVisible && !properties.OwnsCameraRouteDrag && !properties.OwnsRootSceneDrag && properties.DrawBoneOverlay(origin, size);
 		bool rootOrScene = properties.DrawRootSceneOverlay(origin, size, bone || properties.OwnsCameraRouteDrag);
-		bool route = properties.DrawCameraRoute(origin, size, !bone && !rootOrScene &&
-			(studioPreview || !ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow)));
-		bool actor = properties.DrawActorModels(origin, size, !bone && !rootOrScene && !route &&
-			(studioPreview || !ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow)));
+		bool uiUnderPointer = ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
+		bool route = properties.DrawCameraRoute(origin, size, !bone && !rootOrScene && !uiUnderPointer);
+		bool actor = properties.DrawActorModels(origin, size, !bone && !rootOrScene && !route && !uiUnderPointer);
 		return bone || rootOrScene || route || actor;
 	}
+
+#if !HIDE_ACTOR_MIRROR
+	internal void DrawRoomActorNameplates() => properties.DrawRoomActorNameplates();
+#endif
 
 
     private void DrawRestorePlaybackUi(Vector2 origin,Vector2 size)

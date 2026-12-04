@@ -4,7 +4,7 @@
   "Punchline": "游戏内分镜与动画时间轴 / In-game shot and animation timeline",
   "Description": "AAA R40 公开预览 / R40 public preview",
   "InternalName": "TimelineRecorder",
-    "AssemblyVersion": "3.0.6.2",
+    "AssemblyVersion": "3.0.6.3",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "EffectiveApiLevel": 15,

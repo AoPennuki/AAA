@@ -53,7 +53,8 @@ public sealed class PlaybackCapability(TimelineActorEntity entity) : TimelineCap
 		}
 	}
 
-	public bool PlayAt(float time, IActorRootDriver rootDriver, IActorAnimationDriver animationDriver, bool triggerAnimationAtOrBefore)
+	public bool PlayAt(float time, IActorRootDriver rootDriver, IActorAnimationDriver animationDriver, bool triggerAnimationAtOrBefore,
+		IActorSpawnDriver? mounts = null)
 	{
 		if (!CanPlay)
 		{
@@ -66,6 +67,8 @@ public sealed class PlaybackCapability(TimelineActorEntity entity) : TimelineCap
 			float val = TimelineMath.ActorDuration(Actor.RootTimeline);
 			ActorRootKeyframe frame = TimelineMath.Sample(Actor.RootTimeline, Math.Min(LocalTime, val));
 			flag |= rootDriver.TryApply(Actor.Binding, frame);
+			if (flag && frame.Mount is { IsValid: true } mount && mounts?.Owns(Actor.Binding) == true)
+				mounts.TryApplyMountFrame(Actor.Binding, mount);
 		}
 		if (triggerAnimationAtOrBefore && IncludeAnimationTimeline && Actor.AnimationTimeline.Keyframes.Count > 0)
 		{

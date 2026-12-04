@@ -993,6 +993,27 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 		}
 	}
 
+	private static uint EditGazeMode(bool enabled, uint? mode) => enabled ? (mode == 2 ? 2u : 3u) : 0u;
+
+    private void DrawLiveGazeChannel(string label, KtisisGazePositionEditor input, bool controlled,
+        bool hasValue, Vector3 value, bool tracksCamera, Action<bool, Vector3, bool> apply)
+    {
+        ImGui.PushID(label);
+        bool changed = ImGui.Checkbox(label, ref controlled);
+        if (changed && controlled && !hasValue)
+            hasValue = controller.TryGetDefaultGazeTarget(out value);
+        ImGui.SameLine();
+        bool followChanged = ImGui.SmallButton(tracksCamera
+            ? UiText.T("停止跟随", "Stop Following") : UiText.T("跟随相机", "Follow Camera"));
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+        ImGui.BeginDisabled(!hasValue || tracksCamera);
+        bool edited = input.DrawPosition("gaze_value", ref value, hasValue);
+        ImGui.EndDisabled();
+        if (followChanged) apply(true, value, !tracksCamera);
+        else if (edited || changed && (!controlled || hasValue)) apply(edited || controlled, value, false);
+        ImGui.PopID();
+    }
+
 	private void DrawGposePoseEditors()
 	{
 		SetActorFoldDefault(false);
@@ -1001,8 +1022,8 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 		{
 			ImGui.TextDisabled(UiText.T("普通场景使用相同的头部、上身和眼神参数，可实时控制、录制和回放。", "The same head, torso and gaze parameters can be controlled, recorded and played in normal scenes."));
 		}
-		ImGui.TextWrapped(controller.ActorGazeStatus);
 		bool gazeReadable = controller.TryReadLiveGaze(out var liveGaze);
+		ImGui.TextWrapped(controller.ActorGazeStatus);
         bool clickGaze = UiLayout.Current.ClickModelToGaze;
         if (ImGui.Checkbox(UiText.T("点击模型设为注视目标", "Click model to look at"), ref clickGaze))
             UiLayout.Current.ClickModelToGaze = clickGaze;
@@ -1043,40 +1064,43 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 			if (poseBlocked) ImGui.TextDisabled(UiText.T("Ktisis 姿态模式中可读取和记录参数，退出姿态模式后可控制注视。", "Parameters can be read and captured while Ktisis is posing; exit pose mode to control gaze."));
 			ImGui.BeginDisabled(poseBlocked);
 			ImGui.Checkbox(UiText.T("联动上身 / 头部 / 眼神", "Link torso / head / eyes"), ref linkedGaze);
-			if (linkedGaze)
-			{
-				bool enabled = (liveGaze.ControlledChannels & 7u) == 7u;
-				Vector3 target = liveGaze.TorsoTarget;
-				bool changed = ImGui.Checkbox(UiText.T("合并注视", "Linked gaze"), ref enabled);
-				if (changed && enabled) controller.TryGetDefaultGazeTarget(out target);
-				ImGui.SameLine(); ImGui.BeginDisabled(!enabled || liveGaze.TorsoFollowCamera);
-				changed |= linkedGazeInput.DrawPosition("ktisis_linked", ref target); ImGui.EndDisabled();
-				if (changed) { SetLinkedGaze(liveGaze, enabled, target, false); controller.TryApplyLiveGaze(liveGaze); }
-				ImGui.SameLine();
-				if (ImGui.Button((liveGaze.TorsoFollowCamera ? "停止跟随" : "跟随相机") + "##linked_follow"))
-				{ SetLinkedGaze(liveGaze, true, target, !liveGaze.TorsoFollowCamera); controller.TryApplyLiveGaze(liveGaze); }
-			}
-			else
-			{
-			bool torso = (liveGaze.ControlledChannels & 1u) != 0; Vector3 torsoTarget = liveGaze.TorsoTarget;
-			bool torsoChanged = ImGui.Checkbox("上身##ktisis_live", ref torso);
-			if (torsoChanged && torso) controller.TryGetDefaultGazeTarget(out torsoTarget);
-			ImGui.SameLine(); ImGui.BeginDisabled(!torso || liveGaze.TorsoFollowCamera); torsoChanged |= torsoGazeInput.DrawPosition("ktisis_torso", ref torsoTarget); ImGui.EndDisabled();
-			if (torsoChanged) { liveGaze.TorsoEnabled = torso; liveGaze.TorsoTarget = torsoTarget; liveGaze.TorsoNativeMode = torso ? 3u : 0u; liveGaze.TorsoNativeTargetId = 0; liveGaze.TorsoFollowCamera = false; liveGaze.Channels = 1u; controller.TryApplyLiveGaze(liveGaze); }
-			ImGui.SameLine(); if (ImGui.Button((liveGaze.TorsoFollowCamera ? "停止跟随" : "跟随相机") + "##torso_follow")) { liveGaze.TorsoFollowCamera = !liveGaze.TorsoFollowCamera; liveGaze.TorsoEnabled = true; liveGaze.TorsoNativeMode = 3; liveGaze.Channels = 1u; controller.TryApplyLiveGaze(liveGaze); }
-			bool head = (liveGaze.ControlledChannels & 2u) != 0; Vector3 headTarget = liveGaze.HeadTarget;
-			bool headChanged = ImGui.Checkbox("头部##ktisis_live", ref head);
-			if (headChanged && head) controller.TryGetDefaultGazeTarget(out headTarget);
-			ImGui.SameLine(); ImGui.BeginDisabled(!head || liveGaze.HeadFollowCamera); headChanged |= headGazeInput.DrawPosition("ktisis_head", ref headTarget); ImGui.EndDisabled();
-			if (headChanged) { liveGaze.HeadEnabled = head; liveGaze.HeadTarget = headTarget; liveGaze.HeadNativeMode = head ? 3u : 0u; liveGaze.HeadNativeTargetId = 0; liveGaze.HeadFollowCamera = false; liveGaze.Channels = 2u; controller.TryApplyLiveGaze(liveGaze); }
-			ImGui.SameLine(); if (ImGui.Button((liveGaze.HeadFollowCamera ? "停止跟随" : "跟随相机") + "##head_follow")) { liveGaze.HeadFollowCamera = !liveGaze.HeadFollowCamera; liveGaze.HeadEnabled = true; liveGaze.HeadNativeMode = 3; liveGaze.Channels = 2u; controller.TryApplyLiveGaze(liveGaze); }
-			bool eyes = (liveGaze.ControlledChannels & 4u) != 0; Vector3 eyesTarget = liveGaze.EyesTarget;
-			bool eyesChanged = ImGui.Checkbox("眼神##ktisis_live", ref eyes);
-			if (eyesChanged && eyes) controller.TryGetDefaultGazeTarget(out eyesTarget);
-			ImGui.SameLine(); ImGui.BeginDisabled(!eyes || liveGaze.EyesFollowCamera); eyesChanged |= eyesGazeInput.DrawPosition("ktisis_eyes", ref eyesTarget); ImGui.EndDisabled();
-			if (eyesChanged) { liveGaze.EyesEnabled = eyes; liveGaze.EyesTarget = eyesTarget; liveGaze.EyesNativeMode = eyes ? 3u : 0u; liveGaze.EyesNativeTargetId = 0; liveGaze.EyesFollowCamera = false; liveGaze.Channels = 4u; controller.TryApplyLiveGaze(liveGaze); }
-			ImGui.SameLine(); if (ImGui.Button((liveGaze.EyesFollowCamera ? "停止跟随" : "跟随相机") + "##eyes_follow")) { liveGaze.EyesFollowCamera = !liveGaze.EyesFollowCamera; liveGaze.EyesEnabled = true; liveGaze.EyesNativeMode = 3; liveGaze.Channels = 4u; controller.TryApplyLiveGaze(liveGaze); }
- 			}
+            if (linkedGaze)
+            {
+                bool follow = liveGaze.TorsoFollowCamera;
+                DrawLiveGazeChannel("合并注视", linkedGazeInput, (liveGaze.ControlledChannels & 7u) == 7u,
+                    liveGaze.TorsoEnabled && (liveGaze.Channels & 1u) != 0, liveGaze.TorsoTarget, follow, (enabled, target, tracking) =>
+                    {
+                        SetLinkedGaze(liveGaze, enabled, target, tracking);
+                        controller.TryApplyLiveGaze(liveGaze);
+                    });
+            }
+            else
+            {
+                DrawLiveGazeChannel("上身", torsoGazeInput, (liveGaze.ControlledChannels & 1u) != 0,
+                    liveGaze.TorsoEnabled && (liveGaze.Channels & 1u) != 0, liveGaze.TorsoTarget, liveGaze.TorsoFollowCamera,
+                    (enabled, target, tracking) =>
+                    {
+                        liveGaze.TorsoEnabled = enabled; liveGaze.TorsoTarget = target; liveGaze.TorsoFollowCamera = tracking;
+                        liveGaze.TorsoNativeMode = tracking ? 3u : EditGazeMode(enabled, liveGaze.TorsoNativeMode);
+                        liveGaze.TorsoNativeTargetId = 0; liveGaze.Channels = 1u; controller.TryApplyLiveGaze(liveGaze);
+                    });
+                DrawLiveGazeChannel("头部", headGazeInput, (liveGaze.ControlledChannels & 2u) != 0,
+                    liveGaze.HeadEnabled && (liveGaze.Channels & 2u) != 0, liveGaze.HeadTarget, liveGaze.HeadFollowCamera,
+                    (enabled, target, tracking) =>
+                    {
+                        liveGaze.HeadEnabled = enabled; liveGaze.HeadTarget = target; liveGaze.HeadFollowCamera = tracking;
+                        liveGaze.HeadNativeMode = tracking ? 3u : EditGazeMode(enabled, liveGaze.HeadNativeMode);
+                        liveGaze.HeadNativeTargetId = 0; liveGaze.Channels = 2u; controller.TryApplyLiveGaze(liveGaze);
+                    });
+                DrawLiveGazeChannel("眼神", eyesGazeInput, (liveGaze.ControlledChannels & 4u) != 0,
+                    liveGaze.EyesEnabled && (liveGaze.Channels & 4u) != 0, liveGaze.EyesTarget, liveGaze.EyesFollowCamera,
+                    (enabled, target, tracking) =>
+                    {
+                        liveGaze.EyesEnabled = enabled; liveGaze.EyesTarget = target; liveGaze.EyesFollowCamera = tracking;
+                        liveGaze.EyesNativeMode = tracking ? 3u : EditGazeMode(enabled, liveGaze.EyesNativeMode);
+                        liveGaze.EyesNativeTargetId = 0; liveGaze.Channels = 4u; controller.TryApplyLiveGaze(liveGaze);
+                    });
+            }
 			ImGui.EndDisabled();
 		}
 		ActorGazeKeyframe manualActorGazeFrame = controller.ManualActorGazeFrame;

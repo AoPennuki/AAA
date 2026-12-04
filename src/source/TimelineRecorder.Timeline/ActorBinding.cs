@@ -15,6 +15,7 @@ public sealed class ActorBinding
 	public uint DataId { get; set; }
 
 	public ushort ObjectIndex { get; set; }
+	internal nint NativeAddress { get; set; }
 }
 
 public readonly record struct ActorBindingIdentity(ActorBindingSource Source, ushort ObjectIndex, ulong GameObjectId,

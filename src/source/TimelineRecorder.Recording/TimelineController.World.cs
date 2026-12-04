@@ -1,8 +1,10 @@
+extern alias AaaKtisis;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using TimelineRecorder.Game;
 using TimelineRecorder.Timeline;
+using EnvOverride = AaaKtisis::Ktisis.Scene.Modules.EnvOverride;
 
 namespace TimelineRecorder.Recording;
 
@@ -11,6 +13,11 @@ public sealed partial class TimelineController
 	private readonly IWorldDriver? worldDriver;
 	private WorldKeyframe? timelineWorldFrame;
 	private float? timelineWorldTime;
+	private WorldKeyframe? environmentDraft;
+	private WorldEnvironment? roomEnvironment;
+	internal Func<(EnvOverride Channels, bool FreezeWater)?>? ReadEnvironmentEditorEdits { get; set; }
+	internal Action<bool>? SetEnvironmentEditorPlayback { get; set; }
+	internal Action<EnvOverride, bool, bool, byte?, int?, int?>? DisplayEnvironmentEditorEdits { get; set; }
 	private sealed record WeatherSequenceSettings(WeatherSequenceEntry[] Entries, float Rate, float Hold);
 	private sealed record WorldKeyHistory(WorldKeyframe[]? Keys, string? Selected, HashSet<string> GroupIds,
 		(int Index, TimelineKeyGroup Group)[] Groups, WeatherSequenceSettings? Weather, SceneKeyHistory[] Scenes,
@@ -161,14 +168,20 @@ public sealed partial class TimelineController
 			WorldTimeline.Keyframes.Exists(key => key.Environment != null))
 			directWorldFrame.Environment = null;
 		timelineWorldTime = time;
+		var previous = timelineWorldFrame?.Environment;
 		timelineWorldFrame = WorldTimeline.Sample(time);
+		if (timelineWorldFrame?.Environment != null &&
+			(takeTimelineEnvironment || previous != timelineWorldFrame.Environment)) environmentDraft = null;
 		ApplyWorldOutput();
+		if (previous != timelineWorldFrame?.Environment) RefreshEnvironmentEditorDisplay();
 	}
 
 	private void ReleaseTimelineWorld()
 	{
 		timelineWorldTime = null;
 		timelineWorldFrame = null;
+		environmentDraft = null;
+		SetEnvironmentEditorPlayback?.Invoke(false);
 	}
 
 	internal static bool IsWorldTimingKey(string token) => token.StartsWith("world:", StringComparison.Ordinal);
@@ -190,7 +203,7 @@ public sealed partial class TimelineController
 
 	internal bool CustomSkyActive => WorldTimeline.CustomSkyEnabled ??
 		(directWorldFrame?.Environment?.HasWeatherOverrides == true || ManualWorld.Environment?.HasWeatherOverrides == true ||
-		 WorldTimeline.Keyframes.Any(key => key.Environment?.HasWeatherOverrides == true));
+		 WorldTimeline.Keyframes.Any(key => !key.EnvironmentEditorKey && key.Environment?.HasWeatherOverrides == true));
 
 	internal bool SetCustomSky(bool enabled)
 	{
@@ -213,7 +226,8 @@ public sealed partial class TimelineController
 	private WorldKeyframe? ComposeWorldOutput()
 	{
 		var direct = HasDirectWorldControl ? directWorldFrame : null;
-		var timeline = timelineWorldFrame;
+		var timeline = environmentDraft != null && timelineWorldTime is { } time
+			? WorldTimeline.Sample(time, includeEnvironmentLane: false) : timelineWorldFrame;
 		var sample = direct ?? timeline;
 		if (sample == null) return null;
 		if (direct != null && timeline != null)
@@ -232,10 +246,12 @@ public sealed partial class TimelineController
 				sample.DayOfMonth = direct.DayOfMonth;
 				sample.SetSecondOfDay(direct.SecondOfDay);
 			}
-			if (direct.Environment != null) sample.Environment = direct.Environment;
+			if (direct.Environment != null && !sample.EnvironmentEditorKey)
+				sample.Environment = direct.Environment;
 		}
 		bool releasePreview = ReferenceEquals(sample, direct) && sample.ApplyWeather && !PreviewWeatherInCurrentSky;
-		bool releaseSky = WorldTimeline.CustomSkyEnabled == false && sample.Environment?.HasWeatherOverrides == true;
+		bool releaseSky = !sample.EnvironmentEditorKey && WorldTimeline.CustomSkyEnabled == false &&
+			sample.Environment?.HasWeatherOverrides == true;
 		if (releasePreview || releaseSky)
 		{
 			if (ReferenceEquals(sample, direct) || ReferenceEquals(sample, timeline)) sample = WorldTimeline.CloneKey(sample);
@@ -253,6 +269,11 @@ public sealed partial class TimelineController
 	internal (byte? Weather, (int Second, int Day)? Time) ReadLocalRoomWorld()
 	{
 		var local = ComposeWorldOutput();
+		if (environmentDraft is { } draft)
+		{
+			local = local == null ? WorldTimeline.CloneKey(draft) : WorldTimeline.CloneKey(local);
+			MergeEnvironmentDraft(local, draft);
+		}
 		byte? weather = local is { ApplyWeather: true, WeatherId: > 0 } ? local.WeatherId : null;
 		(int Second, int Day)? time = local is { ApplyTime: true } ? (local.SecondOfDay, local.DayOfMonth) : null;
 		var external = ReadExternalWorld?.Invoke();
@@ -263,6 +284,20 @@ public sealed partial class TimelineController
 			time ??= ((int)value.Seconds, value.Day + 1);
 		}
 		return (weather, time);
+	}
+
+	internal WorldEnvironment? ReadLocalRoomEnvironment() =>
+		environmentDraft?.Environment ?? ComposeWorldOutput()?.Environment;
+
+	internal void ApplyRoomEnvironment(WorldEnvironment? environment, bool apply = true)
+	{
+		if (roomEnvironment == environment) return;
+		roomEnvironment = environment;
+		if (apply)
+		{
+			ApplyWorldOutput();
+			RefreshEnvironmentEditorDisplay();
+		}
 	}
 
 	internal void ApplyRoomWorld(byte? weather, (int Second, int Day)? time, bool apply = true)
@@ -282,6 +317,13 @@ public sealed partial class TimelineController
 	private bool ApplyWorldOutput()
 	{
 		var sample = ComposeWorldOutput();
+		if (environmentDraft != null || roomEnvironment != null)
+		{
+			sample = sample == null ? new WorldKeyframe { ApplyWeather = false, ApplyTime = false } : WorldTimeline.CloneKey(sample);
+			if (environmentDraft is { } draft) MergeEnvironmentDraft(sample, draft);
+			if (roomEnvironment != null) sample.Environment = roomEnvironment;
+		}
+		SetEnvironmentEditorPlayback?.Invoke(sample?.EnvironmentEditorKey == true || roomEnvironment != null);
 		var outputWeather = roomWeather ?? (sample is { ApplyWeather: true } ? sample.WeatherId : null);
 		var outputTime = roomTime ?? (sample is { ApplyTime: true } ? (sample.SecondOfDay, sample.DayOfMonth) : null);
 		if (ApplyExternalWorld?.Invoke(outputWeather, outputTime?.Item1,
@@ -321,27 +363,150 @@ public sealed partial class TimelineController
 		var key = WorldTimeline.Keyframes.FirstOrDefault(k => k.Id == id);
 		if (key == null) return;
 		SelectedWorldKeyId = id;
+		if (key.IsEnvironmentLane) return;
 		ManualWorld = WorldTimeline.CloneKey(key);
 		HasWorldKeyDraft = true;
 	}
 	public void AddWorldKeyframe(bool replace = false)
 	{
 		var frame = WorldTimeline.CloneKey(ManualWorld);
+		if (frame.EnvironmentEditorKey) frame.Environment = null;
+		frame.EnvironmentEditorKey = false;
 		frame.ApplyWeather = ManualWeatherChecked;
 		frame.Time = Math.Max(0, ManualWorld.Time);
-		var existing = replace ? WorldTimeline.Keyframes.FirstOrDefault(k => k.Id == SelectedWorldKeyId) : null;
+		var existing = replace ? WorldTimeline.Keyframes.FirstOrDefault(k => !k.IsEnvironmentLane && k.Id == SelectedWorldKeyId) : null;
 		SaveWorldKeyframe(frame, existing);
 	}
 
-	internal void AddEnvironmentKeyAtCursor()
+	internal string AddEnvironmentKeyAtCursor()
+	{
+		if (ReadEnvironmentEditor() is not { Environment: { } settings } edit)
+			return "当前环境参数不可读取。请确认已打开环境编辑器且场景已加载。";
+		var clock = edit.ApplyTime ? (edit.WeatherId, edit.SecondOfDay, edit.DayOfMonth) : ((byte, int, int)?)null;
+		float time = RecordEnvironmentKeyframe(settings, clock);
+		return $"已记录环境关键帧 · {time:0.000}s";
+	}
+
+	private WorldKeyframe? ReadEnvironmentEditor()
+	{
+		if (ReadEnvironmentEditorEdits?.Invoke() is not { } edits ||
+			ReadWorldEnvironment(out _) is not { } current) return null;
+		var clock = ReadExternalWorld?.Invoke();
+		bool locked = clock is { Available: true, Locked: true } value &&
+			float.IsFinite(value.Seconds) && value.Seconds is >= 0 and < 86400 && value.Day is >= 0 and < 32;
+		var channels = edits.Channels;
+		var settings = current with
+		{
+			SkyTextureId = channels.HasFlag(EnvOverride.SkyId) ? current.SkyTextureId : null,
+			Lighting = channels.HasFlag(EnvOverride.Lighting) ? current.Lighting : null,
+			Clouds = channels.HasFlag(EnvOverride.Clouds) ? current.Clouds : null,
+			Fog = channels.HasFlag(EnvOverride.Fog) ? current.Fog : null,
+			Rain = channels.HasFlag(EnvOverride.Rain) ? current.Rain : null,
+			Particles = channels.HasFlag(EnvOverride.Dust) ? current.Particles : null,
+			Stars = channels.HasFlag(EnvOverride.Stars) ? current.Stars : null,
+			Wind = channels.HasFlag(EnvOverride.Wind) ? current.Wind : null,
+			Water = edits.FreezeWater ? current.Water : null,
+			IndoorBrightness = channels.HasFlag(EnvOverride.Housing) ? current.IndoorBrightness : null,
+			IndoorSsao = channels.HasFlag(EnvOverride.Housing) ? current.IndoorSsao : null,
+		};
+		if (!settings.IsValid) return null;
+		var frame = new WorldKeyframe
+		{
+			Environment = settings, EnvironmentEditorKey = true, ApplyTime = locked,
+			ApplyWeather = locked && clock!.Value.Weather != 0
+		};
+		if (locked)
+		{
+			frame.WeatherId = clock!.Value.Weather;
+			frame.DayOfMonth = clock.Value.Day + 1;
+			frame.SetSecondOfDay((int)clock.Value.Seconds);
+		}
+		return frame;
+	}
+
+	internal Action? ObserveEnvironmentEditor()
+	{
+		if (ReadEnvironmentEditor() is not { } before) return null;
+		return () =>
+		{
+			if (ReadEnvironmentEditor() is not { } after || SameEnvironmentEdit(before, after)) return;
+			environmentDraft = after;
+			roomEnvironment = null;
+			ApplyWorldOutput();
+		};
+	}
+
+	private static bool SameEnvironmentEdit(WorldKeyframe before, WorldKeyframe after) =>
+		before.Environment == after.Environment && before.ApplyWeather == after.ApplyWeather &&
+		(!before.ApplyWeather || before.WeatherId == after.WeatherId) &&
+		before.ApplyTime == after.ApplyTime &&
+		(!before.ApplyTime || before.SecondOfDay == after.SecondOfDay && before.DayOfMonth == after.DayOfMonth);
+
+	private static void MergeEnvironmentDraft(WorldKeyframe sample, WorldKeyframe draft)
+	{
+		sample.EnvironmentEditorKey = true;
+		sample.Environment = draft.Environment;
+		if (draft.ApplyWeather)
+		{
+			sample.ApplyWeather = true;
+			sample.WeatherId = draft.WeatherId;
+		}
+		if (draft.ApplyTime)
+		{
+			sample.ApplyTime = true;
+			sample.DayOfMonth = draft.DayOfMonth;
+			sample.SetSecondOfDay(draft.SecondOfDay);
+		}
+	}
+
+	internal void RefreshEnvironmentEditorDisplay()
+	{
+		var frame = environmentDraft ?? timelineWorldFrame;
+		var settings = roomEnvironment ?? frame?.Environment;
+		if (settings == null) return;
+		EnvOverride channels = EnvOverride.None;
+		if (settings.SkyTextureId.HasValue) channels |= EnvOverride.SkyId;
+		if (settings.Clouds != null) channels |= EnvOverride.Clouds;
+		if (settings.Lighting != null) channels |= EnvOverride.Lighting;
+		if (settings.Fog != null) channels |= EnvOverride.Fog;
+		if (settings.Rain != null) channels |= EnvOverride.Rain;
+		if (settings.Particles != null) channels |= EnvOverride.Dust;
+		if (settings.Stars != null) channels |= EnvOverride.Stars;
+		if (settings.Wind != null) channels |= EnvOverride.Wind;
+		if (settings.IndoorBrightness.HasValue || settings.IndoorSsao.HasValue) channels |= EnvOverride.Housing;
+		DisplayEnvironmentEditorEdits?.Invoke(channels, settings.Water != null, roomEnvironment == null && frame != null,
+			frame is { ApplyWeather: true } ? frame.WeatherId : null,
+			frame is { ApplyTime: true } ? frame.SecondOfDay : null,
+			frame is { ApplyTime: true } ? frame.DayOfMonth - 1 : null);
+	}
+
+	internal float RecordEnvironmentKeyframe(WorldEnvironment settings, (byte Weather, int Second, int Day)? clock = null)
 	{
 		float time = DirectorCurrentTime;
-		var existing = WorldTimeline.Keyframes.LastOrDefault(key => key.Time == time && key.Environment != null);
-		var frame = existing == null
-			? new WorldKeyframe { Time = time, ApplyWeather = false, ApplyTime = false }
-			: WorldTimeline.CloneKey(existing);
-		frame.Environment = ManualWorld.Environment ?? new();
+		var existing = WorldTimeline.Keyframes.LastOrDefault(key => key.IsEnvironmentLane && Math.Abs(key.Time - time) < .0005f);
+		var frame = new WorldKeyframe
+		{
+			Time = time, Environment = settings, EnvironmentEditorKey = true,
+			ApplyTime = clock.HasValue, ApplyWeather = clock is { Weather: > 0 },
+		};
+		if (clock is { } timeKey)
+		{
+			frame.WeatherId = timeKey.Weather;
+			frame.DayOfMonth = timeKey.Day;
+			frame.SetSecondOfDay(timeKey.Second);
+		}
 		SaveWorldKeyframe(frame, existing);
+		return time;
+	}
+
+	internal void PreviewEnvironmentKey(string id)
+	{
+		SelectWorldKey(id);
+		if (WorldTimeline.Keyframes.FirstOrDefault(key => key.Id == id && key.IsEnvironmentLane) is { } key)
+		{
+			ApplyWorldAtTime(key.Time, takeTimelineEnvironment: true);
+			RefreshEnvironmentEditorDisplay();
+		}
 	}
 
 	private void SaveWorldKeyframe(WorldKeyframe frame, WorldKeyframe? existing)
@@ -360,4 +525,7 @@ public sealed partial class TimelineController
 	}
 	public void ClearWorldTimeline() =>
 		DeleteWorldSceneKeys(WorldTimeline.Keyframes.Select(key => TimelineKeyId("world", key.Id)).ToHashSet(StringComparer.Ordinal));
+	internal void ClearWorldLane(bool environment) =>
+		DeleteWorldSceneKeys(WorldTimeline.Keyframes.Where(key => key.IsEnvironmentLane == environment)
+			.Select(key => TimelineKeyId("world", key.Id)).ToHashSet(StringComparer.Ordinal));
 }

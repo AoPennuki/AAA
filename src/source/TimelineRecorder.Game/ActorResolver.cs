@@ -64,7 +64,8 @@ internal static class ActorResolver
 			ObjectIndex = actor.ObjectIndex,
 			DataId = actor.BaseId,
 			ObjectKind = actor.ObjectKind.ToString(),
-			Name = actor.Name.TextValue
+			Name = actor.Name.TextValue,
+			NativeAddress = actor.Address
 		};
 	}
 

@@ -838,6 +838,7 @@ public static class TimelineMath
 			Interpolation = actorRootKeyframe2.Interpolation,
 			Position = RootRouteIntervalPosition(keyframes, endIndex, amount),
 			Rotation = LerpAngle(actorRootKeyframe.Rotation, actorRootKeyframe2.Rotation, amount),
+			Mount = actorRootKeyframe.Mount,
 			ModelRotation = actorRootKeyframe.ModelRotation.HasValue || actorRootKeyframe2.ModelRotation.HasValue
 				? Quaternion.Normalize(Quaternion.Slerp(actorRootKeyframe.ModelRotation ?? Quaternion.CreateFromAxisAngle(Vector3.UnitY, actorRootKeyframe.Rotation), actorRootKeyframe2.ModelRotation ?? Quaternion.CreateFromAxisAngle(Vector3.UnitY, actorRootKeyframe2.Rotation), amount)) : null
 		};
@@ -1139,6 +1140,7 @@ public static class TimelineMath
 			Position = value.Position,
 			Rotation = value.Rotation,
 			ModelRotation = value.ModelRotation,
+			Mount = value.Mount,
 			IncomingBend = value.IncomingBend,
 			IncomingTangents = value.IncomingTangents
 		};

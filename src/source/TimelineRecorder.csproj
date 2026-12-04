@@ -66,6 +66,8 @@
     <PackageReference Include="NAudio" Version="2.2.1" />
     <ProjectReference Include="../mirror-client/AaaMirror.Client.csproj" />
     <ProjectReference Include="../mirror-star/AaaMirror.Star.csproj" />
+    <ProjectReference Include="../third-party/ktisis/Ktisis/Ktisis.csproj" Aliases="AaaKtisis"
+      AdditionalProperties="DalamudLibPath=$(DalamudSdkPath)/" />
     <Compile Include="../mirror-aaa/*.cs" Link="TimelineRecorder.Mirror.Aaa/%(Filename)%(Extension)" />
     <Reference Include="Dalamud">
       <HintPath>$(DalamudSdkPath)/Dalamud.dll</HintPath>

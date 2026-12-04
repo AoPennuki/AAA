@@ -32,23 +32,24 @@ internal sealed partial class DirectorTimelinePanel
     private string? SceneGroupTrackAtY(float y) => (y / VisualScale) switch
     {
         >= 42 and < 82 => "world",
-        >= 82 and < 122 when SceneGroupEntry(vfx: false) != null => "scene-transform",
-        >= 122 and < 142 when SceneGroupEntry(vfx: true) != null => "scene-transform",
-        >= 142 and < 162 when SceneGroupEntry(vfx: true) != null => "scene-cue",
-        >= 162 and < 202 when GroupedLight != null => "scene-transform",
-        >= 202 and < 242 when controller.SelectedScenePart != null => TimelineController.ScenePartLane,
+        >= 82 and < 122 => "environment",
+        >= 122 and < 162 when SceneGroupEntry(vfx: false) != null => "scene-transform",
+        >= 162 and < 182 when SceneGroupEntry(vfx: true) != null => "scene-transform",
+        >= 182 and < 202 when SceneGroupEntry(vfx: true) != null => "scene-cue",
+        >= 202 and < 242 when GroupedLight != null => "scene-transform",
+        >= 242 and < 282 when controller.SelectedScenePart != null => TimelineController.ScenePartLane,
         _ => null
     };
 
     private void ActivateSceneGroupRow(float y)
     {
         string? track = SceneGroupTrackAtY(y);
-        if (track == "world") state.Selection = DirectorSelectionKind.World;
+        if (track is "world" or "environment") state.Selection = DirectorSelectionKind.World;
         else if (track == TimelineController.ScenePartLane) state.Selection = DirectorSelectionKind.SceneObject;
         else if (track != null)
         {
-            var entry = y >= 162 * VisualScale ? GroupedLight :
-                SceneGroupEntry(y >= 122 * VisualScale);
+            var entry = y >= 202 * VisualScale ? GroupedLight :
+                SceneGroupEntry(y >= 162 * VisualScale);
             if (entry != null) ActivateSceneGroupEntry(entry);
         }
     }
@@ -63,14 +64,14 @@ internal sealed partial class DirectorTimelinePanel
     private void DrawSceneTrackGroup(Vector2 origin, float duration, float pixelsPerSecond)
     {
         DrawWorldTrack(origin, duration, pixelsPerSecond);
-        DrawEntry(SceneGroupEntry(vfx: false), 102, UiText.T("物体", "Objects", "オブジェクト"), vfx: false);
-        DrawEntry(SceneGroupEntry(vfx: true), 142, "VFX", vfx: true);
-        DrawEntry(GroupedLight, 182,
+        DrawEntry(SceneGroupEntry(vfx: false), 142, UiText.T("物体", "Objects", "オブジェクト"), vfx: false);
+        DrawEntry(SceneGroupEntry(vfx: true), 182, "VFX", vfx: true);
+        DrawEntry(GroupedLight, 222,
             UiText.T("灯光", "Lighting", "照明"), vfx: false);
         if (controller.SelectedSceneObject is { } parent && controller.SelectedScenePart is { } part)
         {
             const string lane = TimelineController.ScenePartLane;
-            float y = 222f * VisualScale;
+            float y = 262f * VisualScale;
             string label = UiText.T("部件变换", "Part Transform");
             DrawTrackBase(origin, y, label, pixelsPerSecond, lane, lane + parent.Id);
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(part.Path);

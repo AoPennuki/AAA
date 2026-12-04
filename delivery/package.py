@@ -132,7 +132,7 @@ def main():
         raise ValueError("More than one main plugin in build directory")
     allowed = {".dll", ".json"}
     runtime_inputs = {p.name: p for p in build.iterdir() if p.is_file() and p.suffix.lower() in allowed}
-    for folder in (build / "images", build / "LICENSES"):
+    for folder in (build / "images", build / "LICENSES", build / "Assets"):
         runtime_inputs.update({p.relative_to(build).as_posix(): p for p in files(folder)})
     runtime_inputs.update({p.relative_to(src).as_posix(): p for p in files(src / "LICENSES")})
     for f in files(PROJECT / "delivery/licenses"):
@@ -147,6 +147,13 @@ def main():
                 "LICENSES/Microsoft.NET.StringTools-17.6.3-LICENSE.txt"):
         if key not in runtime_inputs:
             raise FileNotFoundError(key)
+    if plugin["AssemblyVersion"] == "3.0.6.3":
+        for key in ("Aaa.Ktisis.dll", "GLib.dll", "Assets/mt_c0101b0001_a.mtrl",
+                    "LICENSES/Ktisis-embedded.txt", "LICENSES/GLib-embedded.txt", "LICENSES/KamiToolKit-1.1.18.txt"):
+            if key not in runtime_inputs:
+                raise FileNotFoundError(key)
+        if any(name.lower() in {"ktisis.json", "aaa.ktisis.json", "ktisis.dll"} for name in runtime_inputs):
+            raise ValueError("The integrated distribution must expose only the AAA plugin entry")
     deps = json.loads((build / "AAA.deps.json").read_text(encoding="utf-8-sig"))
     runtime_target = deps["targets"][deps["runtimeTarget"]["name"]]
     for package in runtime_target.values():

@@ -13,6 +13,7 @@ public interface IMirrorActorTarget
     bool TryApplyFrame(MirrorActorFrame frame, long sequence);
     bool TryApplyBufferedFrame(MirrorActorFrame before, MirrorActorFrame? after, float amount, long sequence) =>
         TryApplyFrame(amount >= 1 && after != null ? after : before, sequence);
+    void OfferLatestFrame(MirrorActorFrame frame) { }
     bool TryApplyCue(MirrorActorCue cue, long revision);
     void Advance() { }
     void Release();
@@ -155,6 +156,7 @@ public sealed class MirrorActorPlayback(IMirrorActorTarget target, Guid? role = 
         double? displayedAt = null;
         if (frame.SampleTimeMs.HasValue)
         {
+            target.OfferLatestFrame(frame);
             if (motion.Read(MirrorMotionBuffer.MonotonicMilliseconds()) is not { } buffered)
                 return MirrorActorPlaybackStatus.WaitingForFrame;
             var sequence = buffered.Amount >= 1 ? buffered.After?.Sequence ?? buffered.Before.Sequence : buffered.Before.Sequence;

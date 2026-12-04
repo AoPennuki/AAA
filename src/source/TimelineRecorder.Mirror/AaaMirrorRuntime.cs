@@ -39,6 +39,27 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
         return member.Name;
     }
     internal sealed record LocalShareView(string Id, string Name, bool Paused, bool Published);
+    internal readonly record struct NativeRoleLabel(string Number, MirrorNativeActorKind Kind);
+
+    internal NativeRoleLabel? ReadNativeRoleLabel(Guid role)
+    {
+        if (room?.Receiver.View.Actors.TryGetValue(role, out var entry) != true ||
+            !entry.Profile.Data.TryGetProperty("nativeKind", out var value) ||
+            value.ValueKind != System.Text.Json.JsonValueKind.Number || !value.TryGetInt32(out int kind) ||
+            kind is < (int)MirrorNativeActorKind.Player or > (int)MirrorNativeActorKind.Hostile) return null;
+        string key = role.ToString("N").ToUpperInvariant();
+        int length = 8;
+        while (length < key.Length && room.Receiver.View.Actors.Keys.Any(other => other != role &&
+            other.ToString("N").StartsWith(key[..length], StringComparison.OrdinalIgnoreCase))) length += 4;
+        return new(key[..length], (MirrorNativeActorKind)kind);
+    }
+
+    internal IEnumerable<(Guid Role, TimelineActorEntity Actor)> ReadNativeRoleNameplates()
+    {
+        if (room == null || !showOthers) yield break;
+        foreach (var (role, actor) in room.Receiver.ReadSceneEffectActors())
+            if (!localRoleIds.Contains(role)) yield return (role, actor);
+    }
     internal bool SharesAssemblyGroups => room?.SupportsSceneAssemblies == true;
     internal sealed record SharedObjectView(string Id, string Name, bool Local, bool Paused = false, bool Published = true, string? Detail = null);
     internal sealed record ReceiveView(int Announced, int Subscribed, int Showing, bool CanSpawn,
@@ -61,6 +82,28 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
     private bool showPreview;
     private MirrorRootDisplay previewDisplay = MirrorRootDisplay.Default;
     private bool showOthers = true;
+    private bool autoRemoveDespawnedActors = true;
+    internal void SetAutoRemoveDespawnedActors(bool enabled) => commands.Enqueue(() =>
+    {
+        autoRemoveDespawnedActors = enabled;
+        if (room != null) room.Receiver.AutoRemoveDespawnedActors = enabled;
+    });
+
+    private void RemoveDespawnedNativeActors()
+    {
+        foreach (var role in writing.ToArray())
+        {
+            if (role == playerRole || !actors.TryGetValue(role, out var actor) ||
+                editor.OwnsMirrorVirtualActor(actor) || actor.Binding.ObjectKind is not ("BattleNpc" or "EventNpc") ||
+                editor.IsNativeRoomSourcePresent(actor.Binding)) continue;
+            writing.Remove(role);
+            stableLocalRoles.Remove(actor);
+            actors.Remove(role);
+            rigs.Remove(role);
+            ForgetPublishedActorTracks(role);
+            Observe(autoRemoveDespawnedActors ? room!.DeletePublishedActor(role) : room!.StopPublishingAsync(role));
+        }
+    }
     private string? actorNotice;
     private string? importNotice;
     private string? lastPlayerIssue;
@@ -269,6 +312,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
                 (room, invitation) = opened.Result;
                 status = "已连接";
                 room.Receiver.KeepRemoteActors = true;
+                room.Receiver.AutoRemoveDespawnedActors = autoRemoveDespawnedActors;
                 if (hasSceneResource == null) room.EnableRoomScene();
                 else room.EnableSharedScene(hasSceneResource);
                 OpenLiveObjectRoom(room);
@@ -298,6 +342,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
                 observationLayout = layout;
                 nextActorScan = 0;
             }
+            if (layout != null) RemoveDespawnedNativeActors();
             if (layout != null && selectedGameTarget?.Invoke() is { } picked)
                 editor.ObserveRoomTarget(picked);
             if (polling is { IsCompleted: true } polled)

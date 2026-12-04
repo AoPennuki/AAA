@@ -195,6 +195,12 @@ if (args is ["--room-native-targets", var targetRelay])
     return;
 }
 
+if (args is ["--room-native-sdk"])
+{
+    RoomNativeIdentityProbe.Run();
+    return;
+}
+
 if (args is ["--room-frame-cost", var costFixture, var costDirectory])
 {
     RoomFrameCostProbe.Run(costFixture, costDirectory);
@@ -499,7 +505,10 @@ internal sealed class TestGame
     internal ulong? RejectRootWritesFor { get; set; }
     internal readonly Dictionary<ulong, ushort> AppliedActions = new();
     internal readonly Dictionary<ulong, ushort> Mounts = new();
+    internal readonly Dictionary<ulong, ActorMountFrame> MountFrames = new();
     internal readonly Dictionary<ulong, ActorGazePose> Gazes = new();
+    internal ulong SpawnIdBase { get; init; } = 100;
+    internal readonly Dictionary<string, ulong> VfxNativeTargets = new();
     internal readonly HashSet<ulong> NativeSources = [];
     internal readonly List<(ulong Actor, ushort Mount)> MountWrites = [];
     internal readonly Dictionary<ulong, int> StartedAnimations = new();
@@ -544,6 +553,8 @@ internal sealed class TestGame
                     {
                         VfxPreviews.Add((row.Path, caster.GameObjectId));
                         VfxPreviewIds[(row.Path, caster.GameObjectId)] = row.Id;
+                        if (args.Length > 3 && args[3] is ActorBinding recipient)
+                            VfxNativeTargets[row.Id] = recipient.GameObjectId;
                     }
                     SceneFrames[row.Id] = row.Initial.Clone();
                     return SceneObjectCreateResult.Started;
@@ -713,12 +724,18 @@ internal sealed class TestGame
     private object? Spawn(MethodInfo method, object?[] args)
     {
         if (method.Name == "ReadMount") return Mounts.GetValueOrDefault(Id(args));
-        if (method.Name == "TrySetMount")
+        if (method.Name == "ReadMountFrame")
+        {
+            ushort id = Mounts.GetValueOrDefault(Id(args));
+            return MountFrames.TryGetValue(Id(args), out var frame) && frame.Id == id ? frame : new ActorMountFrame(id, 0, 1);
+        }
+        if (method.Name is "TrySetMount" or "TryApplyMountFrame")
         {
             CheckTarget(args);
-            ushort mount = (ushort)args[1]!;
-            Mounts[Id(args)] = mount;
-            MountWrites.Add((Id(args), mount));
+            var mount = args[1] is ActorMountFrame frame ? frame : new ActorMountFrame((ushort)args[1]!, 0, 1);
+            if (Mounts.GetValueOrDefault(Id(args)) != mount.Id) MountWrites.Add((Id(args), mount.Id));
+            Mounts[Id(args)] = mount.Id;
+            MountFrames[Id(args)] = mount;
             return true;
         }
         if (method.Name == "get_CanSpawn") return MirrorSpawnReady;
@@ -729,7 +746,7 @@ internal sealed class TestGame
             if (args[0] != null) throw new InvalidOperationException("A mirror must not clone the local selection.");
             Spawns++;
             bool named = method.Name == "TryCloneNamed";
-            var binding = new ActorBinding { Name = named ? (string)args[1]! : "Clone", ObjectIndex = (ushort)(10 + Spawns), GameObjectId = (ulong)(100 + Spawns) };
+            var binding = new ActorBinding { Name = named ? (string)args[1]! : "Clone", ObjectIndex = (ushort)(10 + Spawns), GameObjectId = SpawnIdBase + (ulong)Spawns };
             owned.Add(binding.GameObjectId);
             args[named ? 2 : 1] = binding;
             return true;

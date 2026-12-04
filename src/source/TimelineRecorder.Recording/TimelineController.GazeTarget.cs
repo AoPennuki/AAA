@@ -15,16 +15,14 @@ public sealed partial class TimelineController
             pose.TorsoEnabled && pose.TorsoNativeMode == 1 ? pose.TorsoNativeTargetId : 0;
         return GazeTargetSlot(id);
     }
-    private ulong GazeTargetId(ActorBinding binding)=>actorGazeDriver.TryGetTargetId(binding,out var id)?id:binding.GameObjectId;
+    private ulong GazeTargetId(ActorBinding binding)=>actorGazeDriver.TryGetTargetId(binding,out var id)?id:0;
     private bool GazeTargetMatches(ActorBinding binding,ulong id)=>id!=0&&(id==GazeTargetId(binding)||id==binding.GameObjectId);
     private int GazeTargetSlot(ulong id)
     {
         if(id==0)return 0;
         var matches=ActorWorkspaceEntries.Select((actor,index)=>(actor,index)).Where(x=>GazeTargetId(x.actor.Binding)==id).ToArray();
         if(matches.Length==1)return matches[0].index+1;
-        if(matches.Length>1)return 0;
-        matches=ActorWorkspaceEntries.Select((actor,index)=>(actor,index)).Where(x=>x.actor.Binding.GameObjectId==id).ToArray();
-        return matches.Length==1?matches[0].index+1:0;
+        return 0;
     }
     public bool FollowActorGazeTarget(int slot)
     {
@@ -57,12 +55,21 @@ public sealed partial class TimelineController
 
     private void ReadDisplayedGazeCoordinates(ActorGazePose pose)
     {
-        if (pose.TorsoEnabled && pose.TorsoNativeMode == 1 && actorGazeDriver.TryGetTargetWorldPosition(pose.TorsoNativeTargetId, out var torso))
-            pose.TorsoTarget = torso;
-        if (pose.HeadEnabled && pose.HeadNativeMode == 1 && actorGazeDriver.TryGetTargetWorldPosition(pose.HeadNativeTargetId, out var head))
-            pose.HeadTarget = head;
-        if (pose.EyesEnabled && pose.EyesNativeMode == 1 && actorGazeDriver.TryGetTargetWorldPosition(pose.EyesNativeTargetId, out var eyes))
-            pose.EyesTarget = eyes;
+        if (pose.TorsoEnabled && pose.TorsoNativeMode == 1)
+        {
+            if (actorGazeDriver.TryGetTargetWorldPosition(pose.TorsoNativeTargetId, out var torso)) pose.TorsoTarget = torso;
+            else pose.Channels &= ~1u;
+        }
+        if (pose.HeadEnabled && pose.HeadNativeMode == 1)
+        {
+            if (actorGazeDriver.TryGetTargetWorldPosition(pose.HeadNativeTargetId, out var head)) pose.HeadTarget = head;
+            else pose.Channels &= ~2u;
+        }
+        if (pose.EyesEnabled && pose.EyesNativeMode == 1)
+        {
+            if (actorGazeDriver.TryGetTargetWorldPosition(pose.EyesNativeTargetId, out var eyes)) pose.EyesTarget = eyes;
+            else pose.Channels &= ~4u;
+        }
     }
 
     internal unsafe bool TryReadModelBounds(TimelineActorEntity actor, out nint address, out Vector3 foot, out float height, out float radius)

@@ -13,8 +13,10 @@ public sealed record WorldEnvironment(uint? SkyTextureId = null, AmbientLightSet
     public WindSettings? Wind { get; init; }
     public WaterPhaseSettings? Water { get; init; }
     public float? IndoorBrightness { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IndoorSsao { get; init; }
 
-    internal bool HasOverrides => HasWeatherOverrides || Lighting != null || Water != null || IndoorBrightness.HasValue;
+    internal bool HasOverrides => HasWeatherOverrides || Lighting != null || Water != null || IndoorBrightness.HasValue || IndoorSsao.HasValue;
     internal bool HasWeatherOverrides => SkyTextureId.HasValue || Clouds != null || Fog != null || Rain != null ||
         Stars != null || Particles != null || Wind != null;
     internal WorldEnvironment WithoutWeatherOverrides() => this with
@@ -40,7 +42,15 @@ public sealed record WorldEnvironment(uint? SkyTextureId = null, AmbientLightSet
 
 public sealed record AmbientLightSettings(Vector3 Sunlight, Vector3 Moonlight, Vector3 Ambient, float Saturation, float Temperature)
 {
+    // These four sliders are unlabeled in the upstream environment editor.
+    public float? Unknown1 { get; init; }
+    public float? Unknown2 { get; init; }
+    public float? Unknown3 { get; init; }
+    public float? Unknown4 { get; init; }
     internal bool IsValid => WorldEnvironment.IsColor(Sunlight) && WorldEnvironment.IsColor(Moonlight) && WorldEnvironment.IsColor(Ambient) &&
         float.IsFinite(Saturation) && Saturation is >= 0 and <= 5 &&
-        float.IsFinite(Temperature) && Temperature is >= -2.5f and <= 2.5f;
+        float.IsFinite(Temperature) && Temperature is >= -2.5f and <= 2.5f &&
+        ValidSlider(Unknown1, 10) && ValidSlider(Unknown2, 100) && ValidSlider(Unknown3, 100) && ValidSlider(Unknown4, 1);
+
+    private static bool ValidSlider(float? value, float max) => !value.HasValue || WorldEnvironment.InRange(value.Value, 0, max);
 }

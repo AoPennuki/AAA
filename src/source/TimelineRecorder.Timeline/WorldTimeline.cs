@@ -31,6 +31,9 @@ public sealed class WorldKeyframe
 	public double TimeSpeed { get; set; } = 30;
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public WorldEnvironment? Environment { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool EnvironmentEditorKey { get; set; }
+	internal bool IsEnvironmentLane => EnvironmentEditorKey || Environment != null && !ApplyWeather && !ApplyTime;
 }
 
 public sealed class WorldTimeline
@@ -58,16 +61,23 @@ public sealed class WorldTimeline
 				throw new InvalidDataException("Invalid weather/time keyframe.");
 			if (string.IsNullOrEmpty(key.Id)) key.Id = Guid.NewGuid().ToString("N");
 		}
-		Keyframes.Sort((a, b) => a.Time.CompareTo(b.Time));
+		Keyframes.Sort((a, b) =>
+		{
+			int time = a.Time.CompareTo(b.Time);
+			return time != 0 ? time : a.IsEnvironmentLane.CompareTo(b.IsEnvironmentLane);
+		});
 	}
 	public static WorldKeyframe CloneKey(WorldKeyframe key) => new()
 	{
 		Id = key.Id, Time = key.Time, ApplyWeather = key.ApplyWeather, WeatherId = key.WeatherId,
 		ApplyTime = key.ApplyTime, MinuteOfDay = key.MinuteOfDay, SecondOfMinute = key.SecondOfMinute, DayOfMonth = key.DayOfMonth,
-		PlayTime = key.PlayTime, TimeSpeed = key.TimeSpeed, Environment = key.Environment
+		PlayTime = key.PlayTime, TimeSpeed = key.TimeSpeed, Environment = key.Environment,
+		EnvironmentEditorKey = key.EnvironmentEditorKey
 	};
 	public WorldTimeline Clone() => new() { CustomSkyEnabled = CustomSkyEnabled, Keyframes = Keyframes.Select(CloneKey).ToList(), EndHoldSeconds = EndHoldSeconds, WeatherPlaybackSpeed = WeatherPlaybackSpeed, WeatherSequence = WeatherSequence.Select(entry => entry.Clone()).ToList() };
-	public WorldKeyframe? Sample(float time)
+	public WorldKeyframe? Sample(float time) => Sample(time, includeEnvironmentLane: true);
+
+	internal WorldKeyframe? Sample(float time, bool includeEnvironmentLane)
 	{
 		// Weather and time have independent held channels. A weather-only event
 		// must not restart the preceding time progression.
@@ -75,6 +85,7 @@ public sealed class WorldTimeline
 		foreach (var key in Keyframes)
 		{
 			if (key.Time > time) break;
+			if (!includeEnvironmentLane && key.IsEnvironmentLane) continue;
 			if (key.ApplyWeather) weather = key;
 			if (key.ApplyTime) clock = key;
 			if (key.Environment != null) environment = key;
@@ -85,6 +96,7 @@ public sealed class WorldTimeline
 		sample.WeatherId = weather?.WeatherId ?? 0;
 		sample.ApplyTime = clock != null;
 		sample.Environment = environment?.Environment;
+		sample.EnvironmentEditorKey = environment?.EnvironmentEditorKey == true;
 		if (clock != null && clock.PlayTime)
 			sample.SetSecondOfDay((int)(Anamnesis.TimePlayback.Advance(clock.SecondOfDay / 60d,
 				time - clock.Time, clock.TimeSpeed) * 60d + .0000001));

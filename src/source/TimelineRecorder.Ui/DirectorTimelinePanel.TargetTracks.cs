@@ -22,7 +22,7 @@ internal sealed partial class DirectorTimelinePanel
 	private IReadOnlyList<TimelineActorEntity> VisibleActorEntries => isolatedTracks ? scopedActors : controller.ActorWorkspaceEntries;
 	private bool ShowActorOverview => isolatedTracks && state.ActorTrackOverview && !cameraTrackScope && !FixedTrackScope;
 	private float VisibleTrackHeight => TrackRowsHeight + ReferenceAudioRowHeight + TrackSummaryHeight;
-	private float TrackRowsHeight => state.BoneWorkspace ? 186f * VisualScale : SceneGroupTrackScope ? (controller.SelectedScenePart == null ? 230f : 270f) * VisualScale : SceneObjectTrackScope ? (HasSceneCueLane ? 150f : 110f) * VisualScale : !isolatedTracks ? 450f : ShowActorOverview ? Math.Max(100f, 62f + controller.ActorWorkspaceEntries.Count * 40f) * VisualScale : trackLayout.ContentHeight;
+	private float TrackRowsHeight => state.BoneWorkspace ? 186f * VisualScale : SceneGroupTrackScope ? (controller.SelectedScenePart == null ? 270f : 310f) * VisualScale : SceneObjectTrackScope ? (HasSceneCueLane ? 150f : 110f) * VisualScale : !isolatedTracks ? 450f : ShowActorOverview ? Math.Max(100f, 62f + controller.ActorWorkspaceEntries.Count * 40f) * VisualScale : trackLayout.ContentHeight;
 
 	private void UpdateTrackScope(bool fullscreen)
 	{
@@ -55,7 +55,7 @@ internal sealed partial class DirectorTimelinePanel
 		state.IsBoxSelecting = state.IsTimelineScrubbing = false;
 		state.ActiveTimelineTrack = state.BoneWorkspace ? ActorBoneLanes.Body : SceneObjectTrackScope
             ? controller.SelectedScenePart == null ? "scene-transform" : TimelineController.ScenePartLane
-            : WorldTrackScope ? "world" : cameraTrackScope ? "camera" : "anim";
+            : WorldTrackScope ? (state.ActiveTimelineTrack == "environment" ? "environment" : "world") : cameraTrackScope ? "camera" : "anim";
 	}
 
 	private string ActorKeyToken(string actorId, string lane, string keyId) => isolatedTracks ? Timeline.TimelineKeyReference.Actor(actorId, lane, keyId) : lane + ":" + keyId;

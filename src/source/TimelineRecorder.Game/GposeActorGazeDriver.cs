@@ -130,15 +130,38 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 			};
 			if (activeGazes.TryGetValue(BindingKey(binding), out var active) && active.ActorAddress == gameObject.Address)
 			{
-				var control = ClonePose(active.Pose);
-				control.Channels &= active.Owned;
-				control.ControlledChannels = control.Channels;
-				// The game's selection may change its solver output after our write.
-				// Keep the authored target for both the editor and room capture.
-				pose = WithOtherChannels(control, pose);
+				uint confirmed = 0;
+				for (int i = 0; i < Math.Min(3, controller->ParamCount); i++)
+					if ((active.Owned & (1u << i)) != 0 && SameNative(active.Last[i], ReadNative(controller, i)))
+						confirmed |= 1u << i;
+				pose.ControlledChannels = confirmed & pose.Channels;
+				pose.TorsoFollowCamera = (confirmed & 1) != 0 && active.Pose.TorsoFollowCamera;
+				pose.HeadFollowCamera = (confirmed & 2) != 0 && active.Pose.HeadFollowCamera;
+				pose.EyesFollowCamera = (confirmed & 4) != 0 && active.Pose.EyesFollowCamera;
+				// The solver uses a world point for client-spawned objects.
+				// Reattach its authored identity only when the native write is still confirmed.
+				RestoreObjectIdentity(1, active.Pose.TorsoNativeMode, active.Pose.TorsoNativeTargetId, ref pose, ActorGazeChannel.Torso);
+				RestoreObjectIdentity(2, active.Pose.HeadNativeMode, active.Pose.HeadNativeTargetId, ref pose, ActorGazeChannel.Head);
+				RestoreObjectIdentity(4, active.Pose.EyesNativeMode, active.Pose.EyesNativeTargetId, ref pose, ActorGazeChannel.Eyes);
+
+				void RestoreObjectIdentity(uint bit, uint? nativeMode, ulong targetId, ref ActorGazePose sample, ActorGazeChannel channel)
+				{
+					if ((sample.ControlledChannels & bit) == 0 || nativeMode != 1 || ResolveObjectId(targetId) == null) return;
+					switch (channel)
+					{
+						case ActorGazeChannel.Torso: sample.TorsoNativeMode = 1; sample.TorsoNativeTargetId = targetId; break;
+						case ActorGazeChannel.Head: sample.HeadNativeMode = 1; sample.HeadNativeTargetId = targetId; break;
+						case ActorGazeChannel.Eyes: sample.EyesNativeMode = 1; sample.EyesNativeTargetId = targetId; break;
+					}
+				}
+			}
+			if (pose.Channels == 0)
+			{
+				Status = "当前模型的上身、头部与眼神参数尚不可读取。";
+				return false;
 			}
 			Status = initializationError ?? (yieldedActors.Contains(BindingKey(binding)) ? "注视已让给其他控制，请先释放后重新启用。" : $"已读取 {gameObject.Name}（对象索引 {gameObject.ObjectIndex}）的上身、头部与眼神目标" + (IsGPosing ? "。" : "（普通场景）。"));
-			return pose.Channels != 0;
+			return true;
 		}
 		catch (Exception ex)
 		{
@@ -536,15 +559,17 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 		}
 	}
 
-	private unsafe bool ReadChannel(CharacterLookAtController* controller, int channel, out bool enabled, out Vector3 target, out uint mode, out ulong objectId)
+	internal static unsafe bool ReadChannel(CharacterLookAtController* controller, int channel, out bool enabled, out Vector3 target, out uint mode, out ulong objectId)
 	{
+		enabled = false; target = default; mode = 0; objectId = 0;
+		if (controller->OwnerObject == null || channel >= controller->ParamCount) return false;
 		// An object target stores its ID in the same union as Pos.
 		var raw = ReadNative(controller, channel);
-		mode = (uint)raw.Mode; objectId = mode == 1 ? raw.TargetId.Id : 0;
-		enabled = mode != 0; target = mode == 1 ? Vector3.Zero : raw.Pos;
-		if (!enabled && (!float.IsFinite(target.X) || !float.IsFinite(target.Y) || !float.IsFinite(target.Z))) target = Vector3.Zero;
-		// Ktisis displays the field even when an object target is unset.
-		// Write validation is separate; an empty ID must not hide all three channels.
+		mode = (uint)raw.Mode;
+		objectId = mode == 1 ? raw.TargetId.Id : 0;
+		if (mode == 1 && !ActorResolver.IsLiveId(raw.TargetId.ObjectId)) return false;
+		enabled = mode != 0;
+		target = mode is 2 or 3 ? raw.Pos : Vector3.Zero;
 		return mode <= 3 && float.IsFinite(target.X) && float.IsFinite(target.Y) && float.IsFinite(target.Z);
 	}
 
@@ -587,8 +612,10 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 	{
 		target = default;
 		if (id == 0 || ResolveObjectId(id) is not ICharacter actor || actor.Address == 0) return false;
-		float height = ((Character*)actor.Address)->GameObject.Height;
-		target = actor.Position + Vector3.UnitY * (float.IsFinite(height) && height > .01f ? height * .85f : 1.2f);
+		var native = &((Character*)actor.Address)->GameObject;
+		float height = native->Height;
+		var position = native->DrawObject != null ? (Vector3)native->DrawObject->Position : actor.Position;
+		target = position + Vector3.UnitY * (float.IsFinite(height) && height > .01f ? height * .85f : 1.2f);
 		return float.IsFinite(target.X) && float.IsFinite(target.Y) && float.IsFinite(target.Z);
 	}
 
@@ -600,14 +627,14 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 		return result;
 	}
 
-    public bool TryGetTargetId(ActorBinding binding,out ulong id)
+    public unsafe bool TryGetTargetId(ActorBinding binding,out ulong id)
     {
-        id=0;var actor=ResolveActor(binding);
-        if(actor is not ICharacter||!ActorResolver.SameLifetime(binding,actor))return false;
-        // SDK GameObjectId type 2 is an object-table index. Ktisis object gaze
-        // uses this form for GPose actors; it disambiguates copied network IDs.
-        id=actor.ObjectIndex>=200 ? new FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId{ObjectId=actor.ObjectIndex,Type=2}.Id : actor.GameObjectId;
-        return id!=0;
+        id=0;
+        var actor=NativeRoomObjectIdentity.ResolveSlot(objectTable,binding);
+        if (actor == null || !NativeRoomObjectIdentity.TryReadRegistered(
+            (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor.Address, out var registered)) return false;
+        id=registered.Id;
+        return true;
     }
 
 	private IGameObject? ResolveActor(ActorBinding binding)
@@ -615,17 +642,13 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 		return ActorResolver.Resolve(binding, objectTable, targetManager.Target);
 	}
 
-	private IGameObject? ResolveObjectId(ulong id)
+	private unsafe IGameObject? ResolveObjectId(ulong id)
 	{
-        var nativeId=(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId)id;
-		foreach (IGameObject item in objectTable)
-		{
-			if (item != null && (nativeId.Type==2 ? item.ObjectIndex==nativeId.ObjectId : item.GameObjectId == id))
-			{
-				return item;
-			}
-		}
-		return null;
+        var native=NativeRoomObjectIdentity.Lookup((FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId)id);
+        if (native == null || native->ObjectIndex >= objectTable.Length) return null;
+        var live = objectTable[native->ObjectIndex];
+        return live?.Address == (nint)native && NativeRoomObjectIdentity.TryReadRegistered(native, out var registered) &&
+            registered.Id == id ? live : null;
 	}
 
 	private static string BindingKey(ActorBinding binding)

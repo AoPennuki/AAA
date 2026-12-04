@@ -207,7 +207,8 @@ internal sealed class AaaStarRoomSession : IAsyncDisposable
     }
 
     private Guid? ResolveRole(ulong nativeId) =>
-        sourceActor?.Binding.GameObjectId == nativeId ? feed?.RoleId : playback.ResolveNativeRole(nativeId);
+        sourceActor is { } source && editor.MatchesMirrorActorTarget(source.Binding, nativeId)
+            ? feed?.RoleId : playback.ResolveNativeRole(nativeId);
 
     private static bool ValidateCue(MirrorActorCue cue)
     {

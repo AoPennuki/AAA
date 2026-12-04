@@ -25,13 +25,22 @@ internal sealed class NativeActorVfxCapture
 
     internal bool Observes(nint actor) { lock (gate) return actors.ContainsKey(actor); }
 
+    internal bool HasParticipant(nint caster, nint target)
+    {
+        lock (gate) return actors.ContainsKey(caster) || actors.ContainsKey(target);
+    }
+
     internal void Created(nint handle, nint caster, nint target, string path)
     {
-        if (handle == 0 || caster == 0) return;
+        if (handle == 0) return;
         lock (gate)
         {
-            if (!actors.TryGetValue(caster, out var watches)) return;
-            var change = new Change("native-" + (++nextInstance).ToString("X"), target == caster ? 0 : target, path, true);
+            // Keep the caster/target pair when the caster is shared. An impact
+            // can also belong to a watched recipient with no shared caster.
+            bool casterObserved = actors.TryGetValue(caster, out var watches);
+            if (!casterObserved && !actors.TryGetValue(target, out watches)) return;
+            var change = new Change("native-" + (++nextInstance).ToString("X"),
+                !casterObserved || target == caster ? 0 : target, path, true);
             foreach (var watch in watches) watch.Add(handle, change);
         }
     }

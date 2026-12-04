@@ -290,7 +290,7 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
         {
             if (!AaaMirrorPayloads.IsVfxResource(effect.Path)) return;
             Guid? target = effect.TargetId is { } local ? source.ResolveSharedRole(local) : null;
-            if (effect.TargetId.HasValue && target is null && !effect.Native) return;
+            if (effect.TargetId.HasValue && target is null) return;
             mapped = new(effect.Instance, effect.DisplayId, effect.Path, target);
             if (!vfxInstances.TryAdd(effect.Instance, mapped)) return;
             hasVfxSnapshot = true;

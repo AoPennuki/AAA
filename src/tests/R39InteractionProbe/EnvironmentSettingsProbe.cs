@@ -59,10 +59,37 @@ internal static class EnvironmentSettingsProbe
         CheckWeatherEffects(environment);
         CheckTransport();
         CheckPreciseClockAndKeys();
+        CheckEnvironmentLane(environment);
+        CheckLiveGazeChannels();
         CheckCustomSkyMode(environment);
         CheckWeatherSequenceMode();
         CheckOriginalWeatherControls();
         CheckNativeWeatherWithoutSky();
+    }
+
+    internal static unsafe void VerifyTextureResources(Func<string, bool> exists)
+    {
+        const uint selectedSky = 80, disabledTopCloud = 0, selectedSideCloud = 25;
+        var chosen = new WorldEnvironment(selectedSky)
+        {
+            Clouds = new(disabledTopCloud, selectedSideCloud, new(.7f), new(.7f), 1, .85f)
+        };
+        Check(!exists(WorldEnvironment.CloudTexturePath(disabledTopCloud)) &&
+            exists(WorldEnvironment.SkyTexturePath(selectedSky)) &&
+            exists(WorldEnvironment.CloudSideTexturePath(selectedSideCloud)),
+            "Installed resources must match the reported sky and cloud combination.");
+        var filtered = KtisisEnvironmentDriver.ResolveAvailableTextures(chosen, exists);
+        Check(filtered == chosen, "Cloud texture 0 must keep both valid assets and the intentional empty cloud slot.");
+        var unavailable = chosen with { Clouds = chosen.Clouds! with { TopTexture = 80 } };
+        Check(!exists(WorldEnvironment.CloudTexturePath(80)) &&
+            KtisisEnvironmentDriver.ResolveAvailableTextures(unavailable, exists) is { SkyTextureId: 80, Clouds: { TopTexture: null, SideTexture: 25 } },
+            "An unavailable top texture must not discard the valid sky or side cloud.");
+        KtisisEnvironmentDriver.EnvironmentFields native = default;
+        native.Apply(unavailable);
+        native.Apply(filtered);
+        Check(native.Read().Clouds == chosen.Clouds && native.Sky == selectedSky,
+            "Writing the chosen settings must replace the prior top layer with slot 0.");
+        Console.WriteLine("PASS installed client resources and SDK fields: sky 80 and side cloud 25 survive an empty top layer or a missing cloud texture.");
     }
 
     private static void CheckReadiness()
@@ -168,10 +195,8 @@ internal static class EnvironmentSettingsProbe
         clock.SetSecondOfDay(40842);
         editor.WorldTimeline.Keyframes.Add(clock);
         editor.SetDirectorCurrentTime(1, evaluate: false);
-        editor.ManualWorld.Environment = new(273);
-        editor.AddEnvironmentKeyAtCursor();
-        editor.ManualWorld.Environment = new(0);
-        editor.AddEnvironmentKeyAtCursor();
+        editor.RecordEnvironmentKeyframe(new(273));
+        editor.RecordEnvironmentKeyframe(new(0));
         Check(editor.WorldTimeline.Keyframes.Count == 2 && editor.WorldTimeline.Sample(1)!.Environment?.SkyTextureId == 0,
             "Rewriting an environment key at the same cursor must not add another key.");
         editor.UndoTimelineEdit();
@@ -190,6 +215,68 @@ internal static class EnvironmentSettingsProbe
             JsonSerializer.Deserialize("{\"MinuteOfDay\":680}", TimelineJsonContext.Default.WorldKeyframe)?.SecondOfDay == 40800,
             "Second-precision keys and earlier projects must both load correctly.");
         Console.WriteLine("PASS environment keys preserve independently advancing precise time and special weather, with undo and old project compatibility.");
+    }
+
+    private static void CheckEnvironmentLane(WorldEnvironment environment)
+    {
+        var world = new RecordingWorld();
+        using var editor = CameraHandoffProbe.Create(new(), world: world);
+        editor.WorldTimeline.CustomSkyEnabled = false;
+        editor.SetDirectorCurrentTime(2, evaluate: false);
+        editor.ManualWorld.Time = 2;
+        editor.ManualWorld.WeatherId = 2;
+        editor.ManualWorld.ApplyWeather = true;
+        editor.AddWorldKeyframe();
+        editor.RecordEnvironmentKeyframe(environment);
+        var key = editor.WorldTimeline.Keyframes.Single(frame => frame.IsEnvironmentLane);
+        var token = "world:" + key.Id;
+        Check(editor.CopyTimelineKeyframes([token]) && editor.PasteTimelineKeyframesAt(2, replaceOverlaps: true),
+            "Environment clipboard replacement must succeed when a weather key shares the timestamp.");
+        key = editor.WorldTimeline.Keyframes.Single(frame => frame.IsEnvironmentLane);
+        Check(editor.WorldTimeline.Keyframes.Count == 2 &&
+            editor.WorldTimeline.Sample(2) is { EnvironmentEditorKey: true } sample && sample.Environment == environment,
+            "An environment key must keep all enabled values in one step without replacing the weather lane.");
+        var previewStates = new List<bool>();
+        editor.SetEnvironmentEditorPlayback = previewStates.Add;
+        editor.PreviewEnvironmentKey(key.Id);
+        Check(world.Output?.Environment == environment && previewStates.Last(),
+            "Preview must apply the entire environment and suspend the editor overrides, even in base weather mode.");
+        editor.StopDirectorPlayback();
+        Check(world.Output?.Environment == null && !previewStates.Last(),
+            "Stopping playback must release the environment preview.");
+        editor.ClearWorldLane(environment: true);
+        Check(!editor.WorldTimeline.Keyframes.Single().IsEnvironmentLane, "Clear must affect only the selected lane.");
+        editor.UndoTimelineEdit();
+        Check(editor.WorldTimeline.Keyframes.Count == 2, "Undo must restore the cleared environment lane.");
+        Console.WriteLine("PASS environment editor keys preview as a group and paste, clear and undo independently of weather/time.");
+    }
+
+    private static unsafe void CheckLiveGazeChannels()
+    {
+        FFXIVClientStructs.FFXIV.Client.Game.Control.CharacterLookAtController native = default;
+        native.OwnerObject = (FFXIVClientStructs.FFXIV.Client.Game.Character.BattleChara*)1;
+        native.ParamCount = 3;
+        var aim = new FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId { ObjectId = 72, Type = 2 };
+        var angle = new Vector3(.12f, -.53f, .27f);
+        var point = new Vector3(14, 16, 18);
+        native.Params[0].TargetParam.Type = FFXIVClientStructs.FFXIV.Client.Game.Control.CharacterLookAtTargetParam.TargetInfoType.GameObjectId;
+        native.Params[0].TargetParam.TargetId = aim;
+        native.Params[1].TargetParam.Type = FFXIVClientStructs.FFXIV.Client.Game.Control.CharacterLookAtTargetParam.TargetInfoType.Unk2;
+        native.Params[2].TargetParam.Type = FFXIVClientStructs.FFXIV.Client.Game.Control.CharacterLookAtTargetParam.TargetInfoType.Unk3;
+        // TargetId shares its storage with the native XYZ value in positional modes.
+        System.Runtime.CompilerServices.Unsafe.As<FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId, Vector3>(
+            ref native.Params[1].TargetParam.TargetId) = angle;
+        System.Runtime.CompilerServices.Unsafe.As<FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId, Vector3>(
+            ref native.Params[2].TargetParam.TargetId) = point;
+        Check(GposeActorGazeDriver.ReadChannel(&native, 0, out bool torso, out _, out var torsoMode, out var id) &&
+            torso && torsoMode == 1 && id == aim.Id &&
+            GposeActorGazeDriver.ReadChannel(&native, 1, out bool head, out var readAngle, out _, out _) && head && readAngle == angle &&
+            GposeActorGazeDriver.ReadChannel(&native, 2, out bool eyes, out var readPoint, out _, out _) && eyes && readPoint == point,
+            "Live torso, head and eyes must independently expose the native object, angle and point.");
+        native.ParamCount = 2;
+        Check(!GposeActorGazeDriver.ReadChannel(&native, 2, out _, out _, out _, out _),
+            "An unavailable eye channel must not expose the previous draw model's target.");
+        Console.WriteLine("PASS native gaze reads independent torso, head and eye channels and rejects an unavailable channel.");
     }
 
     private static void CheckCustomSkyMode(WorldEnvironment environment)
@@ -423,7 +510,7 @@ internal static class EnvironmentSettingsProbe
                 >= 0x148 and <= 0x17F or >= 0x184 and <= 0x197 or >= 0x1A8 and <= 0x1E3))
                 Check(state[offset] == 0x55, $"An unowned weather byte changed at offset {offset:X}.");
         Check(!(environment with { Wind = new(0, 0, float.NaN) }).IsValid &&
-            !(environment with { Particles = environment.Particles! with { Texture = 0 } }).IsValid &&
+            !(environment with { Particles = environment.Particles! with { Texture = 1000 } }).IsValid &&
             !(environment with { IndoorBrightness = 2 }).IsValid,
             "Invalid effects must be rejected before requesting native writes.");
 

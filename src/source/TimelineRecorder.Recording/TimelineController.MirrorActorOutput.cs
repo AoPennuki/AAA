@@ -248,12 +248,12 @@ public sealed partial class TimelineController
         internal bool TryApplyState(ActorRootKeyframe root, IReadOnlyList<ActorAnimationKeyframe> clips,
             bool visible, IReadOnlyList<ActorParameterKeyframe> values, ActorWeaponVisibility? weapons,
             NativeEyeKeyframe? eyeFrame, IReadOnlyList<ActorGazeKeyframe> gaze, IReadOnlyList<ActorAnimationPhase>? phases,
-            long frameSequence, bool allowPartial, ushort? mountId = null)
+            long frameSequence, bool allowPartial, ActorMountFrame? mount = null)
         {
             if (!IsModelReady() || !ApplyRootFrame(root, frameSequence)) return false;
-            ApplyMount(mountId);
-            bool ready = ApplyAnimationState(clips, phases);
-            if (ready) RefreshAnimationPhases(phases);
+            bool mounted = ApplyMount(mount);
+            bool ready = ApplyAnimationState(clips, phases, holdBase: !mounted);
+            if (ready && mounted) RefreshAnimationPhases(phases);
             ready &= ApplyParameters(values);
             ready &= ApplyVisibility(visible, weapons);
             ready &= ApplyGaze(gaze);
@@ -263,20 +263,25 @@ public sealed partial class TimelineController
             return allowPartial || ready;
         }
 
-        private ushort? appliedMount;
-        private ushort? previousMount;
+        private ActorMountFrame? appliedMount;
+        private ActorMountFrame? previousMount;
         private long nextMountAttempt;
 
-        private void ApplyMount(ushort? mount)
+        private bool ApplyMount(ActorMountFrame? mount)
         {
-            if (mount == null || mount == appliedMount || editor.actorSpawnDriver is not { } driver ||
-                clock.GetTimestamp() < nextMountAttempt) return;
-            previousMount ??= driver.ReadMount(binding);
-            if (previousMount == null) return;
-            if (driver.TrySetMount(binding, mount.Value))
+            if (mount == null || editor.actorSpawnDriver is not { } driver) return true;
+            if (mount == appliedMount && driver.ReadMountFrame(binding)?.Id == mount.Value.Id) return true;
+            if (clock.GetTimestamp() < nextMountAttempt) return false;
+            previousMount ??= driver.ReadMountFrame(binding) ??
+                (driver.ReadMount(binding) is { } previous ? new ActorMountFrame(previous, 0, 1) : null);
+            if (previousMount == null) return false;
+            if (driver.TryApplyMountFrame(binding, mount.Value))
+            {
                 appliedMount = mount;
-            else
-                nextMountAttempt = clock.GetTimestamp() + clock.TimestampFrequency;
+                return true;
+            }
+            nextMountAttempt = clock.GetTimestamp() + clock.TimestampFrequency / 20;
+            return false;
         }
 
         private bool ApplyRootFrame(ActorRootKeyframe root, long sequence)
@@ -368,16 +373,17 @@ public sealed partial class TimelineController
         private static bool SameRootTransform(ActorRootKeyframe a, ActorRootKeyframe b) =>
             a.Position == b.Position && a.Rotation == b.Rotation && a.ModelRotation == b.ModelRotation;
 
-        private bool ApplyAnimationState(IReadOnlyList<ActorAnimationKeyframe> clips, IReadOnlyList<ActorAnimationPhase>? phases)
+        private bool ApplyAnimationState(IReadOnlyList<ActorAnimationKeyframe> clips, IReadOnlyList<ActorAnimationPhase>? phases, bool holdBase)
         {
             var next = clips.Where(clip => clip.ActionTimelineId == 0 || hasAnimation(clip.ActionTimelineId))
                 .ToDictionary(clip => (clip.Slot, clip.Blend));
             bool ready = true;
             foreach (var (key, old) in animations.ToArray())
-                if (!next.ContainsKey(key) && !animationEvents.ContainsKey(key))
+                if ((!holdBase || key.Slot != 0 || key.Blend) && !next.ContainsKey(key) && !animationEvents.ContainsKey(key))
                     ready &= ApplyAnimation(new ActorAnimationKeyframe { Slot = old.Slot, Blend = old.Blend }, once: true);
             foreach (var (key, clip) in next)
             {
+                if (holdBase && key.Slot == 0 && !key.Blend) continue;
                 animations.TryGetValue(key, out var old);
                 bool changedAction = old?.ActionTimelineId != clip.ActionTimelineId;
                 long? nativeStartedAt = key.Blend ? null : NativeStartFor(phases, clip);
@@ -527,7 +533,8 @@ public sealed partial class TimelineController
         {
             var pose = new ActorGazePose { Channels = 0 };
             foreach (var channel in gaze)
-                if ((localGazeChannels & GazeChannelMask(channel.Channel)) == 0) ApplyManualChannel(pose, channel);
+                if (channel.Enabled && (localGazeChannels & GazeChannelMask(channel.Channel)) == 0)
+                    ApplyManualChannel(pose, channel);
             if (pose.Channels == 0)
             {
                 if (gazeApplied && (localGazeChannels == 0 || editor.actorGazeDriver is IActorGazePlaybackDriver))
@@ -546,22 +553,6 @@ public sealed partial class TimelineController
         {
             ActorGazeChannel.Torso => 1u, ActorGazeChannel.Head => 2u, ActorGazeChannel.Eyes => 4u, _ => 0u
         };
-
-        internal bool TryReadDisplayedGaze(out ActorGazePose pose)
-        {
-            bool native = editor.actorGazeDriver.TryRead(binding, out pose);
-            if (editor.ReadRoomActorFrame(actor) is not { } frame) return native;
-            if (!native) pose = new ActorGazePose { Channels = 0 };
-            foreach (var channel in frame.Gaze)
-            {
-                uint mask = GazeChannelMask(channel.Channel);
-                if ((localGazeChannels & mask) != 0) continue;
-                ApplyManualChannel(pose, channel);
-                if (channel.Enabled) pose.ControlledChannels |= mask;
-                else pose.ControlledChannels &= ~mask;
-            }
-            return native || pose.Channels != 0;
-        }
 
         internal bool TryApplyLocalGaze(ActorGazePose pose)
         {
@@ -629,7 +620,7 @@ public sealed partial class TimelineController
             if (OwnsBinding && !transferToEditor)
             {
                 if (appliedMount.HasValue && previousMount is { } originalMount)
-                    editor.actorSpawnDriver?.TrySetMount(binding, originalMount);
+                    editor.actorSpawnDriver?.TryApplyMountFrame(binding, originalMount);
                 if (vfxApplied) editor.actorVfxDriver.ReleaseMirrorEvents(binding);
                 if (localGazeChannels != 0) editor.actorGazeDriver.Reset(binding);
                 else if (gazeApplied) editor.ReleasePlaybackGaze(binding);

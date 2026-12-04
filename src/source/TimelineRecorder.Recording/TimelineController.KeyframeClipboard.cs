@@ -723,7 +723,7 @@ public sealed partial class TimelineController
             case SceneObjectCue cue:
                 sceneObjects.Find(x => x.Id == item.SceneObjectId)?.Cues.RemoveAll(k => Math.Abs(k.Time - cue.Time) < .0005f);
                 break;
-            case WorldKeyframe key:WorldTimeline.Keyframes.RemoveAll(k=>Math.Abs(k.Time-key.Time)<.0005f);break;
+            case WorldKeyframe key:WorldTimeline.Keyframes.RemoveAll(k=>k.IsEnvironmentLane==key.IsEnvironmentLane&&Math.Abs(k.Time-key.Time)<.0005f);break;
             case CameraKeyframe key:CameraTimeline.Keyframes.RemoveAll(k=>Math.Abs(k.Time-key.Time)<.0005f);break;
             case CameraDofKeyframe key:CameraTimeline.DofKeyframes.RemoveAll(k=>Math.Abs(k.Time-key.Time)<.0005f);break;
             case CameraLensKeyframe key:
@@ -750,7 +750,7 @@ public sealed partial class TimelineController
                 foreach (var (part, keys) in parts)
                     foreach (var key in keys) yield return (entry.Id, ScenePartLane + "/" + part, key.Time);
         }
-        foreach(var key in WorldTimeline.Keyframes)yield return(null,"world",key.Time);
+        foreach(var key in WorldTimeline.Keyframes)yield return(null,key.IsEnvironmentLane ? "environment" : "world",key.Time);
         foreach (var key in CameraTimeline.Keyframes) yield return (null, "camera", key.Time);
         foreach (var key in CameraTimeline.LensKeyframes) yield return (null, "lens", key.Time);
         foreach (var key in CameraTimeline.FovKeyframes) yield return (null, "fov", key.Time);
@@ -784,7 +784,7 @@ public sealed partial class TimelineController
     {
         SceneObjectFrame frame => (item.SceneObjectId, item.ScenePartId is { } part ? ScenePartLane + "/" + part : item.Track, frame.Time),
         SceneObjectCue cue => (item.SceneObjectId, item.Track, cue.Time),
-        WorldKeyframe key => (null,"world",key.Time),
+        WorldKeyframe key => (null,key.IsEnvironmentLane ? "environment" : "world",key.Time),
         ActorAnimationKeyframe key => (item.ActorId, ClipboardAnimationLane(key), key.Time),
         ActorGazeKeyframe key => (item.ActorId, "gaze:" + key.Channel, key.Time),
         NativeEyeKeyframe key => (item.ActorId, "native_eye", key.Time),

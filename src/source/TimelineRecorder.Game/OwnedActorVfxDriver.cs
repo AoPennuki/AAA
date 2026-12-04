@@ -107,6 +107,7 @@ public sealed class OwnedActorVfxDriver(ISceneObjectDriver scene, IClientState c
         RemoveOwned(effect => !effect.Mirror && effect.Caster == caster && !scene.Contains(effect.Id), removeFromScene: false);
 
     internal Func<ActorBinding, NativeActorVfxCapture.Watch?>? NativeObserver { private get; set; }
+    internal Func<nint, ActorBinding?>? NativeTargetLookup { private get; set; }
 
     internal NativeActorVfxCapture.Watch? ObserveNativeActor(ActorBinding actor) =>
         NativeObserver != null ? NativeObserver(actor) : (scene as BrioSceneObjectDriver)?.ObserveNativeActorVfx(actor);
@@ -115,8 +116,13 @@ public sealed class OwnedActorVfxDriver(ISceneObjectDriver scene, IClientState c
     {
         foreach (var observation in watch.Drain())
         {
-            ActorBinding? target = observation.Started
-                ? (scene as BrioSceneObjectDriver)?.FindNativeEffectTarget(observation.Target) : null;
+            ActorBinding? target = null;
+            if (observation.Started && observation.Target != 0)
+            {
+                target = NativeTargetLookup?.Invoke(observation.Target) ??
+                    (scene as BrioSceneObjectDriver)?.FindNativeEffectTarget(observation.Target);
+                if (target == null) continue;
+            }
             LocalEffectChanged?.Invoke(new(observation.Instance, caster, target, observation.Path, 0, observation.Started, Native: true));
         }
     }

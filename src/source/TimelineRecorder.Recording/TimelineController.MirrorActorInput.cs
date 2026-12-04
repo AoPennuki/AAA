@@ -6,6 +6,7 @@ using System.Linq;
 using System.Numerics;
 using TimelineRecorder.Entities;
 using TimelineRecorder.Game;
+using TimelineRecorder.Mirror.V3;
 using TimelineRecorder.Timeline;
 
 namespace TimelineRecorder.Recording;
@@ -43,13 +44,17 @@ public sealed partial class TimelineController
     internal static bool SameRoomModel(ActorBinding a, ActorBinding b) =>
         a.ObjectIndex == b.ObjectIndex && a.GameObjectId == b.GameObjectId && a.EntityId == b.EntityId &&
         a.DataId == b.DataId && a.ObjectKind == b.ObjectKind &&
-        (ActorResolver.IsLiveId(a.GameObjectId) || ActorResolver.IsLiveId(a.EntityId) || a.Name == b.Name);
+        (a.NativeAddress == 0 || b.NativeAddress == 0 || a.NativeAddress == b.NativeAddress);
 
     internal bool IsObservableRoomModel(ActorBinding binding) =>
         binding.ObjectKind is "Player" or "BattleNpc" or "EventNpc" && !IsRoomTrainingDummy(binding) &&
-        (actorBindingObjects == null || binding.ObjectIndex < actorBindingObjects.Length &&
-         actorBindingObjects[binding.ObjectIndex] is Dalamud.Game.ClientState.Objects.Types.ICharacter live &&
-         live.Address != 0 && ActorResolver.SameLifetime(binding, live));
+        IsNativeRoomSourcePresent(binding);
+
+    internal bool IsNativeRoomSourcePresent(ActorBinding binding) => actorBindingObjects == null
+        ? NativeRoomSourcePresentFixture?.Invoke(binding) ?? true
+        : NativeRoomObjectIdentity.ResolveSlot(actorBindingObjects, binding) != null;
+
+    internal Func<ActorBinding, bool>? NativeRoomSourcePresentFixture { get; set; }
 
     private static bool IsRoomTrainingDummy(ActorBinding binding) =>
         binding.ObjectKind == "BattleNpc" && (binding.Name.Trim() is "木人" or "训练木人" or "訓練木人" or "训练用木人" ||
@@ -83,7 +88,22 @@ public sealed partial class TimelineController
         ActorWorkspaceEntries.Contains(actor) && OwnsMirrorVirtualActor(actor) &&
         !mirrorSourceReservations.Contains(actor);
 
-    public bool MatchesMirrorActorTarget(ActorBinding binding, ulong nativeId) => GazeTargetMatches(binding, nativeId);
+    public bool MatchesMirrorActorTarget(ActorBinding binding, ulong nativeId) =>
+        actorGazeDriver.TryGetTargetId(binding, out var registered) && registered == nativeId;
+
+    internal MirrorNativeActorKind ClassifyRoomSource(TimelineActorEntity actor)
+    {
+        if (OwnsMirrorVirtualActor(actor)) return MirrorNativeActorKind.None;
+        if (actorBindingObjects != null) return NativeRoomObjectIdentity.Classify(actorBindingObjects, actor.Binding);
+        // Controller fixtures have no native table. They can represent ordinary player and NPC bindings.
+        return ReadNativeKindFixture?.Invoke(actor.Binding) ?? (actor.Binding.ObjectKind switch
+        {
+            "Player" => MirrorNativeActorKind.Player,
+            "EventNpc" or "BattleNpc" => MirrorNativeActorKind.Npc,
+            _ => MirrorNativeActorKind.None
+        });
+    }
+    internal Func<ActorBinding, MirrorNativeActorKind>? ReadNativeKindFixture { get; set; }
 
     private bool ObserveMirrorAnimation(ActorBinding binding, ActorAnimationKeyframe? frame, bool applied)
     {
@@ -102,6 +122,7 @@ public sealed partial class TimelineController
         {
             internal bool AnimationObserved { get; init; }
             internal ushort? MountId { get; init; }
+            internal ActorMountFrame? Mount { get; init; }
         }
         public readonly record struct VfxDispatch(string Instance, string Path, uint DisplayId, ulong? TargetId, bool Started,
             bool Native = false);
@@ -149,13 +170,14 @@ public sealed partial class TimelineController
             if (change.OtherTarget is { } target)
             {
                 if (editor.actorGazeDriver.TryGetTargetId(target, out ulong nativeId) && nativeId != 0) targetId = nativeId;
-                else if (!change.Native) return;
+                else if (change.Started) return;
             }
             observe(new(change.Instance, change.Path, change.DisplayId, targetId, change.Started, change.Native));
         }
 
         public bool BindingIsCurrent => !disposed && editor.HasMirrorSource(actor) &&
-            SameSceneBinding(binding, actor.Binding);
+            SameRoomModel(binding, actor.Binding) &&
+            (editor.actorBindingObjects == null || NativeRoomObjectIdentity.ResolveSlot(editor.actorBindingObjects, binding) != null);
 
         internal MirrorActorReadStatus LastReadStatus { get; private set; }
         internal bool HasBinding => ActorResolver.IsLiveId(binding.GameObjectId) || ActorResolver.IsLiveId(binding.EntityId) ||
@@ -271,8 +293,9 @@ public sealed partial class TimelineController
             ActorGazePose? gaze = editor.actorGazeDriver.TryRead(binding, out var liveGaze) ? liveGaze : null;
             var eyeFrame = ReadEyes();
             if (!Record(Readiness())) return false;
+            var mount = editor.actorSpawnDriver?.ReadMountFrame(binding);
             sample = new(root, clips, values, actor.Visible && actor.GroupVisible, weapons, eyeFrame, gaze, phases)
-                { AnimationObserved = animationObserved, MountId = editor.actorSpawnDriver?.ReadMount(binding) };
+                { AnimationObserved = animationObserved, MountId = mount?.Id, Mount = mount };
             return true;
         }
 

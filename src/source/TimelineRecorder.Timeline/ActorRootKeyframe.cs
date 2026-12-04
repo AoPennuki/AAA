@@ -26,6 +26,9 @@ public sealed class ActorRootKeyframe : ITimedKeyframe
 	// Null retains compatibility with the original yaw-only 1.0.2.12 files.
 	public Quaternion? ModelRotation { get; set; }
 
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public ActorMountFrame? Mount { get; set; }
+
 	internal static bool IsFinitePosition(Vector3 position) =>
 		float.IsFinite(position.X) && float.IsFinite(position.Y) && float.IsFinite(position.Z);
 
@@ -37,3 +40,7 @@ public sealed class ActorRootKeyframe : ITimedKeyframe
 }
 
 public readonly record struct RootCurveTangents(Vector3 Entry, Vector3 Exit);
+public readonly record struct ActorMountFrame(ushort Id, ushort Animation, float Speed)
+{
+	internal bool IsValid => Id <= short.MaxValue && float.IsFinite(Speed) && Speed is >= 0 and <= 8;
+}

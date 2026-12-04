@@ -27,6 +27,7 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
     private readonly record struct Scene(nint Environment, nint Layout, uint Territory, uint Filter, bool GPose);
     private sealed record Override(WorldEnvironment Settings, Scene Scene);
     private Override? held;
+    private Override? nativeEnvironment;
     private Override? lastNativeCopy;
     private Hook<CopyEnvironment>? hook;
     private nint? copyAddress;
@@ -49,6 +50,7 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
         return ((EnvironmentFields*)scene.Environment)->Read() with
         {
             IndoorBrightness = ReadIndoorBrightness(),
+            IndoorSsao = ReadIndoorSsao(),
             Water = waterClocksAvailable ? ReadWaterPhase() : null
         };
     }
@@ -60,22 +62,24 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
         try
         {
             if (ResolveCopy() == 0 || ReadScene() is not { } scene) { Reset(); return false; }
-            bool supported = settings.Water == null || waterClocksAvailable;
-            if (held is { } prior && prior.Settings == settings && prior.Scene == scene) return supported;
-            if (settings.SkyTextureId is { } sky && !TextureAvailable(WorldEnvironment.SkyTexturePath(sky)) ||
-                settings.Clouds?.TopTexture is { } top && !TextureAvailable(WorldEnvironment.CloudTexturePath(top)) ||
-                settings.Clouds?.SideTexture is { } side && !TextureAvailable(WorldEnvironment.CloudSideTexturePath(side)) ||
-                settings.Particles?.Texture is { } dust && !TextureAvailable(WorldEnvironment.ParticleTexturePath(dust)))
-            {
-                Reset();
-                return false;
-            }
+            var prior = Volatile.Read(ref held);
+            bool waterSupported = settings.Water == null || waterClocksAvailable;
+            if (prior?.Scene == scene && prior.Settings == settings) return waterSupported;
+            var available = ResolveAvailableTextures(settings, TextureAvailable);
+            bool supported = waterSupported && available == settings;
+            if (!available.HasOverrides) { Reset(); return supported; }
+            settings = available;
+            if (prior?.Scene == scene && prior.Settings == settings) return supported;
+            var fields = (EnvironmentFields*)scene.Environment;
+            if (prior?.Scene != scene)
+                Volatile.Write(ref nativeEnvironment, new(fields->Read(), scene));
+            else RestoreReleasedFields(prior, settings);
             hook ??= interop.HookFromAddress<CopyEnvironment>(copyAddress!.Value, CopyDetour);
             if (!hook.IsEnabled) hook.Enable();
             Volatile.Write(ref held, new(settings, scene));
             // Ktisis edits the active state in the UI before its next native copy. A change
             // may also be made while the game is interpolating between two weather states.
-            ((EnvironmentFields*)scene.Environment)->Apply(settings);
+            fields->Apply(settings);
             return supported;
         }
         catch (Exception error)
@@ -92,6 +96,7 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
         if (Volatile.Read(ref held) is not { } control || ReadScene() != control.Scene)
         {
             RestoreIndoorBrightness();
+            ApplyIndoorSsao(null);
             return;
         }
         // During a weather transition the game can blend directly into EnvState and
@@ -99,18 +104,42 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
         if (!ReferenceEquals(Interlocked.Exchange(ref lastNativeCopy, null), control))
             ((EnvironmentFields*)control.Scene.Environment)->Apply(control.Settings);
         ApplyIndoorBrightness(control.Settings.IndoorBrightness);
+        ApplyIndoorSsao(control.Settings.IndoorSsao);
         if (waterClocksAvailable && control.Settings.Water is { } water) ApplyWaterPhase(water);
     }
 
     private bool TextureAvailable(string path) => textureAvailability.GetOrAdd(path,
         static resource => GameDataProvider.Instance.FileExists(resource));
 
+    internal static WorldEnvironment ResolveAvailableTextures(WorldEnvironment settings, Func<string, bool> exists)
+    {
+        return settings with
+        {
+            SkyTextureId = Validate(settings.SkyTextureId, WorldEnvironment.SkyTexturePath),
+            Clouds = settings.Clouds is { } clouds ? clouds with
+            {
+                TopTexture = Validate(clouds.TopTexture, WorldEnvironment.CloudTexturePath),
+                SideTexture = Validate(clouds.SideTexture, WorldEnvironment.CloudSideTexturePath)
+            } : null,
+            Particles = settings.Particles is { } particles ? particles with
+            {
+                Texture = Validate(particles.Texture, WorldEnvironment.ParticleTexturePath)
+            } : null
+        };
+
+        // Ktisis uses zero for an empty texture slot. It has no corresponding SqPack file.
+        uint? Validate(uint? texture, Func<uint, string> path) =>
+            texture is > 0 and { } id && !exists(path(id)) ? null : texture;
+    }
+
     private nint CopyDetour(nint destination, nint source)
     {
         var result = hook!.Original(destination, source);
         if (Volatile.Read(ref held) is { } control && destination == control.Scene.Environment && ReadScene() == control.Scene)
         {
-            ((EnvironmentFields*)destination)->Apply(control.Settings);
+            var fields = (EnvironmentFields*)destination;
+            Volatile.Write(ref nativeEnvironment, new(fields->Read(), control.Scene));
+            fields->Apply(control.Settings);
             Volatile.Write(ref lastNativeCopy, control);
         }
         return result;
@@ -164,14 +193,35 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
 
     internal void Reset()
     {
-        Volatile.Write(ref held, null);
+        if (Interlocked.Exchange(ref held, null) is { } previous && ReadScene() == previous.Scene)
+            RestoreReleasedFields(previous, new());
+        Volatile.Write(ref nativeEnvironment, null);
         Volatile.Write(ref lastNativeCopy, null);
+    }
+
+    private void RestoreReleasedFields(Override previous, WorldEnvironment next)
+    {
+        if (Volatile.Read(ref nativeEnvironment) is not { } baseline || baseline.Scene != previous.Scene) return;
+        var old = previous.Settings;
+        var native = baseline.Settings;
+        var release = new WorldEnvironment(old.SkyTextureId.HasValue && !next.SkyTextureId.HasValue ? native.SkyTextureId : null,
+            old.Lighting != null && next.Lighting == null ? native.Lighting : null)
+        {
+            Clouds = old.Clouds != null && next.Clouds == null ? native.Clouds : null,
+            Fog = old.Fog != null && next.Fog == null ? native.Fog : null,
+            Rain = old.Rain != null && next.Rain == null ? native.Rain : null,
+            Stars = old.Stars != null && next.Stars == null ? native.Stars : null,
+            Particles = old.Particles != null && next.Particles == null ? native.Particles : null,
+            Wind = old.Wind != null && next.Wind == null ? native.Wind : null
+        };
+        ((EnvironmentFields*)previous.Scene.Environment)->Apply(release);
     }
 
     public void Dispose()
     {
         Reset();
         RestoreIndoorBrightness();
+        ApplyIndoorSsao(null);
         hook?.Dispose();
         hook = null;
     }

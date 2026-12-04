@@ -27,8 +27,19 @@ internal sealed partial class AaaMirrorRuntime
     }
 
     private readonly record struct WorldEdit(int Value, int Day);
+    private sealed class EnvironmentChannel(string id)
+    {
+        internal readonly string Id = id;
+        internal readonly string Key = AaaSharedScene.Key(id);
+        internal WorldEnvironment? Local;
+        internal WorldEnvironment? Sent;
+        internal bool Dirty;
+        internal long Revision, RetryAt;
+        internal Task<MirrorWriteResult>? Write;
+    }
     private const string WorldRecordPrefix = "aaa-room-world-";
     private WorldChannel[] worldChannels = [];
+    private EnvironmentChannel? environmentChannel;
     private string? roomWorldLayout;
     private long nextRoomWorld;
 
@@ -42,6 +53,7 @@ internal sealed partial class AaaMirrorRuntime
             string map = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(layout)))[..16];
             string prefix = WorldRecordPrefix + map + "-" + session.Member.Id.ToString("N");
             worldChannels = [new(prefix + "-w", time: false), new(prefix + "-t", time: true)];
+            environmentChannel = new(prefix + "-e");
         }
         var replica = session.Receiver.View;
         if (!replica.Revision.HasValue || now < nextRoomWorld) return;
@@ -51,6 +63,8 @@ internal sealed partial class AaaMirrorRuntime
         var time = Advance(worldChannels[1], local.Time is { } stamp ? (stamp.Second, stamp.Day) : (-1, 0));
         editor.ApplyRoomWorld(weather is { Value: >= 0 } w ? (byte)w.Value : null,
             time is { Value: >= 0 } t ? (t.Value, t.Day) : null);
+        if (environmentChannel is { } environment)
+            AdvanceEnvironment(environment, session, replica, layout, now);
 
         WorldEdit? Advance(WorldChannel channel, (int Value, int Day) changed)
         {
@@ -110,6 +124,61 @@ internal sealed partial class AaaMirrorRuntime
         }
     }
 
+    private void AdvanceEnvironment(EnvironmentChannel channel, AaaMirrorRoomSession session, MirrorReplicaView replica, string layout, long now)
+    {
+        var local = editor.ReadLocalRoomEnvironment();
+        if (local != channel.Local)
+        {
+            channel.Local = local;
+            channel.Dirty = true;
+        }
+        if (channel.Write is { IsCompleted: true } write)
+        {
+            channel.Write = null;
+            if (write.IsCompletedSuccessfully && write.Result.Accepted)
+            {
+                channel.Revision = write.Result.ProjectRevision ?? write.Result.Revision;
+                if (channel.Sent == local) channel.Dirty = false;
+            }
+            else
+            {
+                Observe(write);
+                channel.RetryAt = now + 700;
+            }
+        }
+        if (channel.Dirty)
+        {
+            editor.ApplyRoomEnvironment(null);
+            if (channel.Write != null || now < channel.RetryAt) return;
+            channel.Sent = local;
+            var marker = new SceneObjectEntry { Id = channel.Id, Name = "房间环境", Kind = SceneObjectKind.PointLight, Enabled = false };
+            var body = System.Text.Json.Nodes.JsonNode.Parse(AaaSharedScene.Encode(marker, layout).GetRawText())!.AsObject();
+            body["RoomWorld"] = JsonSerializer.SerializeToNode(new WorldEdit(-1, 0));
+            body["RoomEnvironment"] = JsonSerializer.SerializeToNode(local ?? new(), TimelineJsonContext.Default.WorldEnvironment);
+            channel.Write = session.SendLiveObjectAsync(channel.Id, replica.ProjectRevisions.GetValueOrDefault(channel.Key),
+                JsonSerializer.SerializeToElement(body), stop!.Token);
+            return;
+        }
+        long newest = 0;
+        string? source = null;
+        WorldEnvironment? settings = null;
+        foreach (var (key, payload) in replica.Project)
+        {
+            if (!key.StartsWith("object:" + WorldRecordPrefix, StringComparison.Ordinal) || !key.EndsWith("-e", StringComparison.Ordinal)) continue;
+            long revision = replica.ProjectRevisions.GetValueOrDefault(key);
+            if (revision <= newest || !TryReadWorldRecord(payload, layout, time: false, out _) ||
+                !payload.TryGetProperty("RoomEnvironment", out var data) || data.ValueKind != JsonValueKind.Object) continue;
+            try
+            {
+                if (data.Deserialize(TimelineJsonContext.Default.WorldEnvironment) is not { IsValid: true } value) continue;
+                settings = value; newest = revision; source = key;
+            }
+            catch (JsonException) { }
+        }
+        if (newest < channel.Revision) return;
+        editor.ApplyRoomEnvironment(source == channel.Key ? null : settings);
+    }
+
     private static bool TryReadWorldRecord(JsonElement value, string layout, bool time, out WorldEdit edit)
     {
         edit = default;
@@ -131,9 +200,12 @@ internal sealed partial class AaaMirrorRuntime
         if (roomWorldLayout == null) return;
         foreach (var channel in worldChannels)
             if (channel.Write != null) Observe(channel.Write);
+        if (environmentChannel?.Write is { } environmentWrite) Observe(environmentWrite);
+        environmentChannel = null;
         worldChannels = [];
         roomWorldLayout = null;
         nextRoomWorld = 0;
         editor.ApplyRoomWorld(null, null, apply);
+        editor.ApplyRoomEnvironment(null, apply);
     }
 }

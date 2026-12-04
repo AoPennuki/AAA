@@ -73,12 +73,12 @@ public unsafe sealed class VFXService:IDisposable
     }
 
     // EasyEyes ResourceLoader uses the original actor-create call, then records its asset path.
-    // Only observe explicitly shared casters. AAA playback must never be recorded as a game cast.
+    // Observe shared casters and recipients of impact effects. AAA playback is excluded.
     private VfxData* ObserveActorCreation(byte* path, NativeGameObject* caster, NativeGameObject* target,
         float duration, byte first, ushort second, byte third)
     {
         string? observedPath = null;
-        if (path != null && !aaaCreation && capture.Observes((nint)caster))
+        if (path != null && !aaaCreation && capture.HasParticipant((nint)caster, (nint)target))
         {
             int length = 0;
             while (length < 240 && path[length] != 0) length++;

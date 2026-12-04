@@ -11,6 +11,8 @@ public interface IActorSpawnDriver : IDisposable
 	bool IsReady(ActorBinding actor)=>true;
 	ushort? ReadMount(ActorBinding actor) => null;
 	bool TrySetMount(ActorBinding actor, ushort mount) => false;
+	ActorMountFrame? ReadMountFrame(ActorBinding actor) => ReadMount(actor) is { } id ? new(id, 0, 1) : null;
+	bool TryApplyMountFrame(ActorBinding actor, ActorMountFrame mount) => TrySetMount(actor, mount.Id);
 	bool TryDelete(ActorBinding actor);
 	void Update();
 }

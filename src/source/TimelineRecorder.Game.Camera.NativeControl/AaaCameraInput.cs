@@ -21,7 +21,7 @@ internal sealed unsafe class AaaCameraInput(IGameInteropProvider interop, ISigSc
     private bool ownsInput;
     private bool lockCharacter;
     private readonly AaaCharacterMovementLock movementLock = new();
-    private float speed = 2f;
+    private double wheelSteps;
 
     internal bool TryInitialize()
     {
@@ -45,7 +45,7 @@ internal sealed unsafe class AaaCameraInput(IGameInteropProvider interop, ISigSc
         }
     }
 
-    internal bool Update(CameraKeyframe frame, float dt, bool ownsViewportDrag)
+    internal bool Update(CameraKeyframe frame, float dt, bool ownsViewportDrag, bool allowsViewportWheel)
     {
         if (dt <= 0 || !Volatile.Read(ref ownsInput)) return false;
         nint foreground = GetForegroundWindow();
@@ -57,14 +57,13 @@ internal sealed unsafe class AaaCameraInput(IGameInteropProvider interop, ISigSc
 
         var bindings = UIInputData.Instance();
         var cursor = framework->CursorInputs;
-        var filtered = bindings == null ? cursor : bindings->UIFilteredCursorInputs;
         var heldButtons = (Down(0x01) ? MouseButtonFlags.LBUTTON : 0) |
             (Down(0x02) ? MouseButtonFlags.RBUTTON : 0);
         var mouse = ReadViewportMouse(cursor, heldButtons, ownsViewportDrag, out var buttons);
         AaaCameraTrace.Record(AaaCameraTrace.Stage.Input, (long)heldButtons,
             cursor.DeltaX, cursor.DeltaY, mouse.X, mouse.Y);
-        if (filtered.MouseWheel != 0)
-            speed = Math.Clamp(speed * MathF.Pow(1.2f, filtered.MouseWheel), .1f, 40f);
+        if (allowsViewportWheel && cursor.MouseWheel != 0)
+            wheelSteps = AdvanceWheelSpeed(wheelSteps, cursor.MouseWheel);
         bool leftMouse = (buttons & MouseButtonFlags.LBUTTON) != 0;
         bool rightMouse = (buttons & MouseButtonFlags.RBUTTON) != 0;
 
@@ -87,9 +86,18 @@ internal sealed unsafe class AaaCameraInput(IGameInteropProvider interop, ISigSc
                 KeyboardDown(bindings, InputId.MOVE_BACK, modifiers, 'S'),
                 leftMouse, rightMouse) + padMovement.Y);
         if (movement == Vector3.Zero && mouse == Vector2.Zero) return false;
-        Step(frame, movement, mouse, speed * (Down(0x10) ? 4f : 1f), dt);
+        Step(frame, movement, mouse, WheelSpeed(wheelSteps, Down(0x10)), dt);
         return true;
     }
+
+    private static readonly double MinimumWheelStep = Math.Log(float.Epsilon / 2.0, 1.2);
+    private static readonly double MaximumWheelStep = Math.Log(float.MaxValue / 8.0, 1.2);
+
+    internal static double AdvanceWheelSpeed(double steps, int wheel) =>
+        Math.Clamp(steps + wheel, MinimumWheelStep, MaximumWheelStep);
+
+    internal static float WheelSpeed(double steps, bool accelerated = false) =>
+        (float)(Math.Pow(1.2, steps) * (accelerated ? 8.0 : 2.0));
 
     private static bool KeyboardDown(UIInputData* input, InputId id, KeyModifierFlag modifiers, int fallback = 0)
     {
@@ -141,8 +149,14 @@ internal sealed unsafe class AaaCameraInput(IGameInteropProvider interop, ISigSc
         float magnitude = delta.Length();
         if (magnitude > 1) delta /= magnitude;
         float aimDistance = Math.Max(.01f, Vector3.Distance(frame.LookAt, frame.Position));
-        frame.Position += delta * speed * Math.Clamp(dt, 0, .05f);
-        frame.LookAt = frame.Position + forward * aimDistance;
+        var position = frame.Position + delta * (speed * Math.Clamp(dt, 0, .05f));
+        var lookAt = position + forward * aimDistance;
+        if (lookAt != position && float.IsFinite(position.X) && float.IsFinite(position.Y) && float.IsFinite(position.Z) &&
+            float.IsFinite(lookAt.X) && float.IsFinite(lookAt.Y) && float.IsFinite(lookAt.Z))
+        {
+            frame.Position = position;
+            frame.LookAt = lookAt;
+        }
     }
 
     // Input capture lasts for the free-camera session, even when an editor

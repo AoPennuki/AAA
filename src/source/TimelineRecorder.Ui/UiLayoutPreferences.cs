@@ -24,6 +24,8 @@ public sealed class UiLayoutPreferences
     public float OwnMirrorOffsetX { get; set; }
     public float OwnMirrorOffsetY { get; set; }
     public float OwnMirrorOffsetZ { get; set; }
+    public bool ShowRoomActorNames { get; set; }
+    public bool AutoRemoveDespawnedRoomActors { get; set; } = true;
 
     internal MirrorRootDisplay OwnMirrorDisplay
     {

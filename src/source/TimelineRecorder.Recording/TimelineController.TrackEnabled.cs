@@ -75,14 +75,14 @@ public sealed partial class TimelineController
             RefreshEditedRoot(actor.Id);
         else if ((IsActorPlaying || pausedPlayback?.Actor == true) && RootPlaybackOwns(actor) &&
             TryGetRootPlaybackTimelines(out var root, out _) && root.Keyframes.Count != 0)
-            actorDriver.TryApply(actor.Binding, TimelineMath.Sample(root, actorPlaybackTime));
+            ApplyActorRootAndMount(actor.Binding, TimelineMath.Sample(root, actorPlaybackTime));
         else if (group != null)
-            capability.PlayAt(group.Time * ActorRootPlaybackScale, actorDriver, actorAnimationDriver, false);
+            capability.PlayAt(group.Time * ActorRootPlaybackScale, actorDriver, actorAnimationDriver, false, actorSpawnDriver);
         else if ((IsActorWorkspacePlaying || pausedPlayback?.Workspace == true) &&
             (actorWorkspacePlaybackEntityIds == null || actorWorkspacePlaybackEntityIds.Contains(actor.Id)))
-            capability.PlayAt(ActorRootTime(actor, actorWorkspacePlaybackTime), actorDriver, actorAnimationDriver, false);
+            capability.PlayAt(ActorRootTime(actor, actorWorkspacePlaybackTime), actorDriver, actorAnimationDriver, false, actorSpawnDriver);
         else if (IsDirectorPlaying || pausedPlayback?.Director == true)
-            capability.PlayAt(ActorRootTime(actor, directorActorRootPlaybackTime), actorDriver, actorAnimationDriver, false);
+            capability.PlayAt(ActorRootTime(actor, directorActorRootPlaybackTime), actorDriver, actorAnimationDriver, false, actorSpawnDriver);
         else if (scrubbingBoneTracks) RefreshEditedRoot(actor.Id);
     }
     private bool BlendOwnsLipSlot(TimelineActorEntity actor, ActorAnimationTimeline timeline, float time)

@@ -1,26 +1,25 @@
 {
-  "release": "AAA-造物主 3.0.6.2",
-  "assemblyVersion": "3.0.6.2",
+  "release": "AAA-造物主 3.0.6.3 · 天空纹理修复候选",
   "date": "2026-12-04",
-  "dllSha256": "4DE3BFB15DEB6ED45E7FA8476ACC78B9ED170C3A6ABFA3B8EBC13CC76EE5F7A7",
-  "testDllMatchesPackage": true,
+  "assemblyVersion": "3.0.6.3",
+  "dllSha256": "3683A51A72AF8E7594728D1352C568AF98D55B8B61999D9BFEBE1F6D15D0E829",
+  "environmentRuntimeSha256": "817C5115931BF6A07AAD0F8397402D9D5FC02729DDF916793BB9F2281CF1BFA9",
   "releaseBuild": "PASS",
   "liveGame": "NOT RUN",
-  "publicWssR40": {
-    "scope": "Two AAA runtimes with replacement game drivers against the public WSS relay",
-    "report": "validation/3062-room-public.log",
-    "status": "PASS",
-    "checksPassed": 27
-  },
+  "testDllMatchesPackage": true,
   "supportingFiles": [
-    "validation/3062-director.log",
-    "validation/3062-etheirys.log",
-    "validation/crystal-catalog-check/catalog-and-cache.log"
+    "validation/3063-sky-texture-sqpack.log",
+    "validation/3063-sky-texture-director.log"
   ],
   "checks": {
-    "validation/3062-room-public.log": 27,
-    "validation/3062-director.log": 193,
-    "validation/3062-etheirys.log": 12,
-    "validation/crystal-catalog-check/catalog-and-cache.log": 5
+    "validation/3063-sky-texture-sqpack.log": 1,
+    "validation/3063-sky-texture-director.log": 197,
+    "validation/3063-sky-texture-room.log": 39
+  },
+  "publicWssR40": {
+    "scope": "public WSS with two replacement game drivers",
+    "status": "PASS",
+    "report": "validation/3063-sky-texture-room.log",
+    "checksPassed": 39
   }
 }

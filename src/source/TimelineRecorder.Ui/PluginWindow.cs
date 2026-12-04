@@ -155,6 +155,7 @@ public sealed class PluginWindow
 	private volatile PointerOwner freeCameraPointer;
 	private volatile bool hostUiHidden;
 	internal bool OwnsFreeCameraDrag => freeCameraPointer == PointerOwner.Viewport;
+	internal bool AllowsFreeCameraWheel { get; private set; }
 	internal void OnHostUiHidden() => hostUiHidden = true;
 	internal bool TraceBoneIkDrag { get; set; }
 
@@ -194,6 +195,9 @@ public sealed class PluginWindow
 		hostUiHidden = false;
 		ImGui.GetIO().ConfigWindowsMoveFromTitleBarOnly = true;
 		directorConsolePanel.HandleUndoRedoShortcuts();
+#if !HIDE_ACTOR_MIRROR
+		directorConsolePanel.DrawRoomActorNameplates();
+#endif
 		bool environmentHovered = false;
 		if (!visible)
 		{
@@ -520,10 +524,11 @@ public sealed class PluginWindow
 		ApplyFreeCameraInput(focusedScene && controller.IsCameraFreeCamEnabled, held, typing, !pointerOnGameUi);
 	}
 
-	private void ApplyFreeCameraInput(bool active, bool held, bool modal, bool canStart)
+	private void ApplyFreeCameraInput(bool active, bool held, bool modal, bool sceneUnderPointer)
 	{
-		freeCameraPointer = NextFreeCameraPointer(freeCameraPointer, active, held, modal, canStart);
+		freeCameraPointer = NextFreeCameraPointer(freeCameraPointer, active, held, modal, sceneUnderPointer);
 		controller.AllowFreeCamKeyboardInput = active && !modal;
+		AllowsFreeCameraWheel = active && !modal && sceneUnderPointer;
 	}
 
 	internal void RouteFreeCameraInput(bool inScene = true, bool studioPreview = false, bool overlayOwnsPointer = false)
@@ -535,26 +540,22 @@ public sealed class PluginWindow
 		// to the game, and the native cursor can keep being pulled to the center.
 		if (!foreground || io.AppFocusLost || !controller.IsCameraFreeCamEnabled)
 		{
-			ApplyFreeCameraInput(active: false, held: false, modal: false, canStart: false);
+			ApplyFreeCameraInput(active: false, held: false, modal: false, sceneUnderPointer: false);
 			return;
 		}
 		bool held = DirectorInput.IsNativeKeyDown(0x01) ||
 			DirectorInput.IsNativeKeyDown(0x02) ||
 			ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseDown(ImGuiMouseButton.Right);
-		bool pressed = held && freeCameraPointer == PointerOwner.None;
 		bool modal = filePicker != null || io.WantTextInput || DirectorInput.IsGameTextInputActive() ||
 			ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
-		// The fullscreen host window and underlying game UI collision node are
-		// NOT reliable tests for whether a camera gesture started on an editor
-		// widget. Use the actual studio preview rectangle and overlay hit result.
-		bool canStartCamera = pressed && inScene && !modal && !overlayOwnsPointer && !ImGui.IsAnyItemActive();
-		if (canStartCamera && !studioPreview &&
-			(ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow) || DirectorInput.IsGamePointerOnUi()))
-			canStartCamera = false;
+		bool uiUnderPointer = ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow) ||
+			(!studioPreview && DirectorInput.IsGamePointerOnUi());
+		bool sceneUnderPointer = inScene && !overlayOwnsPointer && !uiUnderPointer && !ImGui.IsAnyItemActive();
+		bool pressed = held && freeCameraPointer == PointerOwner.None;
 		// Mouse gesture ownership is decided on press and retained until release.
 		// Independently allow WASD while a bone editor owns the left mouse:
 		// blocking the mouse must never zero the entire camera framework dt.
-		ApplyFreeCameraInput(active: true, held, modal, canStartCamera);
+		ApplyFreeCameraInput(active: true, held, modal || uiUnderPointer, sceneUnderPointer);
 		TimelineRecorder.Game.Camera.NativeControl.AaaCameraTrace.Record(
 			TimelineRecorder.Game.Camera.NativeControl.AaaCameraTrace.Stage.Route, (long)freeCameraPointer,
 			held ? 1 : 0, pressed ? 1 : 0, controller.AllowFreeCamKeyboardInput ? 1 : 0, overlayOwnsPointer ? 1 : 0);

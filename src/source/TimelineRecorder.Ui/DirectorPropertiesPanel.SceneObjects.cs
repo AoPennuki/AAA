@@ -45,17 +45,7 @@ internal sealed partial class DirectorPropertiesPanel
         if (!canRename && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip(UiText.T("当前房间由摆放者改名。退房后可编辑本地副本。", "The builder can rename this placement in this room. You can rename your local copy after leaving.", "このルームでは配置者が名前を変更できます。退出後はローカルの名前を変更できます。"));
         if (entry.Path.Length > 0) ImGui.TextWrapped(entry.Path);
-        if (controller.ReadEtheirysMaterialPause(entry) is { } material)
-        {
-            ImGui.BeginDisabled(material.Loading);
-            if (ImGui.SmallButton(material.Paused
-                    ? UiText.T("恢复材质旋转", "Resume Texture Rotation", "テクスチャの回転を再開")
-                    : UiText.T("暂停材质旋转", "Pause Texture Rotation", "テクスチャの回転を一時停止")))
-                controller.ToggleEtheirysMaterialPause(entry);
-            ImGui.EndDisabled();
-            if (material.Loading) ImGui.TextDisabled(UiText.T("正在切换材质…", "Switching material…"));
-            if (material.Error is { } error) ImGui.TextWrapped(error);
-        }
+        DrawEtheirysMaterialPause(entry);
         if (controller.CanUseAsSkyLayer(entry))
         {
             bool skyLayer = entry.UseAsSkyLayer;

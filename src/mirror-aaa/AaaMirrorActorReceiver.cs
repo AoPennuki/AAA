@@ -35,6 +35,7 @@ public sealed class AaaMirrorActorReceiver : IAsyncDisposable
     private string? loadedLayout;
     private bool disposed;
     internal bool KeepRemoteActors { get; set; }
+    internal bool AutoRemoveDespawnedActors { get; set; } = true;
     internal IReadOnlyDictionary<Guid, TimelineActorEntity>? DirectorAliases { private get; set; }
 
     private AaaMirrorActorReceiver(TimelineController editor, MirrorActorSubscriberSession subscriber,
@@ -307,6 +308,10 @@ public sealed class AaaMirrorActorReceiver : IAsyncDisposable
 
     internal void KeepActor(Guid role)
     {
+        if (AutoRemoveDespawnedActors && View.Actors.TryGetValue(role, out var remote) &&
+            remote.Profile.Data.TryGetProperty("nativeKind", out var kind) &&
+            kind.ValueKind == JsonValueKind.Number && kind.TryGetInt32(out var classification) &&
+            classification is (int)MirrorNativeActorKind.Npc or (int)MirrorNativeActorKind.Hostile) return;
         if (bindings.TryGetValue(role, out var binding) && !binding.Preview &&
             editor.IsTransientRoomActor(binding.Actor) && binding.Target.TryRetain())
             editor.MarkRetainedRoomActor(binding.Actor);

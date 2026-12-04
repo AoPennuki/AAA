@@ -48,4 +48,8 @@ foreach ($file in 'src/LICENSE','src/THIRD_PARTY_NOTICES.md','src/THIRD_PARTY_DE
 }
 Copy-Item -LiteralPath $native -Destination $OutputPath -Force
 Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src/LICENSES') | Copy-Item -Destination (Join-Path $OutputPath 'LICENSES') -Recurse -Force
+$ktisisSource = Join-Path $PSScriptRoot 'src/third-party/ktisis'
+Copy-Item -LiteralPath (Join-Path $ktisisSource 'LICENSE') -Destination (Join-Path $OutputPath 'LICENSES/Ktisis-embedded.txt') -Force
+Copy-Item -LiteralPath (Join-Path $ktisisSource 'GLib/LICENSE') -Destination (Join-Path $OutputPath 'LICENSES/GLib-embedded.txt') -Force
+Copy-Item -LiteralPath (Join-Path $ktisisSource 'THIRD-PARTY/KamiToolKit-LICENSE') -Destination (Join-Path $OutputPath 'LICENSES/KamiToolKit-1.1.18.txt') -Force
 Get-FileHash -LiteralPath (Join-Path $OutputPath 'AAA.dll')

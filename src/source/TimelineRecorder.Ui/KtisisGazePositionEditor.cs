@@ -19,44 +19,44 @@ internal sealed class KtisisGazePositionEditor
     private bool WasFocused;
     private string? WasStepping;
 
-    public bool DrawPosition(string id, ref Vector3 position)
+    public bool DrawPosition(string id, ref Vector3 position, bool hasValue = true)
     {
         using var _ = ImRaii.PushId(id);
         IsUsed = false;
         IsActive = false;
         IsDeactivated = false;
-        DrawLinear("##TransformTable_Pos", ref position);
+        DrawLinear("##TransformTable_Pos", ref position, hasValue ? "%.3f" : "—");
         WasFocused = ImGui.IsWindowFocused();
         return IsUsed;
     }
 
-	private bool DrawLinear(string id, ref Vector3 vec) {
-		var used = this.DrawXYZ(id, ref vec, 0.001f);
+	private bool DrawLinear(string id, ref Vector3 vec, string format) {
+		var used = this.DrawXYZ(id, ref vec, 0.001f, format);
 		this.IsUsed |= used;
 		return used;
 	}
 
 
-	private bool DrawXYZ(string id, ref Vector3 vec, float speed) {
+	private bool DrawXYZ(string id, ref Vector3 vec, float speed, string format) {
 		var result = false;
 		var spacing = ImGui.GetStyle().ItemInnerSpacing.X;
 		using var _ = ImRaii.ItemWidth((ImGui.CalcItemWidth() - spacing * 2) / 3);
 		
-		result |= this.DrawAxis($"{id}_X", ref vec.X, speed, AxisColors[0]);
+		result |= this.DrawAxis($"{id}_X", ref vec.X, speed, AxisColors[0], format);
 		ImGui.SameLine(0, spacing);
-		result |= this.DrawAxis($"{id}_Y", ref vec.Y, speed, AxisColors[1]);
+		result |= this.DrawAxis($"{id}_Y", ref vec.Y, speed, AxisColors[1], format);
 		ImGui.SameLine(0, spacing);
-		result |= this.DrawAxis($"{id}_Z", ref vec.Z, speed, AxisColors[2]);
+		result |= this.DrawAxis($"{id}_Z", ref vec.Z, speed, AxisColors[2], format);
 		return result;
 	}
 
-	private bool DrawAxis(string id, ref float value, float speed, uint col) {
+	private bool DrawAxis(string id, ref float value, float speed, uint col, string format) {
 		bool result;
 		bool stopStepping = false;
 		using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, ImGui.GetStyle().FramePadding + new Vector2(0.1f, 0.1f))) {
 			using var _ = ImRaii.PushStyle(ImGuiStyleVar.FrameBorderSize, 0.1f);
 			using var __ = ImRaii.PushColor(ImGuiCol.Border, col);
-			result = ImGui.DragFloat(id, ref value, speed, 0, 0, "%.3f", ImGuiSliderFlags.NoRoundToFormat);
+			result = ImGui.DragFloat(id, ref value, speed, 0, 0, format, ImGuiSliderFlags.NoRoundToFormat);
 			if (ScrollAllow) {
 				if (ImGui.IsItemHovered() && (!ScrollModifier || ImGui.IsKeyDown(ImGuiKey.ModAlt))) {
 					ImGuiP.SetItemUsingMouseWheel();

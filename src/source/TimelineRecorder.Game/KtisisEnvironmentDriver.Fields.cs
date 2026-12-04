@@ -16,8 +16,12 @@ internal sealed unsafe partial class KtisisEnvironmentDriver
         [FieldOffset(0x020)] internal Vector3 Sunlight;
         [FieldOffset(0x02C)] internal Vector3 Moonlight;
         [FieldOffset(0x038)] internal Vector3 Ambient;
+        [FieldOffset(0x044)] private float LightUnknown1;
         [FieldOffset(0x048)] internal float Saturation;
         [FieldOffset(0x04C)] internal float Temperature;
+        [FieldOffset(0x050)] private float LightUnknown2;
+        [FieldOffset(0x054)] private float LightUnknown3;
+        [FieldOffset(0x058)] private float LightUnknown4;
 
         [FieldOffset(0x098)] private float ConstellationIntensity;
         [FieldOffset(0x09C)] private float Constellations;
@@ -63,13 +67,19 @@ internal sealed unsafe partial class KtisisEnvironmentDriver
 
         internal readonly WorldEnvironment Read()
         {
-            var lighting = new AmbientLightSettings(Sunlight, Moonlight, Ambient, Saturation, Temperature);
+            var lighting = new AmbientLightSettings(Sunlight, Moonlight, Ambient, Saturation, Temperature)
+            {
+                Unknown1 = Slider(LightUnknown1, 10),
+                Unknown2 = Slider(LightUnknown2, 100),
+                Unknown3 = Slider(LightUnknown3, 100),
+                Unknown4 = Slider(LightUnknown4, 1)
+            };
             var clouds = new CloudSettings(TextureId(CloudTopTexture), TextureId(CloudSideTexture),
                 CloudColor, CloudShadowColor, CloudGradient, CloudSideHeight);
             var fog = new FogSettings(FogColor, FogDistance, FogThickness, FogOpacity, FogSkyVisibility);
             var rain = new RainSettings(RainColor, RainIntensity, RainThickness, RainWeight, RainScattering, RainDrops);
             var stars = new StarSettings(Stars, StarIntensity, Constellations, ConstellationIntensity, GalaxyIntensity, MoonColor, MoonBrightness);
-            var particles = new EnvironmentParticleSettings(ParticleTexture == 0 ? null : TextureId(ParticleTexture),
+            var particles = new EnvironmentParticleSettings(TextureId(ParticleTexture),
                 ParticleColor, ParticleIntensity, ParticleSize, ParticleGlow, ParticleWeight, ParticleSpread, ParticleSpeed, ParticleSpin);
             var wind = new WindSettings(WindDirection, WindAngle, WindSpeed);
             return new WorldEnvironment(TextureId(Sky), lighting.IsValid ? lighting : null)
@@ -83,6 +93,7 @@ internal sealed unsafe partial class KtisisEnvironmentDriver
             };
 
             static uint? TextureId(uint id) => id <= 999 ? id : null;
+            static float? Slider(float value, float maximum) => WorldEnvironment.InRange(value, 0, maximum) ? value : null;
         }
 
         internal void Apply(WorldEnvironment settings)
@@ -95,6 +106,10 @@ internal sealed unsafe partial class KtisisEnvironmentDriver
                 Ambient = lighting.Ambient;
                 Saturation = lighting.Saturation;
                 Temperature = lighting.Temperature;
+                if (lighting.Unknown1 is { } first) LightUnknown1 = first;
+                if (lighting.Unknown2 is { } second) LightUnknown2 = second;
+                if (lighting.Unknown3 is { } third) LightUnknown3 = third;
+                if (lighting.Unknown4 is { } fourth) LightUnknown4 = fourth;
             }
             if (settings.Clouds is { } clouds)
             {

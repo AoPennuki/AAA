@@ -33,7 +33,7 @@ public sealed record StarSettings(float Density, float Intensity, float Constell
 public sealed record EnvironmentParticleSettings(uint? Texture, Vector4 Color, float Intensity, float Size, float Glow,
     float Weight, float Spread, float Speed, float Spin)
 {
-    internal bool IsValid => Texture is null or >= 1 and <= 999 && IsColor(Color) && InRange(Intensity, 0, 1) &&
+    internal bool IsValid => Texture is null or <= 999 && IsColor(Color) && InRange(Intensity, 0, 1) &&
         InRange(Size, 0, 20) && InRange(Glow, 0, 10) && InRange(Weight, 0, 10) && InRange(Spread, 0, 10) &&
         InRange(Speed, 0, 1) && InRange(Spin, 0, 5);
 }

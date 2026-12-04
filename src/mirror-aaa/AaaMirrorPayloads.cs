@@ -20,6 +20,8 @@ public sealed record AaaLiveEffects(bool Visible, IReadOnlyList<ActorParameterKe
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ushort? MountId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActorMountFrame? Mount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ActorFaceOverride>? FaceControls { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AaaActiveVfx>? ActiveVfx { get; init; }
@@ -53,6 +55,7 @@ public sealed record AaaMappedFrame(ActorRootKeyframe Root, IReadOnlyList<ActorA
     public bool BoneOffsets { get; init; }
     public IReadOnlyList<ActorFaceOverride> FaceControls { get; init; } = [];
     public ushort? MountId { get; init; }
+    internal ActorMountFrame? Mount { get; init; }
     public IReadOnlyList<AaaActiveVfx>? ActiveVfx { get; init; }
     public IReadOnlyList<ActorAnimationPhase> AnimationPhases { get; init; } = [];
     internal IReadOnlyList<AaaGaze> SharedGaze { get; init; } = [];
@@ -187,6 +190,7 @@ public static class AaaMirrorPayloads
             frame.PoseMode, targets)
         {
             BoneOffsets = frame.BoneOffsets, FaceControls = effects.FaceControls ?? [], ActiveVfx = effects.ActiveVfx, MountId = effects.MountId,
+            Mount = effects.Mount is { IsValid: true } mount && effects.MountId == mount.Id ? mount : null,
             AnimationPhases = phases, SharedGaze = effects.Gaze,
         };
     }
@@ -204,6 +208,17 @@ public static class AaaMirrorPayloads
             FollowCamera = channel.FollowCamera,
         };
     }).ToArray();
+
+    internal static IReadOnlyList<AaaGaze> ReadLatestGaze(MirrorActorFrame frame)
+    {
+        if (!frame.Effects.TryGetProperty(nameof(AaaLiveEffects.Gaze), out var data) || data.ValueKind != JsonValueKind.Array)
+            return [];
+        var gaze = data.Deserialize<AaaGaze[]>(Json) ?? [];
+        if (gaze.Length > 3 || gaze.Any(channel => channel == null || !Enum.IsDefined(channel.Channel) ||
+            channel.NativeMode > 3 || !Finite(channel.Position, 100_000)))
+            throw Invalid("Invalid live gaze channels.");
+        return gaze;
+    }
 
     internal static MirrorActorFrame WithoutActiveVfx(MirrorActorFrame frame)
     {

@@ -21,6 +21,13 @@ if (args is ["--environment-client", var environmentImage])
     return;
 }
 
+if (args is ["--environment-textures", var environmentSqpack])
+{
+    using var game = new Lumina.GameData(environmentSqpack, new() { CacheFileResources = false });
+    EnvironmentSettingsProbe.VerifyTextureResources(game.FileExists);
+    return;
+}
+
 if (args is ["--world-assembly-sqpack", var sqpack, var assemblyProject])
 {
     TrajectoryProbe.VerifyWorldAssemblyResources(sqpack, assemblyProject);
@@ -151,11 +158,18 @@ bool environmentAvailable = worldPanel.GetMethod("DrawWorldWorkspaceTools", pane
     worldPanel.GetMethod("DrawEnvironmentVisuals", panelMethods) == null &&
     pluginAssembly.GetType("TimelineRecorder.Ui.PluginWindow", throwOnError: true)!
         .GetProperty("OpenExternalEnvironment", panelMethods)?.PropertyType == typeof(Func<bool>);
+var ktisisAssembly = System.Reflection.Assembly.Load("Aaa.Ktisis");
+var ktisisRuntime = ktisisAssembly.GetType("Ktisis.Ktisis", throwOnError: true)!;
+bool integrated = typeof(IDisposable).IsAssignableFrom(ktisisRuntime) &&
+    !typeof(Dalamud.Plugin.IDalamudPlugin).IsAssignableFrom(ktisisRuntime) &&
+    ktisisAssembly.GetManifestResourceNames().Contains("Ktisis.Data.Schema.Views.xml") &&
+    ktisisAssembly.GetManifestResourceNames().Any(name => name.StartsWith("Ktisis.Localization.Data.", StringComparison.Ordinal));
 bool publicResources = !pluginAssembly.GetManifestResourceNames().Any(name =>
     name is "AAA.BoneNames.json" or "AAA.ModelNameHints.json" or "AAA.VfxPaths758.json" ||
     name.EndsWith(".LegacyTattoo.png", StringComparison.Ordinal));
-bool publicAssembly = hiddenMap && environmentAvailable && publicResources;
+bool publicAssembly = hiddenMap && environmentAvailable && publicResources && integrated;
 Console.WriteLine($"{(publicAssembly ? "PASS" : "FAIL")} public DLL: map UI absent={hiddenMap}, Ktisis environment entry={environmentAvailable}, excluded assets absent={publicResources}");
+Console.WriteLine($"{(integrated ? "PASS" : "FAIL")} bundled Ktisis retains original workspace resources and registers no plugin entry");
 if (!publicAssembly) Environment.ExitCode = 1;
 
 

@@ -8,6 +8,8 @@ namespace TimelineRecorder.Ui;
 
 internal sealed partial class DirectorTransportPanel(TimelineController controller, PluginWindow window, DirectorConsoleState state)
 {
+	private string? environmentKeyStatus;
+
 	internal void AddKeyframeForActiveTrack()
 	{
 		if (TimelineController.TrackParameter(state.ActiveTimelineTrack) is { } channel) { controller.AddActorParameterKeyframe(channel); return; }
@@ -21,6 +23,7 @@ internal sealed partial class DirectorTransportPanel(TimelineController controll
 		case ActorBoneLanes.Face: controller.AddSelectedFaceControlKeys(KeyframeInterpolationMode.Smooth); break;
 		case ActorBoneLanes.Rendered: break;
 		case "world": controller.ManualWorld.Time = controller.DirectorCurrentTime; controller.AddWorldKeyframe(); break;
+		case "environment": environmentKeyStatus = controller.AddEnvironmentKeyAtCursor(); break;
         case "scene-transform":
         case "scene-cue":
             if (controller.SelectedSceneObject is { } scene)
@@ -67,6 +70,7 @@ internal sealed partial class DirectorTransportPanel(TimelineController controll
 		return track switch
 		{
 			"fov" => "FOV", 
+			"environment" => UiText.T("环境编辑器", "Environment Editor", "環境エディター"),
 			"distance" => UiText.T("视距", "Zoom"), 
 			"root" => UiText.T("角色位移", "Root", "ルート"),
 			ActorBoneLanes.Body => UiText.T("身体骨骼", "Body Bones", "体のボーン"),

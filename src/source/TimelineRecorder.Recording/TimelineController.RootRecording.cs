@@ -265,6 +265,7 @@ public sealed partial class TimelineController
         frame.Position = position;
         frame.Rotation = YawFromQuaternion(rotation);
         frame.ModelRotation = hasFullRotation || previous?.ModelRotation != null ? rotation : null;
+        frame.Mount = actorSpawnDriver?.ReadMountFrame(state.Binding);
 
         if (float.IsFinite(state.LastSampleTime))
             state.MaximumTrackGap = Math.Max(state.MaximumTrackGap, time - state.LastSampleTime);
@@ -394,6 +395,7 @@ public sealed partial class TimelineController
     private RootKeyframeDecision DecideActorKeyframe(ActorRootKeyframe? previous, ActorRootKeyframe frame)
     {
         if (previous == null) return RootKeyframeDecision.Initial;
+        if (frame.Mount.HasValue && previous.Mount != frame.Mount) return RootKeyframeDecision.Changed;
         float interval = frame.Time - previous.Time;
         if (interval < SmartSettings.MinTimeBetweenKeyframes) return RootKeyframeDecision.TooSoon;
         if (interval >= SmartSettings.MaxTimeBetweenKeyframes) return RootKeyframeDecision.MaximumInterval;

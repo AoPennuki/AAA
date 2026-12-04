@@ -1,3 +1,4 @@
+extern alias AaaKtisis;
 using System;
 using System.IO;
 using Aaa.MapStageP1;
@@ -5,6 +6,7 @@ using Aaa.MapStageRebuild;
 using Dalamud.Game.Command;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface.Textures;
+using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using TimelineRecorder.Game;
@@ -19,7 +21,7 @@ namespace TimelineRecorder;
 public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commandManager, IFramework framework,
 	IGameInteropProvider gameInteropProvider, ISigScanner sigScanner, IClientState clientState, ITargetManager targetManager,
 	IObjectTable objectTable, IGameConfig gameConfig, ITextureProvider textureProvider, IDataManager dataManager,
-	IPluginLog log, ICondition condition) : IAsyncDalamudPlugin
+	IPluginLog log, ICondition condition, INotificationManager notifications) : IAsyncDalamudPlugin
 {
 	internal const string BuildVersion = PluginRuntime.BuildVersion;
 	internal const string ProductName = PluginRuntime.ProductName;
@@ -32,7 +34,7 @@ public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandMana
 		{
 			cancellationToken.ThrowIfCancellationRequested();
 			runtime = new PluginRuntime(pluginInterface, commandManager, framework, gameInteropProvider, sigScanner,
-				clientState, targetManager, objectTable, gameConfig, textureProvider, dataManager, log, condition);
+				clientState, targetManager, objectTable, gameConfig, textureProvider, dataManager, log, condition, notifications);
 		});
 
 	public System.Threading.Tasks.ValueTask DisposeAsync() =>
@@ -44,7 +46,7 @@ internal sealed class PluginRuntime
 public sealed class Plugin : IDalamudPlugin, IDisposable
 #endif
 {
-	internal const string BuildVersion = "3.0.6.2";
+	internal const string BuildVersion = "3.0.6.3";
 	internal const string ProductName = "AAA-造物主";
 	internal const string DisplayVersion = "R40 · " + BuildVersion;
 
@@ -68,6 +70,7 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
 	private readonly ICondition condition;
 
 	private readonly IPluginLog log;
+	private AaaKtisis::Ktisis.Ktisis? ktisis;
 
 	private readonly TimelineController controller;
 
@@ -86,7 +89,7 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
 #else
 	public Plugin(
 #endif
-		IDalamudPluginInterface pluginInterface, ICommandManager commandManager, IFramework framework, IGameInteropProvider gameInteropProvider, ISigScanner sigScanner, IClientState clientState, ITargetManager targetManager, IObjectTable objectTable, IGameConfig gameConfig, ITextureProvider textureProvider, IDataManager dataManager, IPluginLog log, ICondition condition)
+		IDalamudPluginInterface pluginInterface, ICommandManager commandManager, IFramework framework, IGameInteropProvider gameInteropProvider, ISigScanner sigScanner, IClientState clientState, ITargetManager targetManager, IObjectTable objectTable, IGameConfig gameConfig, ITextureProvider textureProvider, IDataManager dataManager, IPluginLog log, ICondition condition, INotificationManager notifications)
 	{
 		this.pluginInterface = pluginInterface;
 		this.commandManager = commandManager;
@@ -108,20 +111,24 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
 		BrioActorRootDriver brioDriver = new BrioActorRootDriver(pluginInterface, log);
 		CompositeActorRootDriver actorDriver = new CompositeActorRootDriver(nativeDriver, brioDriver);
 		ActorAnimationDriver actorAnimationDriver = new ActorAnimationDriver(targetManager, objectTable, log, sigScanner, gameInteropProvider);
-		var ktisisPosing = pluginInterface.GetIpcSubscriber<bool>("Ktisis.IsPosing");
-		var openKtisisEnvironment = pluginInterface.GetIpcSubscriber<bool>("Ktisis.OpenWorldEnvironment");
-		var readKtisisEnvironment = pluginInterface.GetIpcSubscriber<(bool Available, bool Locked, byte Weather, float Seconds, int Day)>("Ktisis.ReadWorldEnvironment");
-		var applyKtisisRoomWorld = pluginInterface.GetIpcSubscriber<byte?, int?, int?, bool>("Ktisis.ApplyRoomWorld");
-		bool OpenKtisisEnvironment()
+		bool OpenEnvironment()
 		{
-			try { return openKtisisEnvironment.InvokeFunc(); }
-			catch (Dalamud.Plugin.Ipc.Exceptions.IpcNotReadyError) { return false; }
+			if (!framework.IsInFrameworkUpdateThread || !clientState.IsLoggedIn ||
+				condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51]) return false;
+			try
+			{
+				ktisis ??= new(log, notifications, pluginInterface);
+				bool opened = ktisis.OpenEnvironment(controller.AddEnvironmentKeyAtCursor, controller.ObserveEnvironmentEditor);
+				if (opened) controller.RefreshEnvironmentEditorDisplay();
+				return opened;
+			}
+			catch (Exception error)
+			{
+				log.Warning(error, "AAA could not open the environment editor.");
+				return false;
+			}
 		}
-		bool IsKtisisPoseActive()
-		{
-			try { return ktisisPosing.InvokeFunc(); }
-			catch { return false; } // Ktisis is optional; AAA owns its copied gaze code.
-		}
+		bool IsKtisisPoseActive() => ktisis?.IsPosing == true;
 		GposeActorGazeDriver actorGazeDriver = new GposeActorGazeDriver(sigScanner, clientState, targetManager, objectTable, log, gameInteropProvider,
             () => nativeCameraBackend.TryGetHeldPosition(out var position) ? position : ReadKtisisGazeCameraPosition(),
             IsKtisisPoseActive);
@@ -132,16 +139,12 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
         var actorVfxDriver = new OwnedActorVfxDriver(sceneObjectDriver,clientState,targetManager);
 		controller = new TimelineController(cameraDriver, actorDriver, actorAnimationDriver, actorGazeDriver, cameraDofDriver, actorVfxDriver, this.pluginInterface.ConfigDirectory.FullName, log, new NativeEyeDriver(clientState, gameConfig, sigScanner, log, objectTable, targetManager), new AnamnesisWorldDriver(clientState, log, sigScanner, gameInteropProvider), new ActorParameterDriver(clientState, log, objectTable, targetManager, sigScanner, gameInteropProvider), new BrioActorSpawnDriver(clientState, objectTable, log), new BrioActorAppearanceDriver(clientState,objectTable,log,framework:framework,glamourer:new BrioGlamourerCompatibility(pluginInterface,log),scanner:sigScanner,interop:gameInteropProvider));
         controller.SetFreeCameraCharacterLock(UiLayout.Current.LockCharacterInFreeCamera);
-		controller.ReadExternalWorld = () =>
-		{
-			try { return readKtisisEnvironment.InvokeFunc(); }
-			catch (Dalamud.Plugin.Ipc.Exceptions.IpcNotReadyError) { return default; }
-		};
-		controller.ApplyExternalWorld = (weather, second, day) =>
-		{
-			try { return applyKtisisRoomWorld.InvokeFunc(weather, second, day); }
-			catch (Dalamud.Plugin.Ipc.Exceptions.IpcNotReadyError) { return false; }
-		};
+		controller.ReadExternalWorld = () => ktisis?.ReadEnvironment() ?? default;
+		controller.ApplyExternalWorld = (weather, second, day) => ktisis?.ApplyRoomWorld(weather, second, day) == true;
+		controller.ReadEnvironmentEditorEdits = () => ktisis?.ReadEnvironmentEdits();
+		controller.SetEnvironmentEditorPlayback = active => ktisis?.SetEnvironmentPlayback(active);
+		controller.DisplayEnvironmentEditorEdits = (channels, water, displayClock, weather, second, day) =>
+			ktisis?.DisplayEnvironmentEdits(channels, water, displayClock, weather, second, day);
         controller.AttachSceneObjectDriver(sceneObjectDriver);
         controller.AttachActorBoneDriver(new BrioActorBoneDriver(clientState, objectTable, sigScanner, gameInteropProvider, log));
         controller.AttachActorSceneBindings(clientState, objectTable, targetManager);
@@ -153,6 +156,7 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
 			localPlayer: controller.ReadMirrorPlayerBinding,
 			selectedGameTarget: () => targetManager.Target is Dalamud.Game.ClientState.Objects.Types.ICharacter target
 				? ActorResolver.Snapshot(target) : null);
+		relayMirror.SetAutoRemoveDespawnedActors(UiLayout.Current.AutoRemoveDespawnedRoomActors);
 		mapStage = new MapStageRuntime(framework, log);
 #if AAA_EMBED_HMAPSYNC
 		HMSync.Services.ZoneLoadService? sceneLoader = null;
@@ -166,12 +170,13 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
 			ActorMirror = mirror,
 			RelayMirror = relayMirror,
 			MapStage = mapStage,
-			OpenExternalEnvironment = OpenKtisisEnvironment,
+			OpenExternalEnvironment = OpenEnvironment,
 #if AAA_EMBED_HMAPSYNC
 			NativeMapStages = nativeMapStages,
 #endif
 		};
 		nativeCameraBackend.OwnsViewportDrag = () => window.OwnsFreeCameraDrag;
+		nativeCameraBackend.AllowsViewportWheel = () => window.AllowsFreeCameraWheel;
 		this.framework.Update += OnFrameworkUpdate;
 		this.clientState.TerritoryChanged += OnTerritoryChanged;
 		this.clientState.Logout += OnLogout;
@@ -281,6 +286,8 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
 
 	private void ReleaseRuntime()
 	{
+		ktisis?.Dispose();
+		ktisis = null;
 		try { ShutdownRoomsOnFramework(); }
 		finally
 		{

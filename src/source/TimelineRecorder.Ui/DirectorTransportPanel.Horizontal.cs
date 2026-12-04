@@ -126,6 +126,8 @@ internal sealed partial class DirectorTransportPanel
 		if (RowButton(UiText.T("录制选中角色", "Record Selected Actors", "選択したキャラクターを記録"), !controller.IsActorWorkspaceRecording && controller.SelectedActorWorkspaceEntries.Count > 0)) controller.StartSelectedActorWorkspaceRecord();
 		if (RowButton(UiText.T("添加关键帧", "Add Keyframe", "キーフレームを追加"),
 			state.ActiveTimelineTrack != ActorBoneLanes.Rendered && (!fullscreen || !state.ActorTrackOverview))) AddKeyframeForActiveTrack();
+		if (state.ActiveTimelineTrack == "environment" && ImGui.IsItemHovered())
+			ImGui.SetTooltip(environmentKeyStatus ?? UiText.T("记录当前环境编辑器设置。", "Record the current Environment Editor settings."));
 		if (RowButton(UiText.T("删除选中帧", "Delete Selected Keys", "選択したキーを削除"), state.SelectedTimelineKeys.Count > 0)) { controller.DeleteTimelineKeyframes(state.SelectedTimelineKeys); ClearSelection(); }
 		if (RowHistoryIconButton("transport_undo", true, UiText.T("撤销", "Undo", "元に戻す"), controller.CanUndoTimelineEdit)) { controller.UndoTimelineEdit(); ClearSelection(); }
 		if (RowHistoryIconButton("transport_redo", false, UiText.T("重做", "Redo", "やり直す"), controller.CanRedoTimelineEdit)) { controller.RedoTimelineEdit(); ClearSelection(); }

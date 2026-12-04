@@ -720,11 +720,11 @@ internal sealed partial class DirectorTimelinePanel(TimelineController controlle
 				ClearTimelineSelection();
 			}
 		}
-		if (track == "world")
+		if (track is "world" or "environment")
 		{
-			if (ImGui.BeginPopupContextItem("world_track_menu"))
+			if (ImGui.BeginPopupContextItem(track + "_track_menu"))
 			{
-				if (ImGui.MenuItem(UiText.T("清理", "Clear", "消去"))) controller.ClearWorldTimeline();
+				if (ImGui.MenuItem(UiText.T("清理", "Clear", "消去"))) controller.ClearWorldLane(track == "environment");
 				ImGui.EndPopup();
 			}
 		}
@@ -1007,7 +1007,8 @@ internal sealed partial class DirectorTimelinePanel(TimelineController controlle
 		if (TimelineController.TrackParameter(track) is { } channel) return ParameterRangeTokens(channel, num, num2);
 		return track switch
 		{
-			"world" => controller.WorldTimeline.Keyframes.Skip(num).Take(num2 - num + 1).Select(x => TimelineKeyId("world", x.Id)),
+			"world" or "environment" => controller.WorldTimeline.Keyframes.Where(x => x.IsEnvironmentLane == (track == "environment"))
+				.Skip(num).Take(num2 - num + 1).Select(x => TimelineKeyId("world", x.Id)),
             "scene-transform" or "scene-cue" or TimelineController.ScenePartLane => SceneObjectRangeTokens(track, num, num2),
 			"camera" => from x in controller.CameraTimeline.Keyframes.Skip(num).Take(num2 - num + 1)
 				select TimelineKeyId("camera", x.Id), 

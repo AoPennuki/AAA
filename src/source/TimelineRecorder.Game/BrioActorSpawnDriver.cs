@@ -22,6 +22,15 @@ public sealed unsafe class BrioActorSpawnDriver : IActorSpawnDriver
 	{
 		public ushort Index; public nint Address; public ActorBinding Binding=null!;
 		public bool AwaitingDraw=true; public int DrawTicks; public ActorWeaponVisibility Weapons;
+		public ushort? PendingMount;
+		public ushort? DesiredMount;
+		public bool AttemptedMountRecovery;
+		public int MountCreates, MountRemoves;
+		public long MountRequestAt;
+		public long MountDrawAt;
+		public nint MountDraw;
+		public ushort MountAnimation;
+		public (ActorMountFrame Frame, long Until)? MountPlayback;
 	}
 	private readonly IClientState client;
 	private readonly IObjectTable objects;
@@ -48,7 +57,8 @@ public sealed unsafe class BrioActorSpawnDriver : IActorSpawnDriver
 		{
 			// Brio's ordinary CreateBattleCharacter allocation, not a fake timeline row.
 			// Companion copying is disabled here; it remains a separate later feature.
-			index=manager->CreateBattleCharacter(param:0);
+			// Brio SpawnFlags.ReserveCompanionSlot reserves the client slot used by MountObject.
+			index=manager->CreateBattleCharacter(param:1);
 			if(index==uint.MaxValue || index>ushort.MaxValue) {Status="客户端未能分配虚拟角色单位。";return false;}
 			var target=manager->GetObjectByIndex((ushort)index);
 			if(target==null)throw new InvalidOperationException("Created character pointer is null.");
@@ -117,8 +127,21 @@ public sealed unsafe class BrioActorSpawnDriver : IActorSpawnDriver
 	public bool Owns(ActorBinding actor)=>FindOwned(actor)!=null;
 	public ushort? ReadMount(ActorBinding binding)
 	{
-		if (!CanSpawn || ActorResolver.Resolve(binding, objects) is not ICharacter actor || actor.Address == 0) return null;
+		if (!client.IsLoggedIn || NativeRoomObjectIdentity.ResolveSlot(objects, binding) is not { } actor) return null;
 		return ((NativeCharacter*)actor.Address)->Mount.MountId;
+	}
+
+	public ActorMountFrame? ReadMountFrame(ActorBinding binding)
+	{
+		if (!client.IsLoggedIn || NativeRoomObjectIdentity.ResolveSlot(objects, binding) is not { } live) return null;
+		var actor = (NativeCharacter*)live.Address;
+		var child = actor->Mount.MountObject;
+		ushort mount = actor->Mount.MountId;
+		if (mount == 0) return new(0, 0, 1);
+		if (child == null || child->GameObject.DrawObject == null) return null;
+		ushort animation = ActorAnimationDriver.ReadCurrentTimeline(child, 0);
+		float speed = child->Timeline.TimelineSequencer.GetSlotSpeed(0);
+		return new(mount, animation, float.IsFinite(speed) ? Math.Clamp(speed, 0f, 8f) : 1f);
 	}
 
 	public bool TrySetMount(ActorBinding binding, ushort mount)
@@ -127,16 +150,95 @@ public sealed unsafe class BrioActorSpawnDriver : IActorSpawnDriver
 		if (ownedActor == null || ownedActor.AwaitingDraw) return false;
 		var actor = (NativeCharacter*)ownedActor.Address;
 		if (actor->GameObject.DrawObject == null) return false;
-		if (actor->Mount.MountId == mount) return true;
+		if (ownedActor.DesiredMount != mount)
+		{
+			ownedActor.DesiredMount = mount;
+			ownedActor.PendingMount = null;
+			ownedActor.AttemptedMountRecovery = false;
+			ownedActor.MountCreates = ownedActor.MountRemoves = 0;
+		}
 		if (mount > short.MaxValue || mount != 0 &&
 			!global::Brio.Resources.GameDataProvider.Instance.GetExcelSheet<Lumina.Excel.Sheets.Mount>().HasRow(mount)) return false;
 		if (FFXIVClientStructs.FFXIV.Client.Game.Character.MountContainer.Addresses.CreateAndSetupMount.Value == 0) return false;
-		actor->Mount.CreateAndSetupMount((short)mount, 0, 0, 0, 0, 0, 0);
+		var child = actor->Mount.MountObject;
+		if (actor->Mount.MountId != mount || (mount == 0 && child != null))
+		{
+			ushort request = mount != 0 && (actor->Mount.MountId != 0 || child != null) ? (ushort)0 : mount;
+			long now = Environment.TickCount64;
+			if (ownedActor.PendingMount == request && now - ownedActor.MountRequestAt < 1500) return false;
+			if (request == 0 ? ownedActor.MountRemoves >= 2 : ownedActor.MountCreates >= 2) return false;
+			if (request == 0) ownedActor.MountRemoves++; else ownedActor.MountCreates++;
+			ownedActor.PendingMount = request;
+			ownedActor.MountRequestAt = now;
+			ownedActor.MountDraw = 0;
+			ownedActor.MountAnimation = 0;
+			actor->Mount.CreateAndSetupMount((short)request, 0, 0, 0, 0, 0, 0);
+			return false;
+		}
 		if (mount != 0)
 		{
+			if (child == null)
+			{
+				long now = Environment.TickCount64;
+				if (ownedActor.PendingMount == null)
+				{
+					ownedActor.PendingMount = mount;
+					ownedActor.MountRequestAt = now;
+				}
+				else if (!ownedActor.AttemptedMountRecovery && now - ownedActor.MountRequestAt >= 1500)
+				{
+					ownedActor.AttemptedMountRecovery = true;
+					ownedActor.PendingMount = 0;
+					ownedActor.MountRequestAt = now;
+					actor->Mount.CreateAndSetupMount(0, 0, 0, 0, 0, 0, 0);
+				}
+				return false;
+			}
+			if (ownedActor.MountDraw != (nint)child ||
+				(child->GameObject.DrawObject == null && Environment.TickCount64 - ownedActor.MountDrawAt >= 500))
+			{
+				if (!child->GameObject.IsReadyToDraw()) return false;
+				child->GameObject.EnableDraw();
+				ownedActor.MountDraw = (nint)child;
+				ownedActor.MountDrawAt = Environment.TickCount64;
+			}
+			if (child->GameObject.DrawObject == null) return false;
 			actor->Mode = FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.Mounted;
 			actor->ModeParam = 0;
 		}
+		else if (actor->Mode == FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.Mounted)
+		{
+			actor->Mode = FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.Normal;
+			actor->ModeParam = 0;
+		}
+		ownedActor.PendingMount = null;
+		return true;
+	}
+
+	public bool TryApplyMountFrame(ActorBinding binding, ActorMountFrame mount)
+	{
+		if (!mount.IsValid || FindOwned(binding) is not { } owner) return false;
+		if (owner.MountPlayback?.Frame != mount)
+			owner.MountPlayback = (mount, Environment.TickCount64 + 4000);
+		if (!ApplyMountFrame(binding, mount)) return false;
+		owner.MountPlayback = null;
+		return true;
+	}
+
+	private bool ApplyMountFrame(ActorBinding binding, ActorMountFrame mount)
+	{
+		if (!TrySetMount(binding, mount.Id)) return false;
+		if (mount.Id == 0 || mount.Animation == 0) return true;
+		if (FindOwned(binding) is not { } owner) return false;
+		var child = ((NativeCharacter*)owner.Address)->Mount.MountObject;
+		if (child == null || (nint)child != owner.MountDraw) return false;
+		if (global::Brio.Resources.GameDataProvider.Instance.ActionTimelines.HasRow(mount.Animation) != true) return false;
+		if (owner.MountAnimation != mount.Animation || ActorAnimationDriver.ReadCurrentTimeline(child, 0) != mount.Animation)
+		{
+			child->Timeline.TimelineSequencer.SetSlotTimeline(0, mount.Animation);
+			owner.MountAnimation = mount.Animation;
+		}
+		child->Timeline.TimelineSequencer.SetSlotSpeed(0, mount.Speed);
 		return true;
 	}
 	public bool IsReady(ActorBinding actor) {var item=FindOwned(actor);if(item==null||item.AwaitingDraw)return false;var native=(NativeCharacter*)item.Address;return native->GameObject.DrawObject!=null;}
@@ -154,12 +256,18 @@ public sealed unsafe class BrioActorSpawnDriver : IActorSpawnDriver
 		else if(!gpose&&client.IsGPosing)foreach(var item in owned.Values)if(ResolveOwned(item)!=null)RegisterWithGPose((NativeCharacter*)item.Address);
 		territory=client.TerritoryType;gpose=client.IsGPosing;logged=client.IsLoggedIn;
 		if(owned.Count==0)return;
-		bool pending=false;foreach(var item in owned.Values)if(item.AwaitingDraw){pending=true;break;}
+		bool pending=false;foreach(var item in owned.Values)if(item.AwaitingDraw||item.MountPlayback.HasValue){pending=true;break;}
 		if(!pending && ++lifetimeSweep%30!=0)return;
 		foreach(var item in owned.Values.ToArray())
 		{
 			var wrapper=ResolveOwned(item);if(wrapper==null){owned.Remove(item.Index);continue;}
-			if(!item.AwaitingDraw)continue;
+			if (!item.AwaitingDraw)
+			{
+				if (item.MountPlayback is { } mount &&
+					(Environment.TickCount64 >= mount.Until || ApplyMountFrame(item.Binding, mount.Frame)))
+					item.MountPlayback = null;
+				continue;
+			}
 			if(++item.DrawTicks<2)continue;
 			var actor=(NativeCharacter*)item.Address;
 			if(actor->GameObject.IsReadyToDraw()) {actor->GameObject.EnableDraw();BrioActorAppearanceDriver.WriteWeaponFlags(actor,item.Weapons);item.AwaitingDraw=false;Status="虚拟角色已启用绘制。";}

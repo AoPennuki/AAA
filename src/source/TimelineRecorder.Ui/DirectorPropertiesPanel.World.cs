@@ -8,6 +8,7 @@ using Brio.UI.Controls.Stateless;
 using Dalamud.Bindings.ImGui;
 using Lumina.Excel.Sheets;
 using TimelineRecorder.Game;
+using TimelineRecorder.Timeline;
 
 namespace TimelineRecorder.Ui;
 
@@ -241,7 +242,29 @@ internal sealed partial class DirectorPropertiesPanel
 			state.Selection = DirectorSelectionKind.World; state.ActiveTimelineTrack = "world"; state.ActorTrackOverview = false;
 		}
 		DrawEnvironmentEditorButton();
+		foreach (var entry in controller.SceneObjects)
+		{
+			if (!EtheirysAssets.CanPause(entry) || !entry.Enabled) continue;
+			ImGui.PushID(entry.Id);
+			ImGui.TextUnformatted(entry.Name);
+			ImGui.SameLine();
+			DrawEtheirysMaterialPause(entry);
+			ImGui.PopID();
+		}
 		DrawWorld();
+	}
+
+	private void DrawEtheirysMaterialPause(SceneObjectEntry entry)
+	{
+		if (controller.ReadEtheirysMaterialPause(entry) is not { } material) return;
+		ImGui.BeginDisabled(material.Loading);
+		if (ImGui.SmallButton(material.Paused
+			? UiText.T("恢复地球旋转", "Resume Planet Rotation")
+			: UiText.T("暂停地球旋转", "Pause Planet Rotation")))
+			controller.ToggleEtheirysMaterialPause(entry);
+		ImGui.EndDisabled();
+		if (material.Loading) ImGui.TextDisabled(UiText.T("正在切换材质…", "Switching material…"));
+		if (material.Error is { } error) ImGui.TextWrapped(error);
 	}
 	private unsafe void DrawWorld()
 	{
