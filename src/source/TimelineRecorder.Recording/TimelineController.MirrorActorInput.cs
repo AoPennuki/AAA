@@ -369,7 +369,10 @@ public sealed partial class TimelineController
                         values.Add(new ActorParameterKeyframe { Id = string.Empty, Channel = channel, Value = frame.Value });
             ActorWeaponVisibility? weapons = editor.appearanceDriver?.TryReadWeaponVisibility(binding, out var flags) == true
                 ? flags : null;
-            ActorGazePose? gaze = editor.actorGazeDriver.TryRead(binding, out var liveGaze) ? liveGaze : null;
+            bool hasGaze = editor.actorGazeDriver is GposeActorGazeDriver nativeGaze
+                ? nativeGaze.TryReadForMirror(binding, out var liveGaze)
+                : editor.actorGazeDriver.TryRead(binding, out liveGaze);
+            ActorGazePose? gaze = hasGaze ? liveGaze : null;
             var eyeFrame = ReadEyes();
             if (!Record(Readiness())) return false;
             var mount = editor.actorSpawnDriver?.ReadMountFrame(binding);

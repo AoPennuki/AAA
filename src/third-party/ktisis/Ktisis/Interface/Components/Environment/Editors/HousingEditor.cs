@@ -14,6 +14,10 @@ public class HousingEditor(HousingDataService housingDataService) : EditorBase
     public override bool IsActivated(EnvOverride flags)
         => flags.HasFlag(EnvOverride.Housing) && housingDataService.IsInHousing;
 
+    internal float? ReadBrightness(IEnvModule module) =>
+        IsActivated(module.Override) && float.IsFinite(housingDataService.IndoorLight)
+            ? housingDataService.IndoorLight : null;
+
     public override void Draw(IEnvModule module, ref EnvState state)
     {
         if (this.DrawToggleCheckbox(Ktisis.Locale.Translate("env_edit.enable"), EnvOverride.Housing, module))

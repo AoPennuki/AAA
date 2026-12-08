@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
@@ -184,9 +186,49 @@ public class EnvWindow : KtisisWindow {
 		ImGui.Separator();
 		ImGui.Spacing();
 		if (editor is WaterEditor water) { // todo: add to flags enum ala HousingEditor
+			var beforeWater = water.ReadFrozenPhases();
 			water.Draw();
+			var afterWater = water.ReadFrozenPhases();
+			if (beforeWater != afterWater && this._module is EnvModule waterModule)
+				waterModule.CaptureVisualEdit(0, default, afterWater, null, waterChanged: true, brightnessChanged: false);
 			return;
 		}
+		if (editor is HousingEditor housing) {
+			var beforeLight = housing.ReadBrightness(this._module);
+			housing.Draw(this._module, ref env->EnvState);
+			var afterLight = housing.ReadBrightness(this._module);
+			if (beforeLight != afterLight && this._module is EnvModule housingModule)
+				housingModule.CaptureVisualEdit(0, default, null, afterLight, waterChanged: false, brightnessChanged: true);
+			return;
+		}
+		var before = env->EnvState;
+		var flagsBefore = this._module.Override;
 		editor.Draw(this._module, ref env->EnvState);
+		if (this._module is not EnvModule module) return;
+
+		var toggled = flagsBefore ^ module.Override;
+		EnvOverride changed;
+		if (this.Current == EnvEditorTab.Sky) {
+			changed = toggled & (EnvOverride.SkyId | EnvOverride.Clouds);
+			if (before.SkyId != env->EnvState.SkyId) changed |= EnvOverride.SkyId;
+			if (!SameBytes(in before.Clouds, in env->EnvState.Clouds)) changed |= EnvOverride.Clouds;
+		} else {
+			var tab = this.Current switch {
+				EnvEditorTab.Light => EnvOverride.Lighting,
+				EnvEditorTab.Fog => EnvOverride.Fog,
+				EnvEditorTab.Rain => EnvOverride.Rain,
+				EnvEditorTab.Particles => EnvOverride.Dust,
+				EnvEditorTab.Stars => EnvOverride.Stars,
+				EnvEditorTab.Wind => EnvOverride.Wind,
+				_ => EnvOverride.None,
+			};
+			changed = (toggled & tab) != 0 || !SameBytes(in before, in env->EnvState) ? tab : EnvOverride.None;
+		}
+		if (changed != EnvOverride.None)
+			module.CaptureVisualEdit(changed, env->EnvState, null, null, waterChanged: false, brightnessChanged: false);
 	}
+
+	private static bool SameBytes<T>(in T before, in T after) where T : unmanaged =>
+		MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(in before, 1))
+			.SequenceEqual(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(in after, 1)));
 }

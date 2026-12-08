@@ -57,6 +57,10 @@ public sealed class Ktisis : IDisposable {
 		this._services.GetRequiredService<IpcProvider>().ReadWorldEnvironment();
 	public bool ApplyRoomWorld(byte? weather, int? seconds, int? day) =>
 		this._services.GetRequiredService<IpcProvider>().ApplyRoomWorld(weather, seconds, day);
+	public Scene.Modules.EnvironmentEdits? ReadRoomEnvironmentEdits() =>
+		this._services.GetRequiredService<IpcProvider>().ReadRoomEnvironmentEdits();
+	public void RestoreRoomEnvironmentEdits() =>
+		this._services.GetRequiredService<IpcProvider>().RestoreRoomEnvironmentEdits();
 	public bool OpenWorkspace(bool close) => this._services.GetRequiredService<CommandService>().OpenWorkspace(close);
 
 	// Version info

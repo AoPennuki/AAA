@@ -154,6 +154,7 @@ internal sealed class PluginRuntime
 		nativeRoomEntities.AttachRemoteNameplates(namePlateGui);
 		nativeRoomEntities.ReleaseRemoteEffects = actorVfxDriver.ReleaseRemotePresentationEffects;
 		actorGazeDriver.ReadReadyRemoteTarget = nativeRoomEntities.ReadReadyRemoteTarget;
+		actorGazeDriver.OwnsNativeGazeTarget = nativeRoomEntities.OwnsNativeGazeTarget;
 		var appearance = new BrioActorAppearanceDriver(clientState, objectTable, log, framework: framework,
 			glamourer: new BrioGlamourerCompatibility(pluginInterface, log), scanner: sigScanner, interop: gameInteropProvider)
 		{
@@ -178,6 +179,8 @@ internal sealed class PluginRuntime
         actorDriver.LocalRoomEntities = controller.LocalRoomEntities;
         controller.SetFreeCameraCharacterLock(UiLayout.Current.LockCharacterInFreeCamera);
 		controller.ReadExternalWorld = () => ktisis?.ReadEnvironment() ?? default;
+		controller.ReadExternalEnvironment = () => KtisisEnvironmentDriver.ReadEditorOverrides(ktisis?.ReadRoomEnvironmentEdits());
+		controller.RestoreExternalEnvironment = () => ktisis?.RestoreRoomEnvironmentEdits();
 		controller.ApplyExternalWorld = (weather, second, day) => ktisis?.ApplyRoomWorld(weather, second, day) == true;
         controller.AttachSceneObjectDriver(sceneObjectDriver);
 		var nativeSceneVfx = new NativeSceneVfxCapture(sceneObjectDriver.ReadOwnedStaticVfxGraphics);

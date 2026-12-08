@@ -74,6 +74,9 @@ public class IpcProvider(ContextManager ctxManager, IDalamudPluginInterface dpi,
 	internal bool ApplyRoomWorld(byte? weather, int? seconds, int? day) =>
 		ReadEnvironmentModule() is { } module && module.SetRoomWorld(weather, seconds, day);
 
+	internal EnvironmentEdits? ReadRoomEnvironmentEdits() => ReadEnvironmentModule()?.ReadEnvironmentEdits();
+	internal void RestoreRoomEnvironmentEdits() => ReadEnvironmentModule()?.RestoreEnvironmentEdits();
+
 	private async Task<bool> LoadPose(uint index, string json, bool rotation, bool position, bool scale) {
 		var transforms = PoseTransforms.None;
 		if (rotation) transforms |= PoseTransforms.Rotation;

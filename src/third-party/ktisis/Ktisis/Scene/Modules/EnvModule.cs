@@ -1,10 +1,13 @@
 using System;
 using System.Linq;
+using System.Numerics;
 
 using Dalamud.Hooking;
 using Dalamud.Utility.Signatures;
 
 using FFXIVClientStructs.FFXIV.Client.System.Framework;
+using FFXIVClientStructs.FFXIV.Client.LayoutEngine;
+using EnvManager = FFXIVClientStructs.FFXIV.Client.Graphics.Environment.EnvManager;
 
 using Ktisis.Interface.Components.Environment.Editors;
 using Ktisis.Interop.Hooking;
@@ -27,6 +30,8 @@ public enum EnvOverride {
 	Wind = 0x100,
 	Housing = 0x200,
 }
+
+public sealed record EnvironmentEdits(EnvOverride Flags, EnvState State, Vector4? Water, float? IndoorBrightness);
 
 public interface IEnvModule : IHookModule {
 	public EnvOverride Override { get; set; }
@@ -63,6 +68,46 @@ public class EnvModule : SceneModule, IEnvModule {
 	private byte? _roomWeather;
 	private int? _roomSeconds;
 	private int? _roomDay;
+	private nint _editedLayout;
+	private uint _editedFilter;
+	private EnvironmentEdits _visualEdits = new(EnvOverride.None, default, null, null);
+
+	internal unsafe EnvironmentEdits? ReadEnvironmentEdits() =>
+		this.UpdateVisualScene() ? this._visualEdits : null;
+
+	internal unsafe void RestoreEnvironmentEdits() {
+		if (!this.UpdateVisualScene() || this._visualEdits.Flags == EnvOverride.None ||
+			EnvManager.Addresses.Instance.Value == 0) return;
+		var env = EnvManagerEx.Instance();
+		if (env != null)
+			this.ApplyState(&env->EnvState, this._visualEdits.State, this._visualEdits.Flags & this.Override);
+	}
+
+	internal unsafe void CaptureVisualEdit(EnvOverride fields, EnvState state, Vector4? water, float? brightness,
+		bool waterChanged, bool brightnessChanged) {
+		if (!this.UpdateVisualScene()) return;
+		var previous = this._visualEdits;
+		var enabled = fields & this.Override;
+		var values = previous.State;
+		this.ApplyState(&values, state, enabled);
+		this._visualEdits = new((previous.Flags & ~fields) | enabled, values,
+			waterChanged ? water : previous.Water, brightnessChanged ? brightness : previous.IndoorBrightness);
+	}
+
+	private unsafe bool UpdateVisualScene() {
+		if (!this.Scene.IsValid || LayoutWorld.Addresses.Instance.Value == 0 || LayoutWorld.Instance() == null)
+			return false;
+		var world = LayoutWorld.Instance();
+		var layout = world->ActiveLayout;
+		if (layout == null || layout == world->PrefetchLayout || layout->InitState != 7 ||
+			layout->InsideFestivalTransitionLayerUpdate) return false;
+		if (this._editedLayout != (nint)layout || this._editedFilter != layout->LayerFilterKey) {
+			this._editedLayout = (nint)layout;
+			this._editedFilter = layout->LayerFilterKey;
+			this._visualEdits = new(EnvOverride.None, default, null, null);
+		}
+		return true;
+	}
 
 	internal bool SetRoomWorld(byte? weather, int? seconds, int? day) {
 		if (seconds is < 0 or >= 86400 || day is < 0 or > 31) return false;
@@ -72,9 +117,9 @@ public class EnvModule : SceneModule, IEnvModule {
 		return true;
 	}
 	
-	private unsafe void ApplyState(EnvState* dest, EnvState state) {
+	private unsafe void ApplyState(EnvState* dest, EnvState state, EnvOverride overrides) {
 		var flags = Enum.GetValues<EnvOverride>()
-			.Where(flag => flag > EnvOverride.TimeWeather && this.Override.HasFlag(flag));
+			.Where(flag => flag > EnvOverride.TimeWeather && overrides.HasFlag(flag));
 
 		foreach (var flag in flags) {
 			switch (flag) {
@@ -121,7 +166,7 @@ public class EnvModule : SceneModule, IEnvModule {
 			original = *dest;
 		var exec = this.EnvStateCopyHook.Original(dest, src);
 		if (original != null)
-			this.ApplyState(dest, original.Value);
+			this.ApplyState(dest, original.Value, this.Override);
 		return exec;
 	}
 

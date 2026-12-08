@@ -27,7 +27,7 @@ internal static class RoomNativeTargetProbe
     }
 
     internal static void Run(Uri? loopback, bool verifyNativeRouting = false, bool requireNativeCarrier = false,
-        bool dutyOnly = false)
+        bool dutyOnly = false, bool environmentAndGazeOnly = false)
     {
         if (dutyOnly) VerifyProjectionTargetability();
         const string layout = "layout-v2:9C10000500000058:1:0:12";
@@ -183,6 +183,53 @@ internal static class RoomNativeTargetProbe
             hostEditor.PreviewWeather();
             Wait(() => guestWorld.Current is { ApplyWeather: false, ApplyTime: true, SecondOfDay: 39456 },
                 "releasing shared weather leaves the independent time channel active");
+
+            var clouds = new CloudSettings(0, 66, new(1, .75f, .5f), new(.6f, .7f, .8f), .866f, 1.32f);
+            var fog = new FogSettings(new(.25f, .5f, .75f, .8f), 250, 12, .75f, .5f);
+            WorldEnvironment? hostVisuals = new WorldEnvironment(386) { Clouds = clouds };
+            WorldEnvironment? guestVisuals = null;
+            hostEditor.ReadExternalEnvironment = () => hostVisuals;
+            guestEditor.ReadExternalEnvironment = () => guestVisuals;
+            Wait(() => guestWorld.Current?.Environment == hostVisuals,
+                "host skybox and all cloud values reach the guest renderer input");
+            guestVisuals = new WorldEnvironment { Fog = fog };
+            Wait(() => hostWorld.Current?.Environment?.Fog == fog && guestWorld.Current?.Environment?.Clouds == clouds,
+                "guest fog reaches the host without displacing the host's cloud edit");
+            hostVisuals = hostVisuals with { SkyTextureId = 258, Clouds = null };
+            Wait(() => guestWorld.Current?.Environment is { SkyTextureId: 258, Clouds: null } &&
+                hostWorld.Current?.Environment?.Fog == fog, "releasing cloud overrides does not drop sky or guest fog");
+            hostVisuals = guestVisuals = null;
+            Wait(() => hostWorld.Current is { Environment: null, ApplyTime: true } &&
+                guestWorld.Current is { Environment: null, ApplyTime: true },
+                "both environment editors release their overrides without releasing room time");
+
+            if (environmentAndGazeOnly)
+            {
+                var guestMirror = hostEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == guestPlayer.Name);
+                var hostMirror = guestEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == hostPlayer.Name);
+                a.Gazes[hostPlayer.GameObjectId] = Resolved(new(3, 4, 5), new(6, 7, 8));
+                b.Gazes[guestPlayer.GameObjectId] = Resolved(new(12, 13, 14), new(15, 16, 17));
+                Wait(() => Matches(b, hostMirror.Binding.GameObjectId, a.Gazes[hostPlayer.GameObjectId]) &&
+                    Matches(a, guestMirror.Binding.GameObjectId, b.Gazes[guestPlayer.GameObjectId]),
+                    "the host and guest both apply independent Head/Eyes values without a target role");
+                b.Gazes[guestPlayer.GameObjectId] = Resolved(new(21, 22, 23), new(15, 16, 17));
+                Wait(() => Matches(a, guestMirror.Binding.GameObjectId, b.Gazes[guestPlayer.GameObjectId]),
+                    "a new guest Head result updates while the Eyes value stays unchanged");
+                guest.Leave();
+                Wait(() => !guest.Snapshot.HasRoom, "guest releases the network room");
+                return;
+
+                static ActorGazePose Resolved(Vector3 head, Vector3 eyes) => new()
+                {
+                    Channels = 6, HeadEnabled = true, HeadNativeMode = 3, HeadTarget = head,
+                    EyesEnabled = true, EyesNativeMode = 3, EyesTarget = eyes
+                };
+                static bool Matches(TestGame game, ulong id, ActorGazePose expected) =>
+                    game.Gazes.TryGetValue(id, out var actual) &&
+                    actual is { HeadEnabled: true, HeadNativeMode: 3, HeadNativeTargetId: 0,
+                        EyesEnabled: true, EyesNativeMode: 3, EyesNativeTargetId: 0 } &&
+                    actual.HeadTarget == expected.HeadTarget && actual.EyesTarget == expected.EyesTarget;
+            }
 
             for (int i = 0; i < 100; i++) { Tick(); Thread.Sleep(8); }
             if (guest.Snapshot.Roster.Roles.Any(role => loadedHost.Any(actor => actor.Name == role.Name)))

@@ -78,6 +78,7 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 
 	public bool IsAvailable => EnsureInitialized();
 	internal Func<ulong, ActorBinding?>? ReadReadyRemoteTarget { private get; set; }
+	internal Func<ulong, ActorBinding, bool>? OwnsNativeGazeTarget { private get; set; }
 
 	public GposeActorGazeDriver(ISigScanner scanner, IClientState clientState, ITargetManager targetManager, IObjectTable objectTable, IPluginLog log, IGameInteropProvider interop, Func<Vector3?> cameraPosition, Func<bool>? isExternalPoseActive = null, Func<nint,bool>? modelReadyFixture = null)
 	{
@@ -105,7 +106,11 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 		return float.IsFinite(target.X) && float.IsFinite(target.Y) && float.IsFinite(target.Z);
 	}
 
-	public unsafe bool TryRead(ActorBinding binding, out ActorGazePose pose)
+	public bool TryRead(ActorBinding binding, out ActorGazePose pose) => TryRead(binding, forMirror: false, out pose);
+
+	internal bool TryReadForMirror(ActorBinding binding, out ActorGazePose pose) => TryRead(binding, forMirror: true, out pose);
+
+	private unsafe bool TryRead(ActorBinding binding, bool forMirror, out ActorGazePose pose)
 	{
 		pose = new ActorGazePose();
 		IGameObject gameObject = ResolveActor(binding);
@@ -136,8 +141,25 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 				control.Channels &= active.Owned;
 				control.ControlledChannels = control.Channels;
 				// The game's selection may change its solver output after our write.
-				// Keep the authored target for both the editor and room capture.
+				// Retain the authored target for the editor and ordinary room gaze.
 				pose = WithOtherChannels(control, pose);
+				if (forMirror && active.DrawAddress == (nint)((Character*)gameObject.Address)->GameObject.DrawObject)
+				{
+					if (!pose.HeadFollowCamera && TryReadAppliedNativeTarget(active, HeadChannel, pose.HeadNativeMode,
+						pose.HeadNativeTargetId, out var headResult))
+					{
+						pose.HeadTarget = headResult.Pos;
+						pose.HeadNativeMode = (uint)headResult.Mode;
+						pose.HeadNativeTargetId = 0;
+					}
+					if (!pose.EyesFollowCamera && TryReadAppliedNativeTarget(active, EyesChannel, pose.EyesNativeMode,
+						pose.EyesNativeTargetId, out var eyesResult))
+					{
+						pose.EyesTarget = eyesResult.Pos;
+						pose.EyesNativeMode = (uint)eyesResult.Mode;
+						pose.EyesNativeTargetId = 0;
+					}
+				}
 			}
 			Status = initializationError ?? (yieldedActors.Contains(BindingKey(binding)) ? "注视已让给其他控制，请先释放后重新启用。" : $"已读取 {gameObject.Name}（对象索引 {gameObject.ObjectIndex}）的上身、头部与眼神目标" + (IsGPosing ? "。" : "（普通场景）。"));
 			return pose.Channels != 0;
@@ -148,6 +170,18 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 			log.Warning(ex, "Failed to read GPose gaze state.");
 			return false;
 		}
+	}
+
+	private bool TryReadAppliedNativeTarget(ActiveGaze active, int channel, uint? mode, ulong id, out Gaze result)
+	{
+		result = active.Last[channel];
+		// Read the channel accepted by the native setter. Its point or rotation
+		// already represents the source actor's look-at for this frame.
+		return mode == 1 && (active.Owned & (1u << channel)) != 0 &&
+			result.Mode is GazeMode.Target or GazeMode.Rotate &&
+			float.IsFinite(result.Pos.X) && float.IsFinite(result.Pos.Y) && float.IsFinite(result.Pos.Z) &&
+			active.Targets.TryGetValue(id, out var target) &&
+			OwnsNativeGazeTarget?.Invoke(id, target.Binding) == true;
 	}
 
 	public bool TryApplyLive(ActorBinding binding, ActorGazePose pose) => ApplyLive(binding, pose, null);

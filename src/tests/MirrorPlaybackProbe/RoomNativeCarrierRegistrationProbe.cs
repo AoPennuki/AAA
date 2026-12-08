@@ -126,6 +126,8 @@ internal static unsafe partial class RoomNativeIdentityProbe
             "get_LocalPlayer" => sourceUser,
             "get_Length" => testTable->Objects.IndexSorted.Length,
             "get_Item" => ReadObject((int)args[0]!),
+            "GetEnumerator" => Enumerable.Range(0, testTable->Objects.IndexSorted.Length)
+                .Select(ReadObject).OfType<IGameObject>().GetEnumerator(),
             "CreateObjectReference" => Wrap((nint)args[0]!),
             _ => throw new InvalidOperationException(method)
         });
@@ -275,7 +277,10 @@ internal static unsafe partial class RoomNativeIdentityProbe
             driver.Update(null);
             using var gaze = new GposeActorGazeDriver(null!, client, Service<ITargetManager>((_, _) => null), objects,
                 TestGame.CreateLog(), null!, () => null, modelReadyFixture: address => address != 0)
-            { ReadReadyRemoteTarget = driver.ReadReadyRemoteTarget };
+            {
+                ReadReadyRemoteTarget = driver.ReadReadyRemoteTarget,
+                OwnsNativeGazeTarget = driver.OwnsNativeGazeTarget,
+            };
             var setter = typeof(GposeActorGazeDriver).GetField("applyLookAt", open)!;
             setter.SetValue(gaze, typeof(RoomNativeIdentityProbe).GetMethod(nameof(WriteFixtureGaze),
                 BindingFlags.Static | BindingFlags.NonPublic)!.CreateDelegate(setter.FieldType));
@@ -348,6 +353,7 @@ internal static unsafe partial class RoomNativeIdentityProbe
                 "a validated room target change reactivates gaze at the new generation");
             gaze.Reset(replacement);
             targetReplacement = CheckRemoteGazeRetarget(gaze, replacement, targetReplacement);
+            CheckAppliedNativeGaze(ActorResolver.Snapshot(sourceUser), replacement, targetReplacement);
 
             Check(driver.OwnsRemoteInteractionAddress(replacement.NativeAddress) &&
                 driver.OwnsRemoteInteractionId(replacement.GameObjectId) &&
@@ -396,6 +402,73 @@ internal static unsafe partial class RoomNativeIdentityProbe
 
             bool Opacity(ActorBinding binding, float amount) => nativeParameters.TryApplyRemote(binding,
                 new() { Channel = ActorParameterChannel.Opacity, Value = new(amount, 0, 0) });
+
+            void CheckAppliedNativeGaze(ActorBinding caster, ActorBinding headTarget, ActorBinding eyesTarget)
+            {
+                var nativeGaze = new GposeActorGazeDriver(null!, client, Service<ITargetManager>((_, _) => null), objects,
+                    TestGame.CreateLog(), null!, () => null, modelReadyFixture: address => address != 0)
+                { OwnsNativeGazeTarget = driver.OwnsNativeGazeTarget };
+                setter.SetValue(nativeGaze, typeof(RoomNativeIdentityProbe).GetMethod(nameof(WriteFixtureGaze),
+                    BindingFlags.Static | BindingFlags.NonPublic)!.CreateDelegate(setter.FieldType));
+                var sourceGame = new TestGame();
+                sourceGame.Roots[caster.GameObjectId] = Vector3.Zero;
+                sourceGame.Rotations[caster.GameObjectId] = 0;
+                using var sourceEditor = sourceGame.CreateEditor(gaze: nativeGaze);
+                var actor = sourceEditor.AddActorWorkspaceEntry(caster);
+                sourceEditor.LocalMirrorPlayerSource = actor;
+                using var sourceInput = new AaaMirrorActorSource(sourceEditor, actor, _ => null,
+                    _ => throw new InvalidOperationException("An applied native carrier gaze must not resolve a role."));
+                var profile = AaaMirrorPayloads.Profile(Guid.NewGuid(), "fixture-layout", "rig", [],
+                    new() { Character = new AnamnesisCharaFile { Race = Races.Hyur } });
+                var authored = new ActorGazePose
+                {
+                    Channels = 7, HeadEnabled = true, HeadNativeMode = 1, HeadNativeTargetId = headTarget.GameObjectId,
+                    EyesEnabled = true, EyesNativeMode = 1, EyesNativeTargetId = eyesTarget.GameObjectId,
+                    TorsoEnabled = true, TorsoNativeMode = 3, TorsoTarget = new(3, 4, 5),
+                };
+                var headModel = ((GameObject*)headTarget.NativeAddress)->DrawObject;
+                var originalPosition = headModel->Object.Position;
+                try
+                {
+                    Check(nativeGaze.TryApplyLive(caster, authored), "the local Ktisis driver applies the two target channels");
+                    Check(nativeGaze.TryRead(caster, out var local) && local.HeadNativeTargetId == headTarget.GameObjectId &&
+                        local.EyesNativeTargetId == eyesTarget.GameObjectId, "the editor retains its independent object targets");
+                    var before = Capture();
+                    headModel->Object.Position = new Vector3(originalPosition.X + 7, originalPosition.Y, originalPosition.Z);
+                    nativeGaze.Update();
+                    var moved = Capture();
+                    var head = moved.Single(channel => channel.Channel == ActorGazeChannel.Head);
+                    var eyes = moved.Single(channel => channel.Channel == ActorGazeChannel.Eyes);
+                    Check(head.Target.X == before.Single(channel => channel.Channel == ActorGazeChannel.Head).Target.X + 7 &&
+                        eyes.Target == before.Single(channel => channel.Channel == ActorGazeChannel.Eyes).Target &&
+                        moved.Single(channel => channel.Channel == ActorGazeChannel.Torso).Target == authored.TorsoTarget,
+                        "moving the native head target updates only its transmitted channel");
+                    nativeGaze.Reset(caster);
+                    Check(Capture().All(channel => !channel.Enabled), "releasing local gaze clears the transmitted result");
+                }
+                finally
+                {
+                    headModel->Object.Position = originalPosition;
+                    nativeGaze.Reset(caster);
+                }
+
+                ActorGazeKeyframe[] Capture()
+                {
+                    if (!sourceInput.TryCaptureFrame(profile, poseMode: false, out var frame))
+                        throw new InvalidOperationException($"Expected an AAA actor frame, got {sourceInput.ReadStatus}.");
+                    var decoded = AaaMirrorPayloads.ReadFrame(profile, frame, profile.RigId,
+                        _ => throw new InvalidOperationException("The receiver must not resolve a virtual gaze target."));
+                    foreach (var channel in decoded.Gaze.Where(channel => channel.Enabled))
+                    {
+                        var controller = &((Character*)caster.NativeAddress)->LookAt.Controller;
+                        var applied = Unsafe.As<CharacterLookAtTargetParam, Gaze>(
+                            ref controller->Params[(int)channel.Channel].TargetParam);
+                        Check(channel.NativeMode == (uint)applied.Mode && channel.Target == applied.Pos &&
+                            channel.NativeTargetId == 0, $"the wire preserves the applied {channel.Channel} result without an object ID");
+                    }
+                    return decoded.Gaze.ToArray();
+                }
+            }
 
             ActorBinding CheckRemoteGazeRetarget(GposeActorGazeDriver nativeGaze, ActorBinding caster, ActorBinding recipient)
             {

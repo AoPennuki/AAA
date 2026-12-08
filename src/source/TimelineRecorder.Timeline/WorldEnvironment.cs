@@ -17,6 +17,24 @@ public sealed record WorldEnvironment(uint? SkyTextureId = null, AmbientLightSet
     internal bool HasOverrides => HasWeatherOverrides || Lighting != null || Water != null || IndoorBrightness.HasValue;
     internal bool HasWeatherOverrides => SkyTextureId.HasValue || Clouds != null || Fog != null || Rain != null ||
         Stars != null || Particles != null || Wind != null;
+
+    internal static WorldEnvironment? Overlay(WorldEnvironment? baseline, WorldEnvironment? edit)
+    {
+        if (baseline == null || edit == null) return edit ?? baseline;
+        return edit with
+        {
+            SkyTextureId = edit.SkyTextureId ?? baseline.SkyTextureId,
+            Lighting = edit.Lighting ?? baseline.Lighting,
+            Clouds = edit.Clouds ?? baseline.Clouds,
+            Fog = edit.Fog ?? baseline.Fog,
+            Rain = edit.Rain ?? baseline.Rain,
+            Stars = edit.Stars ?? baseline.Stars,
+            Particles = edit.Particles ?? baseline.Particles,
+            Wind = edit.Wind ?? baseline.Wind,
+            Water = edit.Water ?? baseline.Water,
+            IndoorBrightness = edit.IndoorBrightness ?? baseline.IndoorBrightness
+        };
+    }
     internal WorldEnvironment WithoutWeatherOverrides() => this with
     {
         SkyTextureId = null, Clouds = null, Fog = null, Rain = null, Stars = null, Particles = null, Wind = null

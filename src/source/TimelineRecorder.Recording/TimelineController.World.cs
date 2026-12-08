@@ -248,8 +248,17 @@ public sealed partial class TimelineController
 	internal bool HasWeatherOverrideForDuty => roomWeather.HasValue || ReadLocalRoomWorld().Weather.HasValue;
 	private byte? roomWeather;
 	private (int Second, int Day)? roomTime;
+	private WorldEnvironment? roomEnvironment;
 	internal Func<(bool Available, bool Locked, byte Weather, float Seconds, int Day)>? ReadExternalWorld { get; set; }
+	internal Func<WorldEnvironment?>? ReadExternalEnvironment { get; set; }
+	internal Action? RestoreExternalEnvironment { get; set; }
 	internal Func<byte?, int?, int?, bool>? ApplyExternalWorld { get; set; }
+
+	internal WorldEnvironment? ReadLocalRoomEnvironment()
+	{
+		var edited = WorldEnvironment.Overlay(ComposeWorldOutput()?.Environment, ReadExternalEnvironment?.Invoke());
+		return edited is { HasOverrides: true, IsValid: true } ? edited : null;
+	}
 
 	internal (byte? Weather, (int Second, int Day)? Time) ReadLocalRoomWorld()
 	{
@@ -266,23 +275,34 @@ public sealed partial class TimelineController
 		return (weather, time);
 	}
 
-	internal void ApplyRoomWorld(byte? weather, (int Second, int Day)? time, bool apply = true)
+	internal void ApplyRoomWorld(byte? weather, (int Second, int Day)? time, bool apply = true, WorldEnvironment? environment = null)
 	{
-		if (roomWeather == weather && roomTime == time)
+		if (roomWeather == weather && roomTime == time && roomEnvironment == environment)
 		{
 			// An optional editor can acquire or release its native scene mid-room.
-			if (apply && (weather != null || time != null)) ApplyWorldOutput();
+			if (apply && (weather != null || time != null || environment != null)) ApplyWorldOutput();
 			return;
 		}
+		bool restoreEditor = apply && roomEnvironment != null && roomEnvironment != environment;
 		roomWeather = weather;
 		roomTime = time;
-		if (apply) ApplyWorldOutput();
+		roomEnvironment = environment;
+		if (apply)
+		{
+			if (restoreEditor) RestoreExternalEnvironment?.Invoke();
+			ApplyWorldOutput();
+		}
 		else if (weather == null && time == null) ApplyExternalWorld?.Invoke(null, null, null);
 	}
 
 	private bool ApplyWorldOutput()
 	{
 		var sample = ComposeWorldOutput();
+		if (roomEnvironment != null)
+		{
+			sample = sample != null ? WorldTimeline.CloneKey(sample) : new WorldKeyframe { ApplyTime = false, ApplyWeather = false };
+			sample.Environment = WorldEnvironment.Overlay(sample.Environment, roomEnvironment);
+		}
 		var outputWeather = roomWeather ?? (sample is { ApplyWeather: true } ? sample.WeatherId : null);
 		var outputTime = roomTime ?? (sample is { ApplyTime: true } ? (sample.SecondOfDay, sample.DayOfMonth) : null);
 		if (ApplyExternalWorld?.Invoke(outputWeather, outputTime?.Item1,

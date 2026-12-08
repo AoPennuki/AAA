@@ -60,22 +60,16 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
         try
         {
             if (ResolveCopy() == 0 || ReadScene() is not { } scene) { Reset(); return false; }
-            bool supported = settings.Water == null || waterClocksAvailable;
-            if (held is { } prior && prior.Settings == settings && prior.Scene == scene) return supported;
-            if (settings.SkyTextureId is { } sky && !TextureAvailable(WorldEnvironment.SkyTexturePath(sky)) ||
-                settings.Clouds?.TopTexture is { } top && !TextureAvailable(WorldEnvironment.CloudTexturePath(top)) ||
-                settings.Clouds?.SideTexture is { } side && !TextureAvailable(WorldEnvironment.CloudSideTexturePath(side)) ||
-                settings.Particles?.Texture is { } dust && !TextureAvailable(WorldEnvironment.ParticleTexturePath(dust)))
-            {
-                Reset();
-                return false;
-            }
+            var verified = VerifyEnvironmentTextures(settings);
+            bool supported = verified == settings && (settings.Water == null || waterClocksAvailable);
+            if (!verified.HasOverrides) { Reset(); return supported; }
+            if (held is { } prior && prior.Settings == verified && prior.Scene == scene) return supported;
             hook ??= interop.HookFromAddress<CopyEnvironment>(copyAddress!.Value, CopyDetour);
             if (!hook.IsEnabled) hook.Enable();
-            Volatile.Write(ref held, new(settings, scene));
+            Volatile.Write(ref held, new(verified, scene));
             // Ktisis edits the active state in the UI before its next native copy. A change
             // may also be made while the game is interpolating between two weather states.
-            ((EnvironmentFields*)scene.Environment)->Apply(settings);
+            ((EnvironmentFields*)scene.Environment)->Apply(verified);
             return supported;
         }
         catch (Exception error)
@@ -85,6 +79,28 @@ internal sealed unsafe partial class KtisisEnvironmentDriver(IClientState client
             log.Warning(error, "AAA could not start the sky and ambient lighting controls.");
             return false;
         }
+    }
+
+    private WorldEnvironment VerifyEnvironmentTextures(WorldEnvironment settings)
+    {
+        var clouds = settings.Clouds;
+        var particles = settings.Particles;
+        return settings with
+        {
+            SkyTextureId = ExistingTexture(settings.SkyTextureId, WorldEnvironment.SkyTexturePath),
+            Clouds = clouds == null ? null : clouds with
+            {
+                TopTexture = ExistingTexture(clouds.TopTexture, WorldEnvironment.CloudTexturePath),
+                SideTexture = ExistingTexture(clouds.SideTexture, WorldEnvironment.CloudSideTexturePath)
+            },
+            Particles = particles == null ? null : particles with
+            {
+                Texture = ExistingTexture(particles.Texture, WorldEnvironment.ParticleTexturePath)
+            }
+        };
+
+        uint? ExistingTexture(uint? id, Func<uint, string> path) =>
+            id is { } number && TextureAvailable(path(number)) ? number : null;
     }
 
     internal void UpdateLocalOverrides()

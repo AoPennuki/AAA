@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
@@ -46,6 +47,9 @@ public class WaterEditor : EditorBase, IDisposable {
 	public override void Draw(IEnvModule module, ref EnvState state) {
 		return;
 	}
+
+	internal unsafe Vector4? ReadFrozenPhases() => this.Frozen && this._renderer != null
+		? new(this._renderer->Unk1, this._renderer->Unk2, this._renderer->Unk3, this._renderer->Unk4) : null;
 
 	public unsafe void Draw() {
 		ImGui.Checkbox(Ktisis.Locale.Translate("env_edit.enable"), ref this.Frozen);

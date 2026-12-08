@@ -224,6 +224,13 @@ internal sealed unsafe partial class LocalRoomEntityDriver(IClientState client, 
             entry.RemotePresentation && entry.Identity.ObjectId == id && ResolveRemotePlaybackActor(entry.Binding) != null
             ? entry.Binding : null;
     }
+
+    internal bool OwnsNativeGazeTarget(ulong id, ActorBinding target) =>
+        owned.TryGetValue(target.ObjectIndex, out var entry) &&
+        entry.Identity.ObjectId == id && entry.Identity.Address == target.NativeAddress &&
+        (target.LocalEntityGeneration == 0 || target.LocalEntityGeneration == entry.Lease.Generation) &&
+        HasRemoteRegistration(entry);
+
     internal bool TracksRemotePresentation(ActorBinding binding)
     {
         if (FindTracked(binding) is not { RemotePresentation: true } entry) return false;
