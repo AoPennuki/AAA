@@ -4,6 +4,8 @@
 
 AAA 提供自由相机、镜头和演员时间轴、骨骼与外观编辑、世界物体与家具、天气与环境编辑、自由世界和联机房间。完整说明见[功能与验收状态](docs/AAA-FULL-OVERVIEW.md)。
 
+![AAA 3.0.6.4 导演工作区，显示演员、环境面板和时间轴](docs/images/aaa-director-workspace.png)
+
 ## 安装
 
 ### 国服 7.59 · 卫月 API 15
