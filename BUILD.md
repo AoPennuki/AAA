@@ -1,32 +1,25 @@
-# 构建 AAA 3.0.5.0 R39 / Building AAA 3.0.5.0 R39
+# 构建 AAA R40 / Building AAA R40
 
-## 环境 / Requirements
+使用 Windows、.NET 10 SDK 和与国服 7.58 或 7.59 客户端匹配的 Dalamud API 15 SDK。构建默认读取 `%APPDATA%/XIVLauncherCN/addon/Hooks/dev`。分别构建两个版本时，用 `AAA_DALAMUD_SDK` 指向对应 SDK 目录，为各版本指定独立输出目录。
 
-使用 Windows、.NET 10 SDK 和国服 7.58 兼容的 Dalamud API 15 SDK。默认 SDK 路径为 `%APPDATA%/XIVLauncherCN/addon/Hooks/15.0.4.0`。通过 `AAA_DALAMUD_SDK` 指定其他兼容路径。项目通过 NuGet 安装固定版本的 NAudio 2.2.1。
-
-Use Windows, the .NET 10 SDK, and a Dalamud API 15 SDK compatible with the Chinese 7.58 client. The default SDK path is `%APPDATA%/XIVLauncherCN/addon/Hooks/15.0.4.0`. Set `AAA_DALAMUD_SDK` to use another compatible SDK location. NuGet restores the pinned NAudio 2.2.1 dependency. [NAudio 2.2.1 package](https://www.nuget.org/packages/NAudio/2.2.1)
-
-## 编译与离线检查 / Build and offline check
-
-在源码根目录打开 PowerShell，将示例路径改为本机 SDK 路径。`out/AAA.dll` 是插件入口，保留旁边的依赖及资源。
-
-Open PowerShell at the source root and replace the example path with your SDK path. The plugin entry point is `out/AAA.dll`. Keep the dependencies and assets next to it.
+两套 SDK 使用相同源码、UI、默认配置和联机协议。自由世界、地图面板、镜像和骨骼编辑均由同一个发布命令编入。客户端原生调用按对应函数和对象布局验证。
 
 ```powershell
-$env:AAA_DALAMUD_SDK = 'D:/path/to/Dalamud/Hooks/15.0.4.0'
-dotnet build source/TimelineRecorder.csproj -c Release -o out
-dotnet run --project tests/FrozenDistributionProbe/FrozenDistributionProbe.csproj -c Release -- out $env:AAA_DALAMUD_SDK
+./build-r40.ps1 -OutputPath (Join-Path (Get-Location) 'build')
 ```
 
-测试范围及已记录结果见 [QA.md](QA.md)。第三方软件的许可和源码来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+编译后根目录 `build/AAA.dll` 是手动安装入口。卫月插件源的 ZIP 使用 `-DalamudInstall` 在另一个目录构建，入口和清单须为 `TimelineRecorder.dll` 与 `TimelineRecorder.json`。HMapSync、镜像服务端和原生网络库的源码与许可见发行标签。
 
-See [QA.md](QA.md) for recorded results and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party licensing and source information.
+独立联机验收可在构建时指定测试中继。例如将 `wss://qa.example.invalid/` 换成实际的独立 WSS 地址，再执行下列命令。两台游戏电脑使用同一份生成的插件目录，玩家仍只需输入房间码。
 
-## 可选本地名称表 / Optional local name tables
+```powershell
+./build-r40.ps1 -QaRelayEndpoint 'wss://qa.example.invalid/' -OutputPath './validation/network-qa-wss'
+```
 
-将你有权使用的 `ModelNameHints.json` 或 `BoneNames.json` 放入 Dalamud 的 AAA 插件配置目录，然后重新加载插件。国服启动器的默认位置通常为 `%APPDATA%/XIVLauncherCN/pluginConfigs/TimelineRecorder`。缺少名称表也可以使用插件。公开版依赖客户端已有名称和骨骼原始标识作为回退。
+该选项需要新的输出目录，WSS 证书由操作系统信任库校验。发布构建从项目配置读取正式地址。[当前验收记录](delivery/AAA-FULL-RELEASE-QA.md)
 
-Place your own authorized `ModelNameHints.json` or `BoneNames.json` in the Dalamud configuration directory for AAA, then reload the plugin. The usual Chinese launcher path is `%APPDATA%/XIVLauncherCN/pluginConfigs/TimelineRecorder`. Both files are optional. AAA falls back to available client names and original bone identifiers.
+公开版和上一版采用相同的资源处理。Legacy 纹身用通用图标，历史模型名、骨骼名和补充 VFX 路径表不随包分发。可选模型名称表和骨骼名称表可以放入 AAA 插件配置目录，默认在 `%APPDATA%/XIVLauncherCN/pluginConfigs/TimelineRecorder`。VFX 选择器使用 Brio 现有受支持的路径索引和当前客户端资源。
 
-- `ModelNameHints.json` accepts the existing AAA export format, with optional `Models`, `BattleNpcs`, and `Animations` arrays.
-- `BoneNames.json` maps bone identifiers to arrays of Chinese, English, and Japanese labels in that order. Missing values fall back to the original identifiers.
+Use Windows, .NET 10 and the Dalamud API 15 SDK that matches the CN 7.58 or 7.59 client. Set `AAA_DALAMUD_SDK` and give each build its own output directory. The resulting `build/AAA.dll` is the plugin entry. Keep the manifest, dependencies and resources with it.
+
+

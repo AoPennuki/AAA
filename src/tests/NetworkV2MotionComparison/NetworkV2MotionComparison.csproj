@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>AaaMirror.Client.Smoke</AssemblyName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UseFixedRelayReference)' == 'true'">
+    <DefineConstants>$(DefineConstants);FIXED_RELAY_REFERENCE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../mirror-client/AaaMirror.Client.csproj" />
+    <Compile Include="$(ComparisonInputs)/R40MotionBuffer.cs" />
+    <Compile Include="$(ComparisonInputs)/CgfSnapshotBuffer.cs" />
+    <Compile Include="$(ComparisonInputs)/CgfPoint.cs" />
+    <Compile Include="$(ComparisonInputs)/FixedRelayMotionBuffer.cs" Condition="'$(UseFixedRelayReference)' == 'true'" />
+  </ItemGroup>
+  <Target Name="RequireComparisonInputs" BeforeTargets="CoreCompile" Condition="'$(ComparisonInputs)' == ''">
+    <Error Text="Run tools/Test-MotionComparison.ps1 to supply the pinned comparison inputs." />
+  </Target>
+</Project>

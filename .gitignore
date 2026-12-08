@@ -1,10 +1,5 @@
-bin/
-obj/
-out/
+**/bin/
+**/obj/
+**/__pycache__/
+validation/
 artifacts/
-.vs/
-*.user
-*.suo
-*.log
-.env
-.env.*

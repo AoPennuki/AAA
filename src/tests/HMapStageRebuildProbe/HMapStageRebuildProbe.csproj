@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../LICENSES/MapStage/HMapSync-f624593/x6t1.debris-hide.txt" LogicalName="HMSync.x6t1.debris-hide.txt" />
+    <Reference Include="Lumina" HintPath="$(DalamudSdkPath)/Lumina.dll" />
+    <Reference Include="Lumina.Excel" HintPath="$(DalamudSdkPath)/Lumina.Excel.dll" />
+    <Compile Include="../../source/TimelineRecorder.Game.MapAdditionalContent/SceneAsset.cs" Link="SceneAsset.cs" />
+    <Compile Include="../../source/TimelineRecorder.Game.MapAdditionalContent/AdditionalContentLoader.cs" Link="AdditionalContentLoader.cs" />
+    <Compile Include="../../source/TimelineRecorder.Game.HMapStageRebuild/SolutionNineAftermath.cs" Link="SolutionNineAftermath.cs" />
+    <Compile Include="../../source/TimelineRecorder.Game.HMapStageRebuild/HmsDressingTransforms.cs" Link="HmsDressingTransforms.cs" />
+    <Compile Include="../../source/TimelineRecorder.Game.HMapStageRebuild/HmsSceneLoadPlan.cs" Link="HmsSceneLoadPlan.cs" />
+    <Compile Include="../../source/TimelineRecorder.Game.HMapStageRebuild/ColdStageLayoutProof.cs" Link="ColdStageLayoutProof.cs" />
+    <Compile Include="../../source/TimelineRecorder.Game/DutyLayerEvidence.cs" Link="DutyLayerEvidence.cs" />
+  </ItemGroup>
+</Project>

@@ -1,51 +1,33 @@
-# AAA 3.0.5.0 R39
+# AAA-造物主
 
-[简体中文](README.zh-CN.md)
+**3.0.6.4 R41 完整版预览** · 《最终幻想 XIV》国服游戏内导演、动画与联机创作工具。
 
-AAA is an animation, actor editing, camera control, and in-game filmmaking tool for Final Fantasy XIV. `v3.0.5.0-R39` is the first public preview and targets the Chinese client 7.58 with Dalamud API 15.
+AAA 提供自由相机、镜头和演员时间轴、骨骼与外观编辑、世界物体与家具、天气与环境编辑、自由世界和联机房间。完整说明见[功能与验收状态](docs/AAA-FULL-OVERVIEW.md)。
 
-## Features
+## 安装
 
-- Director workspace and timeline, with actor animation, recording, and playback.
-- Bone posing, FK, IK, facial expressions, gaze, and actor editing.
-- Free camera, camera keyframes, and camera moves.
-- World objects, furniture, lighting, and project save and load.
+### 国服 7.59 · 卫月 API 15
 
-## Framework support
+打开 `/xlsettings` →「测试版功能」→「自定义插件仓库」，加入下面的地址，勾选并保存。打开插件安装器，搜索「AAA」或「造物主」。安装启用后，输入 `/aaa` 打开主界面。
 
-| Component | R39 public preview |
-| --- | --- |
-| Game client | Final Fantasy XIV China 7.58 |
-| Plugin framework | Dalamud API 15 for the Chinese client |
-| Building from source | Windows, .NET 10 SDK, and the CN Dalamud SDK. The release was built with Hooks 15.0.4.0. See [BUILD.md](BUILD.md). |
+```text
+https://raw.githubusercontent.com/AoPennuki/AAA/main/repo.json
+```
 
-## Installation
+### 国服 7.58 / 7.59 · 手动安装
 
-### Dalamud custom repository
+从 [3.0.6.4 发布页](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.4-R41) 下载对应客户端的 `CN758-QA.zip` 或 `CN759-QA.zip`，完整解压，再将根目录 `AAA.dll` 加入卫月开发插件。切换安装方式前先停用旧入口，避免同一客户端加载两份 AAA。
 
-1. Enter `/xlsettings` in chat and open **Experimental**.
-2. Under **Custom Plugin Repositories**, add the AAA repository below, enable it, and save your settings.
+自由世界切图与返场、双端游戏画面和 240 原生单位场景实测均为 **NOT RUN**。普通跳跃的空中水平倍率仍未解决。[当前验收记录](delivery/AAA-FULL-RELEASE-QA.md)
 
-   ```text
-   https://raw.githubusercontent.com/AoPennuki/AAA/main/repo.json
-   ```
+## 历史版本
 
-3. Open **Dalamud Plugins**, search for **AAA**, and select **Install**. After enabling the plugin, enter `/aaa` in chat to open it.
+| 版本 | 源码 | 下载 |
+| --- | --- | --- |
+| R40 3.0.6.3 | [源码预览](https://github.com/AoPennuki/AAA/tree/release/3.0.6.3) | 源码标签 |
+| R40 3.0.6.2 | [历史分支](https://github.com/AoPennuki/AAA/tree/release/3.0.6.2) | [发布包](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.2-R40) |
+| R40 3.0.5.3 | [历史分支](https://github.com/AoPennuki/AAA/tree/release/r40-3.0.5.3) | [发布包](https://github.com/AoPennuki/AAA/releases/tag/v3.0.5.3-R40) |
+| R40 3.0.5.1 | [历史分支](https://github.com/AoPennuki/AAA/tree/release/r40-3.0.5.1) · [断线保留修订](https://github.com/AoPennuki/AAA/tree/release/r40-3.0.5.1-room-retain) | [发布包](https://github.com/AoPennuki/AAA/releases/tag/v3.0.5.1-R40) · [断线保留修订](https://github.com/AoPennuki/AAA/releases/tag/v3.0.5.1-R40-room-retain) |
+| R39 3.0.5.0 | [历史分支](https://github.com/AoPennuki/AAA/tree/history/r39-3.0.5.0) | [发布包](https://github.com/AoPennuki/AAA/releases/tag/v3.0.5.0-R39) |
 
-If you previously added AAA under **Dev Plugin Locations**, remove that entry before switching to the repository installation. [Dalamud custom repository documentation](https://dalamud.dev/plugin-publishing/custom-repositories/)
-
-### Manual installation
-
-1. Download the runtime ZIP and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/AoPennuki/AAA/releases/tag/v3.0.5.0-R39). Run `Get-FileHash -Algorithm SHA256 -LiteralPath .\AAA-v3.0.5.0-R39-RUNTIME.zip` in PowerShell and compare the hash.
-2. Extract the entire runtime ZIP to a permanent folder. Keep `AAA.dll`, `AAA.json`, the dependency DLLs, and `images/` in their original relative locations.
-3. In Dalamud, enter `/xlsettings`, open the experimental settings, and add the extracted `AAA.dll` to the dev plugin locations. Enable AAA in the plugin list and enter `/aaa` to open it. Menu names depend on the client language. See the [Dalamud dev plugin path instructions](https://dalamud.dev/news/#legacy-devplugins-directory-support-removed).
-
-## Known issues
-
-- Map replacement and stages, multiplayer and actor mirroring, and AAA VFX creation and timeline editing are temporarily unavailable. Existing project VFX data is retained. Experimental features are planned to return in future updates.
-- The public build uses available client model and animation names, original bone names, and a generic Legacy tattoo icon. See [BUILD.md](BUILD.md) for optional local name tables.
-- The Release build passed with 0 errors and 530 warnings. The offline distribution probe passed. It covered the plugin entry point, the exclusion of maps and mirroring, release resources, local reference fallback, viewport path defaults, and bulk toggle behavior. This exact DLL has yet to undergo in-game acceptance testing on the Chinese client. See [QA.md](QA.md).
-
-## License and provenance
-
-AAA is licensed under GPL-3.0. Third-party components are subject to their respective licenses. See [LICENSE](LICENSE), [LICENSES](LICENSES), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [THIRD_PARTY_DELTA.md](THIRD_PARTY_DELTA.md).
+[构建说明](BUILD.md) · [项目许可证](LICENSE) · [第三方来源、声明与许可](src/THIRD_PARTY_NOTICES.md)

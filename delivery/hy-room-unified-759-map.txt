@@ -1,0 +1,11 @@
+PASS Inn native LVB 177
+PASS CityArea native LVB 128
+PASS Raid2 native LVB 195
+PASS QuestBattle2 native LVB 403
+PASS duty 151: optional preset, layout mismatch advisory, and missing local resource
+PASS 1134 CN 7.59 layouts; 30 stages on 5 maps
+665 maps have no catalogued spawn
+STATIC map 1073: 37 referenced LayerSets, 0 festival layers in bg/planmap
+STATIC map 1186: 16 referenced LayerSets, 0 festival layers in bg/planmap
+STATIC map 1213: 16 referenced LayerSets, 0 festival layers in bg/planmap
+Native Scene A/B/revert and on-screen evidence: NOT RUN

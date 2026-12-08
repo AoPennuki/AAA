@@ -1,30 +1,22 @@
 [
   {
     "Author": "AoPennuki",
-    "Name": "AAA - 动画批发",
-    "Punchline": "Animation, actor editing, and cinematography for FFXIV.",
-    "Description": "First public preview for FFXIV China 7.58 and Dalamud API 15.",
+    "Name": "AAA-造物主",
+    "Punchline": "游戏内分镜与动画时间轴 / In-game shot and animation timeline",
+    "Description": "AAA 3.0.6.4 R41 完整版预览，国服 7.59 / Dalamud API 15。7.58 手动包见发布页。",
     "InternalName": "TimelineRecorder",
-    "AssemblyVersion": "3.0.5.0",
-    "ApplicableVersion": "2026.11.03.0000.0000",
+    "AssemblyVersion": "3.0.6.4",
+    "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "EffectiveApiLevel": 15,
-    "Tags": [
-      "相机",
-      "时间轴",
-      "关键帧",
-      "动画",
-      "导演",
-      "CN",
-      "EN"
-    ],
+    "Tags": ["相机", "时间轴", "关键帧", "动画", "导演", "CN", "EN"],
     "RepoUrl": "https://github.com/AoPennuki/AAA",
     "_cn": true,
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1795877022,
-    "DownloadLinkInstall": "https://github.com/AoPennuki/AAA/releases/download/v3.0.5.0-R39/AAA-v3.0.5.0-R39-DALAMUD.zip",
-    "DownloadLinkUpdate": "https://github.com/AoPennuki/AAA/releases/download/v3.0.5.0-R39/AAA-v3.0.5.0-R39-DALAMUD.zip",
-    "IconUrl": "https://raw.githubusercontent.com/AoPennuki/AAA/v3.0.5.0-R39/source/images/icon.png"
+    "LastUpdate": 1796749222,
+    "DownloadLinkInstall": "https://github.com/AoPennuki/AAA/releases/download/v3.0.6.4-R41/AAA-v3.0.6.4-R41-CN759-DALAMUD.zip",
+    "DownloadLinkUpdate": "https://github.com/AoPennuki/AAA/releases/download/v3.0.6.4-R41/AAA-v3.0.6.4-R41-CN759-DALAMUD.zip",
+    "IconUrl": "https://raw.githubusercontent.com/AoPennuki/AAA/v3.0.6.4-R41/src/source/images/icon.png"
   }
 ]

@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>TimelineRecorder</AssemblyName>
+    <AssemblyName Condition="'$(AaaRootDll)' == 'true'">AAA</AssemblyName>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <TargetFramework>net10.0-windows7.0</TargetFramework>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LangVersion>14.0</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
+  </PropertyGroup>
+  <PropertyGroup>
+    <RootNamespace />
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="TimelineRecorder.Game.Hyperborea/native-territories.json.gz" LogicalName="AAA.Hyperborea.Maps" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The previous local battle-prop preview stays in the isolation archive only. -->
+    <Compile Remove="TimelineRecorder.Game.MapAdditionalContent/*.cs" />
+    <Compile Include="TimelineRecorder.Game.MapAdditionalContent/SceneAsset.cs" />
+    <Compile Remove="TimelineRecorder.Ui/DirectorPropertiesPanel.MapAdditionalContent.cs" />
+    <Compile Remove="TimelineRecorder.Game.HMapStageRebuild/MapRebuildRuntime.cs;TimelineRecorder.Game.HMapStageRebuild/MapAftermathQa.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="TimelineRecorder.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TimelineRecorder.json" TargetPath="AAA.json" Condition="'$(AaaRootDll)' == 'true'" />
+    <None Update="images/icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Remove="TimelineRecorder.Assets.kofi_symbol.png" />
+    <EmbeddedResource Include="TimelineRecorder.Assets.kofi_symbol.png" LogicalName="TimelineRecorder.Assets.kofi_symbol.png" />
+    <EmbeddedResource Include="Brio.Upstream/Images/IconBorder.png" LogicalName="Brio.Images.IconBorder.png" />
+    <EmbeddedResource Include="Brio.Upstream/Images/ActionTimeline.png" LogicalName="Brio.Images.ActionTimeline.png" />
+    <EmbeddedResource Include="Brio.Upstream/Images/Weather.png" LogicalName="Brio.Images.Weather.png" />
+    <EmbeddedResource Include="Brio.Upstream/Images/*.png" Exclude="Brio.Upstream/Images/IconBorder.png;Brio.Upstream/Images/ActionTimeline.png;Brio.Upstream/Images/Weather.png" LogicalName="Brio.Images.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Brio.Upstream/Data/Props.json" LogicalName="Brio.Data.Props.json" />
+    <EmbeddedResource Include="Brio.Upstream/Data/EvercoldCharacterAssets.cn758.json" LogicalName="Brio.Data.EvercoldCharacterAssets.cn758.json" />
+    <EmbeddedResource Include="Brio.Upstream/Data/NpcNames.json" LogicalName="Brio.Data.NpcNames.json" />
+    <EmbeddedResource Include="TimelineRecorder.Assets/KtisisExpressions758.json" LogicalName="AAA.KtisisExpressions758.json" />
+    <EmbeddedResource Include="Brio.Upstream/Data/WorldObjectPaths.json.gz" LogicalName="Brio.Data.WorldObjectPaths.json.gz" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(MirrorRelayConfig)" LogicalName="AAA.MirrorRelayEndpoint" Condition="'$(MirrorRelayConfig)' != ''" />
+    <EmbeddedResource Include="../../relay-endpoint.txt" LogicalName="AAA.MirrorRelayEndpoint" Condition="'$(MirrorRelayConfig)' == ''" />
+    <EmbeddedResource Include="$(MirrorRoomSignalConfig)" LogicalName="AAA.MirrorRoomSignalEndpoint"
+      Condition="'$(MirrorRoomSignalConfig)' != ''" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <ProjectReference Include="../mirror-client/AaaMirror.Client.csproj" />
+    <ProjectReference Include="../mirror-star/AaaMirror.Star.csproj" />
+    <ProjectReference Include="../third-party/ktisis/Ktisis/Ktisis.csproj" Aliases="AaaKtisis"
+      AdditionalProperties="DalamudLibPath=$(DalamudSdkPath)/" />
+    <Compile Include="../mirror-aaa/*.cs" Link="TimelineRecorder.Mirror.Aaa/%(Filename)%(Extension)" />
+    <Reference Include="Dalamud">
+      <HintPath>$(DalamudSdkPath)/Dalamud.dll</HintPath>
+    </Reference>
+    <Reference Include="Dalamud.Bindings.ImGui">
+      <HintPath>$(DalamudSdkPath)/Dalamud.Bindings.ImGui.dll</HintPath>
+    </Reference>
+    <Reference Include="Dalamud.Bindings.ImPlot">
+      <HintPath>$(DalamudSdkPath)/Dalamud.Bindings.ImPlot.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Dalamud.Bindings.ImGuizmo">
+      <HintPath>$(DalamudSdkPath)/Dalamud.Bindings.ImGuizmo.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="FFXIVClientStructs">
+      <HintPath>$(DalamudSdkPath)/FFXIVClientStructs.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <Import Project="HMapSync.Integration.targets" />
+</Project>

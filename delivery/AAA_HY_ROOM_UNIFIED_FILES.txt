@@ -1,0 +1,17 @@
+M  src/source/TimelineRecorder.Game.Hyperborea/HyMotion.cs
+M  src/source/TimelineRecorder.Game.Hyperborea/HyWorldRuntime.DutyEffects.cs
+M  src/source/TimelineRecorder.Game.Hyperborea/HyWorldRuntime.DutyFilter.cs
+M  src/source/TimelineRecorder.Game.Hyperborea/HyWorldRuntime.RoomDuty.cs
+M  src/source/TimelineRecorder.Game.Hyperborea/HyWorldRuntime.cs
+M  src/source/TimelineRecorder.Game/LocalGameTransport.cs
+M  src/source/TimelineRecorder.Game/MirrorLoadedLayout.cs
+M  src/source/TimelineRecorder.Mirror/AaaMirrorRuntime.Duty.cs
+M  src/source/TimelineRecorder.Mirror/AaaMirrorRuntime.LiveObjects.cs
+M  src/source/TimelineRecorder.Mirror/AaaMirrorRuntime.World.cs
+M  src/source/TimelineRecorder.Mirror/AaaMirrorRuntime.cs
+M  src/source/TimelineRecorder.Ui/DirectorPropertiesPanel.ActorMirror.cs
+M  src/source/TimelineRecorder.Ui/HyWorldPanel.cs
+M  src/source/TimelineRecorder/Plugin.cs
+M  src/tests/MirrorPlaybackProbe/RoomNativeTargetProbe.cs
+M  src/tests/R39InteractionProbe/HyActionProbe.cs
+D  src/source/TimelineRecorder.Game.Hyperborea/HySceneIsolation.cs

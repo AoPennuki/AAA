@@ -1,0 +1,91 @@
+PASS SDK projection clears native targetability without changing draw readiness
+PASS SDK effect table and projection enforce group, slot identity and reversible catalog states
+PASS SDK reads the active layout VFX descriptor and excludes a stopped scheduler
+PASS SDK observes world-root VFX jobs, excludes layout and AAA ownership, and retires absent objects
+PASS SDK retains a 20 ms observation between publication frames with bounded source history
+PASS SDK layout VFX payload preserves transforms and rejects aliasing and invalid resources
+PASS SDK scheduler payload requires a valid onset age and remains independent of the layout channel
+PASS SDK moves an existing room VFX, replaces a new job and unloads a finished snapshot
+PASS SDK scheduler deduplication is one-to-one and requires compatible onset and placement
+PASS SDK short effects wait for renderer readiness, play once, and stop at the observed duration
+PASS SDK completed effects respect join and reconnect baselines, native matches and prior active playback
+PASS SDK phase reads only stable native values and projects reversible catalog weather and music
+PASS structural selector requires unique scoped LVB rows and positive distinguishing scenery
+PASS duty filter decisions retain the original raw selector and require matching scenery readback
+PASS host opened room
+PASS both sides see the other local player
+Negotiated extended duty capacity: False
+PASS host label uses the native player name instead of the synthetic Host identity
+PASS both clients apply independent live weather and time edits to the same scene
+PASS releasing shared weather leaves the independent time channel active
+PASS discovered environment is ignored outside a duty
+PASS host discovers the duty; matching game player keeps its original model and a missing NPC gets a replica
+PASS no NPC replica over a matching native actor and no guest environment publisher
+PASS host publishes a loaded duty player despite a same-name, same-ID actor from a different world
+PASS native duty player with exact entity and world suppresses the corresponding mirror
+PASS a duty player mirror returns when the local native match disappears
+PASS the player's direct AAA feed replaces host observation
+PASS the room handoff never presents two replicas
+PASS host resumes duty observation after the direct publisher leaves
+NOT RUN the relay did not negotiate the extended duty actor capacity
+PASS buffered host mechanism state arrives while its existing native actor suppresses the replica
+PASS next mechanism state is received without respawning the host
+PASS changed native weather and soundtrack reach the presenter on the buffered source clock
+PASS the viewer's explicit weather takes precedence while the phase remains available
+PASS releasing explicit weather returns control to the observed phase
+PASS independent late viewer joins without changing its layout
+PASS own preview retains its original layout
+PASS guest sees the host's duty offer while remaining in a different scene
+PASS spectator offer rejects conflicting native layouts, rooms and content while accepting another phase
+PASS independent CFC-zero viewer receives host motion, enemy and current mechanism state
+PASS after following the host into a duty area, the ordinary member can publish a time edit
+PASS host actor, separately delivered enemy and scene mechanisms use the exact same source cursor
+PASS the spectator can select the local actor while the host hides the projection
+PASS a matching spectator can show the host its flight and animation on an AAA-only projection
+PASS the host can select the projection in AAA and the actor uses local-only selection
+PASS a manual viewer action animates only the projection and leaves A's mechanism state intact
+PASS buffered snapshots independently present one missing layout placement and one missing scheduler effect
+PASS a short scheduler effect sent only as a completed observation reaches the established viewer
+PASS the observed VFX interval ends after renderer readiness without removing other effects
+PASS ambiguous structural transition withholds actors and placements while world-space scheduler effects continue
+PASS the host retires B's projection while B is still in the previous phase
+PASS a confirmed source layer requests local load before admitting playback
+PASS a change in active scenery reacquires the match while both raw filter values stay zero
+PASS the projection resumes when B's local scene reaches A's phase
+PASS hiding the spectator projection removes it and leaves the host replay running
+PASS a proven explicit local layout accepts the same host stage despite a different raw selector
+PASS different confirmed layers cannot share actors or mechanisms even on the same raw layout
+PASS matching evidence restores the spectator's actors
+PASS a different local resource retires transient actors and mechanisms
+PASS returning to the matching independent layout reacquires the source
+PASS a stale spectator room token cannot keep actors, mechanics or effects alive
+PASS a stage with no native effect table still sends its weather and music
+PASS the earlier mechanism and atmosphere return after another stage
+PASS when the matching native objects disappear, bind a new local mirror for each role
+PASS original player, NPC and enemy classifications survive room replica creation
+PASS training dummy is excluded in the duty scan and in the actor workspace
+PASS explicit workspace sharing replaces the automatic source without retaining a duplicate
+PASS selection is deduplicated and does not grant control of the live native actor
+PASS a compatible layout phase change refreshes the same duty role and keeps one host carrier
+PASS same-name source actors retain separate room IDs and replicas
+PASS remote head, eye and torso gaze resolves to the real local player with self mirror off
+PASS live head, eyes and torso coordinates reach the peer without timeline playback
+PASS selected mirror's gaze panel reads all three received live channels
+PASS gaze to a selected monster resolves to the recipient's corresponding mirror
+PASS shared battle NPC has a native VFX observer
+PASS native VFX without an animation ID reaches the guest's copied actor and starts playback
+PASS single-target VFX resolves to the recipient replica's different ID
+PASS known missing VFX is skipped without blocking a later valid effect
+PASS missing native effect target does not retarget the caster
+PASS the same VFX on another role retains its own instance
+PASS v3 carries native start time for self and linked effects without treating linked effects as self attachments
+PASS ending one effect leaves the same asset on the other role playing
+PASS the second instance ends independently
+PASS fast recipient-only impact is presented even when its caster is not shared and start/stop are already queued
+PASS an impact that already ended waits for the recipient role and uses its exact replica
+PASS the reused game slot is bound to a different room actor
+PASS a delayed hit cannot attach to a different source actor reusing the slot or game ID
+PASS despawn removes only the exact enemy replica and leaves the same-name actor
+PASS leaving the duty releases automatic replicas despite keep-on-disconnect settings
+PASS gaze to an unshared NPC reaches the mirror as world coordinates
+PASS exiting the host duty clears its buffered mechanisms and atmosphere

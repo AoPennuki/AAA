@@ -1,0 +1,18 @@
+{
+  "publicWssR40": {
+    "status": "NOT RUN",
+    "report": "delivery/CN758_CN759_PARITY_QA.zh-CN.md"
+  },
+  "assemblyVersion": "3.0.6.4",
+  "gameLive": "NOT RUN",
+  "supportingFiles": [
+    "delivery/NATIVE_DUTY_REPLAY_QA.zh-CN.md",
+    "tools/Stream-NativeDutyReplay.py"
+  ],
+  "client": "7.59",
+  "build": "PASS",
+  "crossSdkHosts": "PASS (local relay, simulated game drivers, both orientations)",
+  "dllSha256": "C03DBF65D104B280BC2A66B797697C89211AB9CC4F82CE8BBA5B6B389B93510D",
+  "sdkAndLocalAssets": "PASS",
+  "nativeInterfacesStatic": "PASS"
+}

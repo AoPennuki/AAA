@@ -1,0 +1,8 @@
+PASS the local-action transport guard rejects missing and initialized network state.
+PASS Windows TCP table reads an actual loopback test connection.
+PASS game-default speed multipliers and finite limits.
+PASS double-tap window and camera-relative 3D ghost movement.
+PASS shared gaze switches to verified coordinates when a room role is unavailable.
+PASS 370 named mount/model links and 10 jump/riding timeline assets in CN 7.59.
+PASS SDK fixture separates logical/render transforms and checks exact local mount identity and readiness.
+PASS editable root and normal mount frames, old QA data and actor root/animation/effects round-trip without a HY marker.
