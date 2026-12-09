@@ -50,6 +50,7 @@ internal static class AaaMirrorFrameInterpolation
             Eyes = BlendEyes(before.Eyes, after.Eyes, amount),
             HeadRotation = before.HeadRotation is { } head && after.HeadRotation is { } nextHead
                 ? BlendRotation(head, nextHead, amount) : before.HeadRotation,
+            RenderedGaze = BlendRenderedGaze(before.RenderedGaze, after.RenderedGaze, amount),
             Gaze = BlendGaze(before.Gaze, after.Gaze, amount)
         };
     }
@@ -101,6 +102,19 @@ internal static class AaaMirrorFrameInterpolation
         return new() { Id = a.Id, Time = a.Time, Tracking = a.Tracking, ManualOpening = a.ManualOpening,
             TrackingIntensity = a.TrackingIntensity is { } x && b.TrackingIntensity is { } y ? Lerp(x, y, t) : a.TrackingIntensity,
             LeftOpening = Lerp(a.LeftOpening, b.LeftOpening, t), RightOpening = Lerp(a.RightOpening, b.RightOpening, t) };
+    }
+
+    private static IReadOnlyList<ActorRenderedGaze> BlendRenderedGaze(
+        IReadOnlyList<ActorRenderedGaze> before, IReadOnlyList<ActorRenderedGaze> after, float t)
+    {
+        if (before.Count == 0 || after.Count == 0) return before;
+        return before.Select(value =>
+        {
+            foreach (var next in after)
+                if (next.Joint == value.Joint)
+                    return value with { Rotation = BlendRotation(value.Rotation, next.Rotation, t) };
+            return value;
+        }).ToArray();
     }
 
     private static IReadOnlyList<ActorGazeKeyframe> BlendGaze(

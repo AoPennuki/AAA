@@ -242,8 +242,8 @@ public sealed partial class TimelineController
         internal bool HasBinding => ActorResolver.IsLiveId(binding.GameObjectId) || ActorResolver.IsLiveId(binding.EntityId) ||
             !string.IsNullOrWhiteSpace(binding.ObjectKind);
 
-        internal Quaternion? ReadHeadRotation() =>
-            editor.boneDriver?.TryReadHeadRotation(binding, out var head, out _) == true ? head : null;
+        internal Quaternion? ReadRenderedGaze(ActorRenderedGazeJoint joint) =>
+            editor.boneDriver?.TryReadRenderedGaze(binding, joint, out _, out var rotation, out _) == true ? rotation : null;
 
         internal bool TryReadGazePoint(ulong target, out Vector3 position)
         {

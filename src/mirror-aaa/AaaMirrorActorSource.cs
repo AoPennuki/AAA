@@ -142,11 +142,15 @@ public sealed class AaaMirrorActorSource : IDisposable
     {
         frame = null;
         if (!input.TryRead(out var sample, allowMissingAnimation, animation, animationSampled)) return false;
-        Quaternion? headRotation = input.ReadHeadRotation();
+        Quaternion? headRotation = input.ReadRenderedGaze(ActorRenderedGazeJoint.Head);
+        var renderedGaze = CaptureRenderedGaze();
+        uint renderedChannels = headRotation.HasValue ? 1u << (int)ActorGazeChannel.Head : 0;
+        foreach (var rotation in renderedGaze) renderedChannels |= ActorRenderedGaze.ChannelMask(rotation.Joint);
         var effects = new AaaLiveEffects(sample.Visible, sample.Parameters, sample.Weapons, sample.Eyes,
-            CaptureGaze(sample.Gaze, headRotation.HasValue))
+            CaptureGaze(sample.Gaze, renderedChannels))
         {
             HeadRotation = headRotation,
+            RenderedGaze = renderedGaze.Count == 0 ? null : renderedGaze,
             ActiveVfx = readActiveVfx?.Invoke(),
             MountId = sample.MountId,
             Mount = sample.Mount,
@@ -179,23 +183,43 @@ public sealed class AaaMirrorActorSource : IDisposable
         return true;
     }
 
-    private IReadOnlyList<AaaGaze> CaptureGaze(ActorGazePose? pose, bool hasHeadRotation)
+    private IReadOnlyList<ActorRenderedGaze> CaptureRenderedGaze()
+    {
+        var rotations = new List<ActorRenderedGaze>(5);
+        AddSpine(ActorRenderedGazeJoint.LowerSpine);
+        AddSpine(ActorRenderedGazeJoint.MiddleSpine);
+        AddSpine(ActorRenderedGazeJoint.UpperSpine);
+        if (input.ReadRenderedGaze(ActorRenderedGazeJoint.LeftEye) is { } left &&
+            input.ReadRenderedGaze(ActorRenderedGazeJoint.RightEye) is { } right)
+        {
+            rotations.Add(new(ActorRenderedGazeJoint.LeftEye, left));
+            rotations.Add(new(ActorRenderedGazeJoint.RightEye, right));
+        }
+        return rotations;
+
+        void AddSpine(ActorRenderedGazeJoint joint)
+        {
+            if (input.ReadRenderedGaze(joint) is { } rotation) rotations.Add(new(joint, rotation));
+        }
+    }
+
+    private IReadOnlyList<AaaGaze> CaptureGaze(ActorGazePose? pose, uint renderedChannels)
     {
         if (pose == null) return [];
         var channels = new List<AaaGaze>(3);
         Add(ActorGazeChannel.Torso, pose.TorsoEnabled, pose.TorsoTarget, pose.TorsoNativeMode, pose.TorsoNativeTargetId,
             pose.TorsoFollowCamera);
-        if (!hasHeadRotation)
-            Add(ActorGazeChannel.Head, pose.HeadEnabled, pose.HeadTarget, pose.HeadNativeMode, pose.HeadNativeTargetId,
-                pose.HeadFollowCamera);
+        Add(ActorGazeChannel.Head, pose.HeadEnabled, pose.HeadTarget, pose.HeadNativeMode, pose.HeadNativeTargetId,
+            pose.HeadFollowCamera);
         Add(ActorGazeChannel.Eyes, pose.EyesEnabled, pose.EyesTarget, pose.EyesNativeMode, pose.EyesNativeTargetId,
             pose.EyesFollowCamera);
         return channels;
 
         void Add(ActorGazeChannel channel, bool enabled, Vector3 position, uint? mode, ulong target, bool followsCamera)
         {
-            if ((pose.Channels & (1u << (int)channel)) == 0 || !AaaMirrorPayloads.Finite(position, 100_000) || mode > 3)
-                return;
+            uint bit = 1u << (int)channel;
+            if ((pose.Channels & bit) == 0 || (renderedChannels & bit) != 0 ||
+                !AaaMirrorPayloads.Finite(position, 100_000) || mode > 3) return;
             if (followsCamera) mode = 3;
             Guid? role = mode == 1 && target != 0 && resolveGazeRole(target) is { } known && known != Guid.Empty
                 ? known : null;

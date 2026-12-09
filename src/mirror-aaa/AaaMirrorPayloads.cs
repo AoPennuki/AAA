@@ -26,6 +26,8 @@ public sealed record AaaLiveEffects(bool Visible, IReadOnlyList<ActorParameterKe
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Quaternion? HeadRotation { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ActorRenderedGaze>? RenderedGaze { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AaaActiveVfx>? ActiveVfx { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AaaDirectorActor? DirectorActor { get; init; }
@@ -68,11 +70,19 @@ public sealed record AaaMappedFrame(ActorRootKeyframe Root, IReadOnlyList<ActorA
     public bool BoneOffsets { get; init; }
     public IReadOnlyList<ActorFaceOverride> FaceControls { get; init; } = [];
     public Quaternion? HeadRotation { get; init; }
+    public IReadOnlyList<ActorRenderedGaze> RenderedGaze { get; init; } = [];
     public ushort? MountId { get; init; }
     internal ActorMountFrame? Mount { get; init; }
     public IReadOnlyList<AaaActiveVfx>? ActiveVfx { get; init; }
     public IReadOnlyList<ActorAnimationPhase> AnimationPhases { get; init; } = [];
     internal IReadOnlyList<AaaGaze> SharedGaze { get; init; } = [];
+
+    internal uint RenderedGazeMask()
+    {
+        uint mask = HeadRotation.HasValue ? 1u << (int)ActorGazeChannel.Head : 0;
+        foreach (var entry in RenderedGaze) mask |= ActorRenderedGaze.ChannelMask(entry.Joint);
+        return mask;
+    }
 }
 
 public static class AaaMirrorPayloads
@@ -213,6 +223,7 @@ public static class AaaMirrorPayloads
             BoneOffsets = frame.BoneOffsets, FaceControls = effects.FaceControls ?? [], ActiveVfx = effects.ActiveVfx, MountId = effects.MountId,
             Mount = effects.Mount is { IsValid: true } mount && effects.MountId == mount.Id ? mount : null,
             AnimationPhases = phases, SharedGaze = effects.Gaze, HeadRotation = effects.HeadRotation,
+            RenderedGaze = effects.RenderedGaze ?? [],
         };
     }
 
@@ -262,12 +273,19 @@ public static class AaaMirrorPayloads
         };
     }
 
-    public static bool TryApplyPose(TimelineController editor, TimelineActorEntity actor, AaaMappedFrame frame)
+    public static bool TryApplyPose(TimelineController editor, TimelineActorEntity actor, AaaMappedFrame frame) =>
+        TryApplyPose(editor, actor, frame, localGazeChannels: 0);
+
+    internal static bool TryApplyPose(TimelineController editor, TimelineActorEntity actor, AaaMappedFrame frame,
+        uint localGazeChannels)
     {
         if ((!frame.PoseMode || !frame.RigMatches) && (frame.Bones.Count != 0 || frame.IkTargets.Count != 0))
             throw Invalid("Bone edits require an active pose on a compatible rig.");
+        var rotations = frame.RenderedGaze.Where(item => (localGazeChannels & ActorRenderedGaze.ChannelMask(item.Joint)) == 0);
+        if (frame.HeadRotation is { } head && (localGazeChannels & (1u << (int)ActorGazeChannel.Head)) == 0)
+            rotations = rotations.Append(new(ActorRenderedGazeJoint.Head, head));
         return editor.TryApplyReceivedMirrorPose(actor, frame.Bones, frame.IkTargets, frame.BoneOffsets,
-            frame.FaceControls, frame.HeadRotation);
+            frame.FaceControls, rotations.ToArray());
     }
 
     public static MirrorActorCue AnimationCue(Guid role, long revision, string instance, ActorAnimationKeyframe key, bool start)
@@ -388,6 +406,12 @@ public static class AaaMirrorPayloads
                 gaze.FallbackPosition is { } point && !Finite(point, 100_000)) ||
             effects.Gaze.Select(gaze => gaze.Channel).Distinct().Count() != effects.Gaze.Count ||
             effects.HeadRotation is { } headRotation && headRotation.LengthSquared() is not (> .98f and < 1.02f) ||
+            effects.RenderedGaze is { } rotations && (rotations.Count > 5 ||
+                rotations.Any(item => !Enum.IsDefined(item.Joint) || item.Joint == ActorRenderedGazeJoint.Head ||
+                    item.Rotation.LengthSquared() is not (> .98f and < 1.02f)) ||
+                rotations.Select(item => item.Joint).Distinct().Count() != rotations.Count ||
+                rotations.Any(item => item.Joint == ActorRenderedGazeJoint.LeftEye) !=
+                rotations.Any(item => item.Joint == ActorRenderedGazeJoint.RightEye)) ||
             effects.FaceControls is { } face && (face.Count > FaceControlCount ||
                 face.Any(item => !item.IsValid()) || face.Select(item => item.Control).Distinct().Count() != face.Count) ||
             effects.ActiveVfx is { } vfx && (vfx.Any(item => item is null || item.Instance is not { Length: > 0 and <= 96 } ||

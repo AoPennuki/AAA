@@ -14,7 +14,7 @@ public sealed partial class TimelineController
         IReadOnlyList<ActorFaceOverride> FaceControls)
     {
         public FaceDraft? Face { get; set; }
-        internal ActorBonePreview? Head { get; init; }
+        internal ActorBonePreview[] RenderedGaze { get; init; } = [];
     }
     private readonly Dictionary<TimelineActorEntity, ReceivedMirrorPose> receivedMirrorPoses = new();
 
@@ -22,14 +22,14 @@ public sealed partial class TimelineController
     public bool TryApplyReceivedMirrorPose(TimelineActorEntity actor,
         IReadOnlyDictionary<ActorBoneId, ActorBoneAdjustment> bones, IReadOnlyDictionary<ActorBoneId, Vector3> positions,
         bool boneOffsets = false, IReadOnlyList<ActorFaceOverride>? faceControls = null) =>
-        TryApplyReceivedMirrorPose(actor, bones, positions, boneOffsets, faceControls, null);
+        TryApplyReceivedMirrorPose(actor, bones, positions, boneOffsets, faceControls, []);
 
     internal bool TryApplyReceivedMirrorPose(TimelineActorEntity actor,
         IReadOnlyDictionary<ActorBoneId, ActorBoneAdjustment> bones, IReadOnlyDictionary<ActorBoneId, Vector3> positions,
-        bool boneOffsets, IReadOnlyList<ActorFaceOverride>? faceControls, Quaternion? headRotation)
+        bool boneOffsets, IReadOnlyList<ActorFaceOverride>? faceControls, IReadOnlyList<ActorRenderedGaze> renderedGaze)
     {
         faceControls ??= [];
-        if (bones.Count == 0 && positions.Count == 0 && faceControls.Count == 0 && !headRotation.HasValue)
+        if (bones.Count == 0 && positions.Count == 0 && faceControls.Count == 0 && renderedGaze.Count == 0)
         {
             ClearReceivedMirrorPose(actor);
             return true;
@@ -42,7 +42,7 @@ public sealed partial class TimelineController
             return false;
         if (!remoteCarrier && !IsBoneEditInGPose && !AllowWorldBonePreview)
         {
-            if (faceControls.Count == 0 && !headRotation.HasValue)
+            if (faceControls.Count == 0 && renderedGaze.Count == 0)
             {
                 ClearReceivedMirrorPose(actor);
                 return bones.Count == 0 && positions.Count == 0;
@@ -97,20 +97,31 @@ public sealed partial class TimelineController
             }
         }
 
-        var headBone = BrioActorBoneDriver.HeadBone;
-        ActorBonePreview? head = null;
-        if (headRotation is { } rotation && ActorRootKeyframe.IsValidRotation(rotation) &&
-            !authored.ContainsKey(headBone) && boneDriver.TryReadHeadRotation(binding, out _, out var headRig))
+        var receivedGaze = new List<ActorBonePreview>(renderedGaze.Count);
+        bool leftEye = false, rightEye = false;
+        foreach (var sample in renderedGaze.OrderBy(value => value.Joint))
         {
-            var channel = new ActorBoneAdjustment(null, Quaternion.Normalize(rotation), null);
-            head = new ActorBonePreview(binding, headBone, channel, headRig, RenderedChannels: channel)
-            { ModelSpaceRotation = true };
+            if (!ActorRootKeyframe.IsValidRotation(sample.Rotation) ||
+                !boneDriver.TryReadRenderedGaze(binding, sample.Joint, out var bone, out _, out var rig) ||
+                authored.ContainsKey(bone)) continue;
+            var channel = new ActorBoneAdjustment(null, Quaternion.Normalize(sample.Rotation), null);
+            receivedGaze.Add(new ActorBonePreview(binding, bone, channel, rig, RenderedChannels: channel)
+            {
+                ModelSpaceRotation = ActorRenderedGaze.ChannelFor(sample.Joint) != ActorGazeChannel.Eyes,
+            });
+            leftEye |= sample.Joint == ActorRenderedGazeJoint.LeftEye;
+            rightEye |= sample.Joint == ActorRenderedGazeJoint.RightEye;
         }
+        // The rendered eye pair already includes the sender's eyeball controls.
+        if (leftEye && rightEye)
+            faceControls = faceControls.Where(item => !ActorFaceControls.IsEyeball(item.Control)).ToArray();
+        else if (leftEye || rightEye)
+            receivedGaze.RemoveAll(item => ActorFaceControls.IsEyeballBone(item.Bone));
 
         var prior = receivedMirrorPoses.GetValueOrDefault(actor);
         receivedMirrorPoses[actor] = new(binding, authored.Values.ToArray(), faceControls.ToArray())
         {
-            Head = head,
+            RenderedGaze = receivedGaze.ToArray(),
             Face = prior != null && SameSceneBinding(prior.Binding, binding) && prior.FaceControls.SequenceEqual(faceControls)
                 ? prior.Face : null
         };
@@ -172,8 +183,8 @@ public sealed partial class TimelineController
                 return;
             }
         }
-        if (mirror.Head is { } head && IsActorTrackEnabled(actor.Id, "gaze"))
-            preview.Add(head);
+        if (IsActorTrackEnabled(actor.Id, "gaze"))
+            preview.AddRange(mirror.RenderedGaze);
         var face = CurrentReceivedMirrorFace(actor, mirror);
         if (mirror.Channels.Length == 0)
         {
@@ -231,9 +242,9 @@ public sealed partial class TimelineController
                 continue;
             }
             if (!SameSceneBinding(actor.Binding, mirror.Binding) || !OwnsMirrorVirtualActor(actor)) continue;
-            if (mirror.Head is { } head && IsActorTrackEnabled(actor.Id, "gaze"))
+            if (mirror.RenderedGaze.Length != 0 && IsActorTrackEnabled(actor.Id, "gaze"))
             {
-                preview.Add(head);
+                preview.AddRange(mirror.RenderedGaze);
                 hasRemotePose = true;
             }
             if (CurrentReceivedMirrorFace(actor, mirror) is { } face)

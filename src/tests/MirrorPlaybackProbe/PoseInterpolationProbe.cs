@@ -20,15 +20,30 @@ internal static class PoseInterpolationProbe
 
         var headOrientation = Quaternion.CreateFromYawPitchRoll(.7f, .14f, -.11f);
         var destinationNeck = Quaternion.CreateFromYawPitchRoll(-.35f, .24f, .15f);
-        Require(BrioActorBoneDriver.TryConvertHeadRotation(headOrientation, destinationNeck, out var localHead) &&
+        Require(BrioActorBoneDriver.TryConvertModelRotation(headOrientation, destinationNeck, out var localHead) &&
             MathF.Abs(Quaternion.Dot(destinationNeck * localHead, headOrientation)) > .99999f &&
-            !BrioActorBoneDriver.TryConvertHeadRotation(headOrientation, default, out _),
+            !BrioActorBoneDriver.TryConvertModelRotation(headOrientation, default, out _),
             "model-space head output accounts for the receiver's neck orientation and rejects an invalid parent");
         var halfHead = AaaMirrorFrameInterpolation.Sample(before with { HeadRotation = Quaternion.Identity },
             after with { HeadRotation = headOrientation }, .5f);
         Require(halfHead.HeadRotation is { } blendedHead &&
             MathF.Abs(Quaternion.Dot(Quaternion.Slerp(Quaternion.Identity, headOrientation, .5f), blendedHead)) > .99999f,
             "head rotation interpolates independently of gaze targets and the pose rig");
+
+        var afterEyes = new ActorRenderedGaze[]
+        {
+            new(ActorRenderedGazeJoint.LeftEye, headOrientation),
+            new(ActorRenderedGazeJoint.RightEye, destinationNeck),
+        };
+        var known = before with { RenderedGaze = afterEyes.Select(item => item with { Rotation = Quaternion.Identity }).ToArray() };
+        var next = after with { RenderedGaze = afterEyes };
+        var mixed = AaaMirrorFrameInterpolation.Sample(known, next, .5f);
+        Require(mixed.RenderedGaze.Count == 2 && mixed.RenderedGaze.Zip(afterEyes, (a, b) => a.Joint == b.Joint &&
+            MathF.Abs(Quaternion.Dot(a.Rotation, Quaternion.Slerp(Quaternion.Identity, b.Rotation, .5f))) > .99999f).All(same => same),
+            "both eyeballs interpolate independently in their face rig");
+        Require(AaaMirrorFrameInterpolation.Sample(next, after, .5f).RenderedGaze.Count == 2 &&
+            AaaMirrorFrameInterpolation.Sample(next, after, 1).RenderedGaze.Count == 0,
+            "a missing rendered channel releases at its source sample boundary");
 
         var newSpace = after with { BoneOffsets = true };
         var justBefore = AaaMirrorFrameInterpolation.Sample(before, newSpace, .99f);

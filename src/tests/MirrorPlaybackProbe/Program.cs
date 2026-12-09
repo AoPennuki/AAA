@@ -640,23 +640,26 @@ internal sealed class TestGame
         }) : null),
         actorSpawnDriver: spawn ?? Stub<IActorSpawnDriver>(Spawn), appearanceDriver: appearance ?? Stub<IActorAppearanceDriver>(Appearance));
 
-    internal readonly Dictionary<ulong, Quaternion> LiveHeadRotations = new();
-    internal ActorBonePreview[] ReceivedHeadPose = [];
+    internal readonly Dictionary<(ulong Actor, ActorRenderedGazeJoint Joint), Quaternion> LiveGazeRotations = new();
+    internal ActorBonePreview[] ReceivedGazePose = [];
 
-    internal void AttachHeadRotationFixture(TimelineController editor) => editor.AttachActorBoneDriver(
+    internal void AttachRenderedGazeFixture(TimelineController editor) => editor.AttachActorBoneDriver(
         Stub<IActorBoneDriver>((method, args) =>
         {
             switch (method.Name)
             {
-                case nameof(IActorBoneDriver.TryReadHeadRotation):
-                    if (!LiveHeadRotations.TryGetValue(Id(args), out var rotation) && !owned.Contains(Id(args)))
+                case nameof(IActorBoneDriver.TryReadRenderedGaze):
+                    var joint = (ActorRenderedGazeJoint)args[1]!;
+                    if (!LiveGazeRotations.TryGetValue((Id(args), joint), out var rotation) && !owned.Contains(Id(args)))
                         return false;
-                    args[1] = rotation == default ? Quaternion.Identity : rotation;
-                    args[2] = new ActorBoneRigIdentity((nint)100, (nint)101) { Instance = 1 };
+                    int partial = ActorRenderedGaze.ChannelFor(joint) == ActorGazeChannel.Eyes ? 1 : 0;
+                    args[2] = new ActorBoneId(ActorRenderedGaze.BoneName(joint), partial, ActorBoneSlot.Character);
+                    args[3] = rotation == default ? Quaternion.Identity : rotation;
+                    args[4] = new ActorBoneRigIdentity((nint)100, (nint)(101 + partial)) { Instance = 1 };
                     return true;
                 case nameof(IActorBoneDriver.PublishWorldRemotePose):
                 case nameof(IActorBoneDriver.Publish):
-                    ReceivedHeadPose = (ActorBonePreview[])args[0]!;
+                    ReceivedGazePose = (ActorBonePreview[])args[0]!;
                     return null;
                 default:
                     return Default(method.ReturnType);
