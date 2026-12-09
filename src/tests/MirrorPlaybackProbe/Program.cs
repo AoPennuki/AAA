@@ -233,9 +233,9 @@ if (args is ["--room-actor-drag", var dragRelay])
     return;
 }
 
-if (args is ["--room-default-duty", var defaultDutyRelay])
+if (args is ["--room-default-duty" or "--room-current-area", var defaultDutyRelay])
 {
-    RoomNativeTargetProbe.RunDefaultDuty(new Uri(defaultDutyRelay));
+    RoomNativeTargetProbe.RunDefaultDuty(new Uri(defaultDutyRelay), currentAreaOnly: args[0] == "--room-current-area");
     return;
 }
 

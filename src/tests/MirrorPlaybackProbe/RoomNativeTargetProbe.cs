@@ -26,7 +26,7 @@ internal static class RoomNativeTargetProbe
         public void Dispose() { }
     }
 
-    internal static void RunDefaultDuty(Uri loopback)
+    internal static void RunDefaultDuty(Uri loopback, bool currentAreaOnly = false)
     {
         if (!loopback.IsLoopback) throw new ArgumentException("The regression requires a local relay.");
         const string city = "layout-v2:9C10000700000059:1:0:0";
@@ -96,15 +96,32 @@ internal static class RoomNativeTargetProbe
             guestLayout = wrongStage;
             duty = new(88, 12, 1);
             Wait(() => guest.Snapshot.AreaOffer is { Layout: originalDuty }, "host advertises duty as an ordinary area");
-            followed = guest.Snapshot.AreaOffer;
-            if (followed?.MatchLoadedLayout(wrongStage) != null ||
-                followed?.MatchLoadedLayout("layout-v2:9C10000500000058:1:0:13") != null)
-                throw new InvalidOperationException("Conflicting phase or content was accepted.");
-            Wait(() => b.SceneFrames.Count == 0, "wrong phase keeps native VFX out");
-            guestLayout = visitedDuty;
+            Wait(() => b.SceneFrames.Count == 0 && !HasBrioReplica(guestEditor, hostPlayer.Name),
+                "different phase releases both the old actor and scene VFX");
+            if (currentAreaOnly)
+            {
+                guestLayout = visitedDuty;
+                for (int frame = 0; frame < 90; ++frame)
+                {
+                    Tick();
+                    if (HasBrioReplica(guestEditor, hostPlayer.Name) || HasBrioReplica(guestEditor, boss.Name) ||
+                        b.SceneFrames.Count != 0) throw new InvalidOperationException("The current-area room rendered a mismatched layout.");
+                    Thread.Sleep(10);
+                }
+                Console.WriteLine("PASS a mismatched CfcId never renders the host, boss or scene effects");
+                guestLayout = originalDuty;
+            }
+            else
+            {
+                followed = guest.Snapshot.AreaOffer;
+                if (followed?.MatchLoadedLayout(wrongStage) != null ||
+                    followed?.MatchLoadedLayout("layout-v2:9C10000500000058:1:0:13") != null)
+                    throw new InvalidOperationException("Conflicting phase or content was accepted.");
+                guestLayout = visitedDuty;
+            }
             Wait(() => HasBrioReplica(guestEditor, boss.Name) &&
                 hostEditor.ActorWorkspaceEntries.Any(actor => actor.DisplayName == guestPlayer.Name) &&
-                b.SceneFrames.Count == 1, "same WSS room receives boss and VFX with local CfcId=0");
+                b.SceneFrames.Count == 1, "the same WSS room receives boss and VFX once the scopes match");
             var hostRoot = new Vector3(22, 2, 3);
             var guestRoot = new Vector3(26, 3, 4);
             var bossRoot = new Vector3(31, 4, 5);

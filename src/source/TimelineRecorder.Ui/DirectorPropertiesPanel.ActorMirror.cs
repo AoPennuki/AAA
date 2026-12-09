@@ -188,7 +188,6 @@ internal sealed partial class DirectorPropertiesPanel
                 mirrorCopiedRoomCode = mirrorClipboardFallback = null;
                 relay.Leave();
             }
-            if (!room.Hosting) window.HyWorld?.DrawRoomArea(relay, room);
             ImGui.TextUnformatted(UiText.T("在线成员", "Online Members", "オンラインメンバー"));
             bool autoClean = UiLayout.Current.AutoRemoveDespawnedRoomActors;
             if (ImGui.Checkbox(UiText.T("自动清除已消失的 NPC／敌人镜像", "Remove Despawned NPC and Enemy Mirrors", "消滅した NPC・敵のミラーを自動削除") + "###aaa_relay_remove_despawned", ref autoClean))
@@ -258,7 +257,6 @@ internal sealed partial class DirectorPropertiesPanel
         }
         ImGui.TextWrapped(room.Status);
         if (room.HasRoom) DrawRoomDirector(relay, room.Hosting);
-        window.HyWorld?.DrawNativeReplay();
         DrawRelayDiagnostics(relay, room);
     }
 

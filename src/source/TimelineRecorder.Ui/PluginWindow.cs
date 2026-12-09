@@ -217,7 +217,6 @@ public sealed class PluginWindow
 		bool environmentHovered = false;
 		environmentHovered = directorConsolePanel.DrawNativeTestsWindow();
 		environmentHovered |= HyWorld?.Draw(allowFloating: !visible || !studioMode) == true;
-		if (RelayMirror is { } relay) environmentHovered |= HyWorld?.DrawRoomAreaPrompt(relay) == true;
 		if (!visible)
 		{
 			directorMiniWindow.Draw();

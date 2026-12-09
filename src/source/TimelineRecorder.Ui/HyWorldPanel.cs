@@ -4,14 +4,11 @@ using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin.Services;
-using TimelineRecorder.Game;
 using TimelineRecorder.Game.Hyperborea;
-using TimelineRecorder.Mirror;
 
 namespace TimelineRecorder.Ui;
 
-internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMounts mounts, ITextureProvider textures,
-    NativeDutyReplay replay, Action<string> openReplay)
+internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMounts mounts, ITextureProvider textures)
 {
     private bool show;
     private bool openDocked;
@@ -24,73 +21,9 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
     private string? indexedMountSearch;
     private HyMountOption[] mountMatches = [];
     private HyMountOption? selectedMount;
-    private RoomAreaOffer? announcedArea;
-    private string replayPath = "";
 
     internal void Toggle() => show = !show;
     internal void OpenDocked() => openDocked = true;
-
-    internal void DrawNativeReplay()
-    {
-        if (!UiLayout.Header(UiText.T("本地原生回放", "Local Native Replay", "ローカルのネイティブリプレイ") +
-            "###aaa_native_duty_replay", initialOpen: false)) return;
-        ImGui.TextWrapped(UiText.T("仅支持本地任务回放中的同一份录像。房间实时观战尚未接通。",
-            "Choose the same recording as the local Duty Recorder session. Live room spectating is unavailable.",
-            "ローカルのコンテンツリプレイと同じ記録を選んでください。ルームのライブ観戦は未対応です。"));
-        ImGui.InputTextWithHint("##native_duty_replay_path", UiText.T("录像文件的完整路径",
-            "Full path to the replay file", "リプレイファイルのフルパス"), ref replayPath, 1024);
-        ImGui.BeginDisabled(string.IsNullOrWhiteSpace(replayPath));
-        if (ImGui.Button(UiText.T("打开本地录像", "Open Local Replay", "ローカルリプレイを開く") + "###aaa_open_replay"))
-            openReplay(replayPath);
-        ImGui.EndDisabled();
-        ImGui.SameLine();
-        if (ImGui.Button(UiText.T("停止增量读取", "Stop Feeding Replay", "追加データの読み込みを停止") + "###aaa_stop_replay"))
-            openReplay("off");
-        ImGui.TextWrapped(replay.Status);
-    }
-
-    internal void DrawRoomArea(AaaMirrorRuntime relay, AaaMirrorRuntime.View room)
-    {
-        string restore = UiText.T("恢复原生地图", "Return to Original Area", "元のエリアに戻る");
-        if (room.AreaOffer is not { } area || runtime.Catalog.Find(area.Territory) is not { } selected)
-        {
-            if (runtime.HasVisit && ImGui.Button(restore + "###aaa_room_return")) runtime.QueueReturn();
-            return;
-        }
-        ImGui.TextUnformatted(UiText.T($"房主所在区域 · {selected.Label}", $"Host Area · {selected.Label}",
-            $"ホストのエリア · {selected.Label}"));
-        if (selected.IsHousing) ImGui.TextWrapped(UiText.T("当前不支持加载房主的住宅实例。",
-            "The host's housing instance cannot be loaded here.", "ホストのハウジングインスタンスはここから読み込めません。"));
-        ImGui.BeginDisabled(selected.IsHousing || runtime.Busy);
-        if (ImGui.Button(UiText.T("前往房主区域", "Visit Host Area", "ホストのエリアに移動") + "###aaa_room_visit"))
-            runtime.QueueRoomArea(area, relay.ReadRoomAreaOffer);
-        ImGui.EndDisabled();
-        if (runtime.HasVisit)
-        {
-            UiLayout.SameLineIfButtonFits(UiLayout.ButtonLabelWidth(restore));
-            if (ImGui.Button(restore + "###aaa_room_return")) runtime.QueueReturn();
-        }
-        if (runtime.RoomAreaEntryError is { } error) ImGui.TextWrapped(error);
-    }
-
-    internal bool DrawRoomAreaPrompt(AaaMirrorRuntime relay)
-    {
-        var room = relay.Snapshot;
-        if (!room.HasRoom || room.Hosting) { announcedArea = null; return false; }
-        if (room.AreaOffer is not { } area ||
-            runtime.Catalog.Find(area.Territory) is not { IsHousing: false }) return false;
-        string popup = UiText.T("房主所在区域", "Host Area", "ホストのエリア") + "###aaa_room_area_prompt";
-        if (announcedArea == null || !area.SameArea(announcedArea.Value))
-        {
-            announcedArea = area;
-            ImGui.OpenPopup(popup);
-        }
-        if (!ImGui.BeginPopup(popup)) return false;
-        DrawRoomArea(relay, room);
-        if (ImGui.Button(UiText.T("关闭", "Close", "閉じる") + "###aaa_room_area_close")) ImGui.CloseCurrentPopup();
-        ImGui.EndPopup();
-        return true;
-    }
 
     internal void DrawDocked()
     {

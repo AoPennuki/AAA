@@ -568,13 +568,18 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             if (!localWriter && actors.TryGetValue(role.Id, out var existing) &&
                 session.Receiver.View.Actors.TryGetValue(role.Id, out var state))
             {
+                if (state.Profile.Data.GetProperty("layoutId").GetString() != roleLayout)
+                {
+                    RemoveRemoteActor(role.Id);
+                    nextImport.Remove(role.Id);
+                    importNotice = existing.DisplayName + " · 等待匹配地图";
+                    continue;
+                }
                 if (!session.Receiver.MatchesCarrierMode(state.Profile, existing))
                 {
                     RemoveRemoteActor(role.Id);
                     nextImport.Remove(role.Id);
                 }
-                else if (state.Profile.Data.GetProperty("layoutId").GetString() != roleLayout)
-                    importNotice = existing.DisplayName + " · 等待匹配地图";
             }
             if (!localWriter && (localRoleIds.Contains(role.Id) || !showOthers))
             {
