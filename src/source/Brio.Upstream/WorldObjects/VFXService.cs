@@ -27,7 +27,7 @@ public unsafe sealed class VFXService:IDisposable
         float duration, byte first, ushort second, byte third);
     private Hook<ActorCreateDelegate>? actorCreate;
     private Hook<ActorRemoveDelegate>? actorRemove;
-    private readonly NativeActorVfxCapture capture = new();
+    private readonly NativeActorVfxCapture capture;
     internal NativeMirrorAnimationVfx MirrorAnimationVfx { get; } = new();
     [ThreadStatic] private static bool aaaCreation;
     private readonly ISigScanner scanner;
@@ -36,9 +36,13 @@ public unsafe sealed class VFXService:IDisposable
     private readonly Dictionary<string,int> pathReferences=new(StringComparer.Ordinal);
     public event Action<nint>? NativeRemoved;
     public VFXService(ISigScanner scanner,IGameInteropProvider interop)
+        : this(scanner, interop, null) { }
+
+    internal VFXService(ISigScanner scanner, IGameInteropProvider interop, IPluginLog? log)
     {
-        this.interop=interop;
-        this.scanner=scanner;
+        this.interop = interop;
+        this.scanner = scanner;
+        capture = new(count => log?.Warning("AAA actor VFX capture missed {Count} starts during a burst.", count));
     }
 
     internal void InitializeEffects()

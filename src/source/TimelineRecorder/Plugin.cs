@@ -13,6 +13,7 @@ using TimelineRecorder.Game;
 using TimelineRecorder.Game.Camera.NativeControl;
 using TimelineRecorder.Recording;
 using TimelineRecorder.Mirror;
+using TimelineRecorder.Mirror.Aaa;
 using TimelineRecorder.Ui;
 
 namespace TimelineRecorder;
@@ -46,9 +47,9 @@ public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandMana
 
 internal sealed class PluginRuntime
 {
-	internal const string BuildVersion = "3.0.6.4";
+	internal const string BuildVersion = "3.0.6.5";
 	internal const string ProductName = "AAA-造物主";
-	internal const string DisplayVersion = "R40 · " + BuildVersion;
+	internal const string DisplayVersion = "R41 · " + BuildVersion;
 
 	internal static bool BoneEditingVisible => true;
 
@@ -225,29 +226,23 @@ internal sealed class PluginRuntime
 		var hyIsolation = new Game.Hyperborea.HySceneIsolation(sigScanner, gameInteropProvider, log);
 		hyWorld = new Game.Hyperborea.HyWorldRuntime(framework, clientState, objectTable, condition, dataManager,
 			sigScanner, log, PrepareHyMapLoad, new(gameInteropProvider), hyIsolation);
-		relayMirror.ApplyRoomDutyPhase = hyWorld.ApplyRoomDutyPhase;
+		relayMirror.ApplyRoomDutyEffects = hyWorld.ApplyRoomDutyEffects;
 		sceneObjectDriver.CanReadDetachedDutyScene = hyAccess.CanReadScene;
 		var roomDutyVfx = new RoomDutyVfxPlayback(sceneObjectDriver);
 		var roomSchedulerVfx = new RoomDutyVfxPlayback(sceneObjectDriver, scheduler: true);
-		var localDutyVfx = new NativeDutyWorldVfx();
-		var localSchedulerVfx = new NativeDutySchedulerVfx();
+		var publishedSceneVfx = new NativeSceneVfxCapture(sceneObjectDriver.ReadOwnedStaticVfxGraphics);
+		relayMirror.ReadPublishedSceneVfx = visit =>
+			publishedSceneVfx.Read(visit, AaaDutyVfx.Capacity, AaaDutyVfx.SchedulerCapacity);
+		var localSceneVfx = new NativeSceneVfxCapture(sceneObjectDriver.ReadOwnedStaticVfxGraphics);
 		relayMirror.ApplyRoomDutyVfx = (local, remote) =>
 		{
-			nint address = hyWorld.ReadRoomDutyVfxLayout(local, remote);
-			nint schedulerAddress = hyWorld.ReadRoomDutySchedulerLayout(local, remote);
-			bool readScheduler = schedulerAddress != 0;
-			if (!readScheduler) localSchedulerVfx.Reset();
-			var native = readScheduler || address != 0 && remote!.Effects.WorldVfx is { Length: > 0 }
-				? localDutyVfx.Read(readScheduler ? schedulerAddress : address, remote!.Effects.Visit, NativeDutyWorldVfx.LocalCapacity) : [];
-			var scheduler = readScheduler ? localSchedulerVfx.Read(schedulerAddress, remote!.Effects.Visit,
-				localDutyVfx.LayoutGraphics, sceneObjectDriver.ReadOwnedStaticVfxGraphics,
-				NativeDutyWorldVfx.LocalCapacity, observeBetweenFrames: true) : [];
+			var native = local != null && remote != null && hyAccess.CanReadScene()
+				? localSceneVfx.Read(remote.Effects.Visit) : null;
 			long now = Environment.TickCount64;
-			roomDutyVfx.Update(address, remote, native, now);
-			roomSchedulerVfx.Update(schedulerAddress, remote, scheduler, now, readScheduler ? localSchedulerVfx.ReadPulses(now) : []);
+			roomDutyVfx.Update(native?.Layout ?? 0, remote, native?.Placed, now);
+			roomSchedulerVfx.Update(native?.Layout ?? 0, remote, native?.Scheduled, now, native?.Pulses);
 		};
 		hyWorld.DutyLayers = dutyLayerEvidence;
-		relayMirror.RequestRoomDutyFilter = hyWorld.RequestRoomDutyFilter;
 		var sceneLoader = new HMSync.Services.ZoneLoadService(objectTable, log, sigScanner, gameInteropProvider, framework, dataManager);
 		nativeMapStages = new MapNativeStageQa(sceneLoader, dataManager, log, PrepareNativeStageLoad,
 			() => hyWorld.HasSceneIsolation);
@@ -258,7 +253,7 @@ internal sealed class PluginRuntime
 			MapStage = mapStage,
 			OpenExternalEnvironment = () => OpenKtisis(environment: true),
 			OpenKtisisWorkspace = () => OpenKtisis(environment: false),
-			HyWorld = new HyWorldPanel(hyWorld, hyMotion, hyMounts, textureProvider),
+			HyWorld = new HyWorldPanel(hyWorld, hyMotion, hyMounts, textureProvider, nativeDutyReplay, arguments => RunDutyReplay(arguments, notifications)),
 			NativeMapStages = nativeMapStages,
 		};
 		nativeCameraBackend.OwnsViewportDrag = () => window.OwnsFreeCameraDrag;
@@ -281,24 +276,12 @@ internal sealed class PluginRuntime
 			ShowInHelp = true
 		});
 		this.commandManager.AddHandler(LowercaseVisibilityCommand, new CommandInfo(OnVisibilityCommand) { ShowInHelp = false });
-		this.commandManager.AddHandler(DutyReplayCommand, new CommandInfo((_, arguments) =>
+		this.commandManager.AddHandler(DutyReplayCommand, new CommandInfo((_, arguments) => RunDutyReplay(arguments, notifications))
 		{
-			framework.RunOnFrameworkThread(() =>
-			{
-				var input = arguments.Trim().Trim('"');
-				try
-				{
-					if (input.Equals("off", StringComparison.OrdinalIgnoreCase)) nativeDutyReplay.Stop();
-					else if (input.Length != 0) nativeDutyReplay.LoadReplay(input);
-					notifications.AddNotification(new() { Content = nativeDutyReplay.Status, Type = NotificationType.Info });
-				}
-				catch (Exception error)
-				{
-					log.Warning(error, "AAA could not open native duty-replay input.");
-					notifications.AddNotification(new() { Content = error.Message, Type = NotificationType.Warning });
-				}
-			});
-		}) { HelpMessage = "选择原生任务回放的数据文件。输入完整路径，留空查看状态，输入 off 交还原生读取。" });
+			HelpMessage = UiText.T("输入原生录像的完整路径，留空查看状态，输入 off 停止。",
+				"Enter the full replay path, leave it blank for status, or enter off to stop.",
+				"リプレイのフルパスを入力します。空欄で状態を表示し、off で停止します。")
+		});
 		this.commandManager.AddHandler("/aaaktisis", new CommandInfo((_, arguments) =>
 		{
 			if (!OpenKtisis(environment: false, close: arguments.Trim().Equals("off", StringComparison.OrdinalIgnoreCase)))
@@ -463,6 +446,23 @@ internal sealed class PluginRuntime
 		}
 	}
 
+	private void RunDutyReplay(string arguments, INotificationManager notifications) =>
+		_ = framework.RunOnFrameworkThread(() =>
+		{
+			string input = arguments.Trim().Trim('"');
+			try
+			{
+				if (input.Equals("off", StringComparison.OrdinalIgnoreCase)) nativeDutyReplay.Stop();
+				else if (input.Length != 0) nativeDutyReplay.LoadReplay(input);
+				notifications.AddNotification(new() { Content = nativeDutyReplay.Status, Type = NotificationType.Info });
+			}
+			catch (Exception error)
+			{
+				log.Warning(error, "AAA could not open native duty-replay input.");
+				notifications.AddNotification(new() { Content = error.Message, Type = NotificationType.Warning });
+			}
+		});
+
 	private void OnTerritoryChanged(uint territory)
 	{
 		controller.LocalRoomEntities?.InvalidateScene();
@@ -601,7 +601,7 @@ internal sealed class PluginRuntime
 		catch (Exception exception) { log.Error(exception, "AAA HMapSync stage update failed."); }
 		try
 		{
-			hyWorld.TrackRoomSource(relayMirror.ActiveRoomId, relayMirror.Snapshot.DutyOffer);
+			hyWorld.TrackRoomArea(relayMirror.ActiveRoomId);
 			hyWorld.Advance();
 		}
 		catch (Exception ex)
@@ -673,13 +673,9 @@ internal sealed class PluginRuntime
 			mirror.AdvanceWithLayout(layout, window.IsMirrorPoseMode, sceneReady: !loading);
 			bool duty = !clientState.IsGPosing && (condition[ConditionFlag.BoundByDuty] ||
 				condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95]);
-			MirrorDutyLayout? viewing = null;
-			RoomAreaOffer? followedArea = null;
 			duty &= !hyWorld.HasVisit;
-			viewing = hyWorld.ReadDutyViewingLayout(layout);
-			followedArea = hyWorld.RoomAreaView;
 			relayMirror.Advance(layout.Identity, window.IsMirrorPoseMode, layout.Readiness,
-				MirrorDutyScene.Read(layout, duty, clientState.TerritoryType), viewing, followedArea);
+				MirrorDutyScene.Read(layout, duty, clientState.TerritoryType), followedArea: hyWorld.RoomAreaView);
 		}
 		catch (Exception exception)
 		{

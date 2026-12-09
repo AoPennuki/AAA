@@ -26,6 +26,147 @@ internal static class RoomNativeTargetProbe
         public void Dispose() { }
     }
 
+    internal static void RunDefaultDuty(Uri loopback)
+    {
+        if (!loopback.IsLoopback) throw new ArgumentException("The regression requires a local relay.");
+        const string city = "layout-v2:9C10000700000059:1:0:0";
+        const string originalDuty = "layout-v2:9C10000500000058:1:0:12";
+        const string visitedDuty = "layout-v2:9C10000500000058:1:0:0";
+        const string wrongStage = "layout-v2:9C10000500000058:1:1:0";
+        var a = new TestGame { ModelsReady = true, NetworkFixture = true };
+        var b = new TestGame { ModelsReady = true, NetworkFixture = true, SpawnIdBase = 850 };
+        using var hostEditor = a.CreateEditor(useLiveVfx: true);
+        using var guestEditor = b.CreateEditor(useLiveVfx: true);
+        int captureOverflow = 0;
+        var capture = new NativeActorVfxCapture(count => captureOverflow += count);
+        a.LiveVfx!.NativeObserver = actor => capture.Observe((nint)actor.GameObjectId);
+        a.AttachScene(hostEditor);
+        b.AttachScene(guestEditor);
+        var hostPlayer = Native(a, 81, "Default host", "Pc");
+        var guestPlayer = Native(b, 82, "Default guest", "Pc");
+        var boss = Native(a, 83, "Default duty boss", "BattleNpc");
+        a.LiveVfx.NativeTargetLookup = address => address == 81 ? hostPlayer : address == 83 ? boss : null;
+        hostEditor.ReadNativeKindFixture = binding => binding.GameObjectId == boss.GameObjectId
+            ? MirrorNativeActorKind.Hostile : MirrorNativeActorKind.Player;
+        hostEditor.ReadDutyRoomActorsFixture = () => [boss];
+        hostEditor.ReadDutyPlayerWorldFixture = _ => 1001;
+        guestEditor.ReadDutyPlayerWorldFixture = _ => 1001;
+        var host = new AaaMirrorRuntime(hostEditor, TestGame.CreateLog(), () => hostPlayer.Name, id => id is 42 or 52 or 53 or 54,
+            localPlayer: () => hostPlayer, fixtureRelay: loopback);
+        var guest = new AaaMirrorRuntime(guestEditor, TestGame.CreateLog(), () => guestPlayer.Name, id => id is 42 or 52 or 53 or 54,
+            localPlayer: () => guestPlayer, fixtureRelay: loopback);
+        string hostLayout = city, guestLayout = city;
+        RoomAreaOffer? followed = null;
+        MirrorDutyScene? duty = null;
+        bool showSceneEffect = true;
+        host.ReadPublishedSceneVfx = _ => new(1, [], showSceneEffect ? [DutySchedulerVfx[0]] : [], []);
+        host.CaptureDutyEffects = (scene, visit) => new(visit, scene.Content, 0, [], [])
+        {
+            WorldVfx = [], SchedulerVfx = showSceneEffect ? [DutySchedulerVfx[0]] : []
+        };
+        guest.RequestRoomDutyFilter = request =>
+        {
+            if (request.HasValue) throw new InvalidOperationException("The normal room entered duty projection.");
+        };
+        var effects = new RoomDutyVfxPlayback(b.SceneDriver, scheduler: true);
+        guest.ApplyRoomDutyVfx = (local, snapshot) =>
+            effects.Update(local == null ? 0 : 1, snapshot, [], Environment.TickCount64);
+        try
+        {
+            host.Create();
+            Wait(() => host.Snapshot.Invitation != null, "create");
+            guest.Join(host.Snapshot.Invitation!);
+            Wait(() => HasBrioReplica(guestEditor, hostPlayer.Name) && HasBrioReplica(hostEditor, guestPlayer.Name),
+                "normal area is bidirectional");
+            Wait(() => b.SceneFrames.Count == 1, "default room plays ordinary-area scheduler VFX");
+            hostLayout = originalDuty;
+            guestLayout = wrongStage;
+            duty = new(88, 12, 1);
+            Wait(() => guest.Snapshot.AreaOffer is { Layout: originalDuty }, "host advertises duty as an ordinary area");
+            followed = guest.Snapshot.AreaOffer;
+            if (followed?.MatchLoadedLayout(wrongStage) != null ||
+                followed?.MatchLoadedLayout("layout-v2:9C10000500000058:1:0:13") != null)
+                throw new InvalidOperationException("Conflicting phase or content was accepted.");
+            Wait(() => b.SceneFrames.Count == 0, "wrong phase keeps native VFX out");
+            guestLayout = visitedDuty;
+            Wait(() => HasBrioReplica(guestEditor, boss.Name) &&
+                hostEditor.ActorWorkspaceEntries.Any(actor => actor.DisplayName == guestPlayer.Name) &&
+                b.SceneFrames.Count == 1, "same WSS room receives boss and VFX with local CfcId=0");
+            var hostRoot = new Vector3(22, 2, 3);
+            var guestRoot = new Vector3(26, 3, 4);
+            var bossRoot = new Vector3(31, 4, 5);
+            a.Roots[81] = hostRoot;
+            b.Roots[82] = guestRoot;
+            a.Roots[83] = bossRoot;
+            a.SourceMotion = new(52, .1f, true, 1);
+            b.SourceMotion = new(54, .1f, true, 1);
+            Wait(() => At(guestEditor, b, hostPlayer.Name, hostRoot, 52) &&
+                At(guestEditor, b, boss.Name, bossRoot, 52) &&
+                At(hostEditor, a, guestPlayer.Name, guestRoot, 54),
+                "default duty playback applies live roots and animation in both directions");
+
+            var receivedPlayer = guestEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == hostPlayer.Name);
+            var receivedBoss = guestEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == boss.Name);
+            const string impact = "vfx/fixture/impact.avfx";
+            Wait(() => capture.Observes(83), "the shared boss has an actor VFX observer");
+            capture.Created(1901, 83, 81, impact);
+            string? impactId = null;
+            Wait(() => b.VfxPreviewIds.TryGetValue((impact, receivedBoss.Binding.GameObjectId), out impactId) &&
+                b.VfxNativeTargets.GetValueOrDefault(impactId) == receivedPlayer.Binding.GameObjectId,
+                "target impact follows the recipient's local replica ID");
+            capture.Destroyed(1901);
+            Wait(() => !b.SceneFrames.ContainsKey(impactId!), "target impact ends without removing the actor");
+
+            showSceneEffect = false;
+            Wait(() => b.SceneFrames.Count == 0, "native scene VFX end removes the owned visual");
+            var prop = hostEditor.AddSceneObject(SceneObjectKind.Model, "bg/fixture/duty.mdl", displayName: "Default duty prop")
+                ?? throw new InvalidOperationException("Could not add the duty fixture prop.");
+            Wait(() => guestEditor.SceneObjects.Any(item => item.Name == "Default duty prop"),
+                "default room shares an authored prop in the same duty layout");
+
+            for (int effect = 1; effect <= 700; effect++)
+            {
+                capture.Created(effect, 81, 81, "vfx/burst.avfx");
+                capture.Destroyed(effect);
+            }
+            Vector3 afterBurst = hostRoot + new Vector3(5, 0, 0);
+            a.Roots[81] = afterBurst;
+            Wait(() => captureOverflow > 0 && At(guestEditor, b, hostPlayer.Name, afterBurst, 52),
+                "VFX overflow is reported and updated motion still arrives");
+            a.Roots[81] = afterBurst + new Vector3(1, 0, 0);
+            Wait(() => At(guestEditor, b, hostPlayer.Name, a.Roots[81], 52),
+                "movement continues while the relay drains remaining cues");
+        }
+        finally
+        {
+            guest.Leave();
+            host.Leave();
+            for (int i = 0; i < 20; i++) { Tick(); Thread.Sleep(5); }
+        }
+
+        static bool At(TimelineRecorder.Recording.TimelineController editor, TestGame game,
+            string name, Vector3 position, ushort action) => editor.ActorWorkspaceEntries.Any(actor =>
+            actor.DisplayName == name && game.Roots.TryGetValue(actor.Binding.GameObjectId, out var root) &&
+            Vector3.Distance(root, position) < .01f && game.AppliedActions.GetValueOrDefault(actor.Binding.GameObjectId) == action);
+
+        void Tick()
+        {
+            host.Advance(hostLayout, _ => false, duty: duty);
+            guest.Advance(guestLayout, _ => false, followedArea: followed);
+        }
+        void Wait(Func<bool> done, string stage)
+        {
+            var timeout = Stopwatch.StartNew();
+            while (!done())
+            {
+                if (timeout.Elapsed.TotalSeconds > 15) throw new TimeoutException(stage);
+                Tick();
+                Thread.Sleep(10);
+            }
+            Console.WriteLine("PASS " + stage);
+        }
+    }
+
     internal static void Run(Uri? loopback, bool verifyNativeRouting = false, bool requireNativeCarrier = false,
         bool dutyOnly = false, bool environmentAndGazeOnly = false)
     {
@@ -94,6 +235,7 @@ internal static class RoomNativeTargetProbe
         long pulseStart = long.MaxValue;
         if (dutyOnly)
         {
+            host.AllowLegacyDutyProjection = true;
             VerifyDutyEffectProjection();
             VerifyDutyWorldVfx();
             VerifyDutyPhaseProjection();
@@ -290,12 +432,14 @@ internal static class RoomNativeTargetProbe
             }
             if (dutyOnly && guest.Snapshot.Roster.ExtendedDutyActors)
             {
-                var wave = Enumerable.Range(0, 30).Select(i => Native(a, (ushort)(800 + i), $"Duty wave {i}", "BattleNpc")).ToArray();
+                int available = TransportSocket.ExtendedDutyActorRecords - 3;
+                var wave = Enumerable.Range(0, available + 1)
+                    .Select(i => Native(a, (ushort)(800 + i), $"Duty wave {i}", "BattleNpc")).ToArray();
                 loadedHost.AddRange(wave);
                 Wait(() => guest.Snapshot.Roster.ExtendedDutyActors &&
-                    guestEditor.ActorWorkspaceEntries.Count(actor => actor.DisplayName.StartsWith("Duty wave ", StringComparison.Ordinal)) == 29,
-                    "host automatically shares 29 new enemies alongside three existing duty actors above the old 16 actor limit");
-                var activeWave = wave.Take(29).ToArray();
+                    guestEditor.ActorWorkspaceEntries.Count(actor => actor.DisplayName.StartsWith("Duty wave ", StringComparison.Ordinal)) == available,
+                    $"host automatically shares {available} enemies alongside three existing duty actors");
+                var activeWave = wave.Take(available).ToArray();
                 var sampleTime = Stopwatch.StartNew();
                 AaaMirrorRuntime.NetworkDiagnosticsFrame? firstTraffic = null;
                 long firstPlayerAccepted = 0;
@@ -326,7 +470,7 @@ internal static class RoomNativeTargetProbe
                 Wait(() => activeWave.All(enemy =>
                     guestEditor.ActorWorkspaceEntries.SingleOrDefault(actor => actor.DisplayName == enemy.Name) is { } replica &&
                     Vector3.Distance(b.Roots.GetValueOrDefault(replica.Binding.GameObjectId), a.Roots[enemy.GameObjectId]) < .02f),
-                    "all 29 remote enemies reach the final state after moving under the shared budget");
+                    $"all {available} remote enemies reach the final state after moving under the shared budget");
                 var finalEnemy = wave[^1];
                 loadedHost.Remove(wave[0]);
                 Wait(() => guestEditor.ActorWorkspaceEntries.Any(actor => actor.DisplayName == finalEnemy.Name) &&

@@ -354,14 +354,17 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             room.PrepareDutyScene(relayTime, viewing.HasValue);
             bool initialArea = followedArea is { } attached &&
                 (initializedRoomArea is not { } initial || !initial.SameArea(attached));
-            string? receiveLayout = initialArea && !roomAreaMatches ? null : ReadDutyReceiveLayout(layout, viewing);
+            // A local visit can have CfcId=0 while the host is in the original duty.
+            // Use the room's identity only for the same resource, territory, type and filter.
+            string? matchedAreaLayout = roomAreaMatches ? hostArea?.MatchLoadedLayout(layout) : null;
+            string? receiveLayout = viewing.HasValue ? ReadDutyReceiveLayout(layout, viewing) : matchedAreaLayout ?? layout;
             dutyViewReady = sourceDuty.HasValue && receiveLayout != null && room.Receiver.View.Revision.HasValue;
             bool areaReady = !initialArea || roomAreaMatches && hostArea?.Layout == receiveLayout &&
                 receiveLayout != null && room.Receiver.View.Revision.HasValue;
             if (!followedArea.HasValue) initializedRoomArea = null;
-            initializingRoomArea = initialArea;
-            if (initialArea) publishLayout = null;
-            else if (dutyViewReady) publishLayout = receiveLayout;
+            bool seedFollowedScene = initialArea && roomAreaMatches && hostArea?.Layout == receiveLayout && receiveLayout != null;
+            initializingRoomArea = seedFollowedScene;
+            publishLayout = dutyViewReady ? receiveLayout : matchedAreaLayout ?? layout;
             var hostDutyEffects = viewing.HasValue ? room.ReadHostDutyEffects() : null;
             string? atmosphereLayout = layout != null && viewing is { } region && hostDutyEffects is { } currentEffects &&
                 region.Content == currentEffects.Effects.Content && region.MatchesResource(layout, currentEffects.Layout)
@@ -389,7 +392,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             {
                 nextActorScan = now + 150;
                 DiscoverLocalActors();
-                if (dutyScene is { } scene && room.Host != null) DiscoverDutyActors(scene, layout);
+                if (dutyScene is { } scene && room.Host != null) DiscoverDutyActors(scene, publishLayout);
             }
             if (polling == null && now >= nextPoll)
             {
@@ -401,10 +404,10 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             AdvanceDirectorActors(room, publishLayout);
             UpdateDutyViewingBindings(viewing, receiveLayout);
             string? projectionLayout = initialArea ? null : ResolveDutyProjection(receiveLayout, sourceDuty);
-            (Guid Role, AaaDutyEffects Snapshot)? hostEffects = room.Host != null && playerRole is { } dutyRole &&
-                layout != null && ReadPublishedDutyEffects(now) is { } snapshot ? (dutyRole, snapshot) : null;
+            (Guid Role, AaaDutyEffects Snapshot)? hostEffects = room.Host != null && playerRole is { } hostRole &&
+                ReadPublishedDutyEffects(publishLayout, now) is { } snapshot ? (hostRole, snapshot) : null;
             room.PublishedDutyEffects = hostEffects;
-            string? acceptProjection = !hideDutySpectators && hostEffects is { } hostDuty
+            string? acceptProjection = AllowLegacyDutyProjection && !hideDutySpectators && hostEffects is { Snapshot.Content: > 0 } hostDuty
                 ? DutyProjectionLayout.Create(hostDuty.Role, layout, hostDuty.Snapshot.Visit,
                     hostDuty.Snapshot.LayerSelection?.Key ?? 0)
                 : null;
@@ -425,25 +428,35 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             AdvanceRoomFactions(room, receiveLayout != null);
             var dutyPlayback = receiveLayout != null && room.ReadHostDutyEffects() is { } buffered &&
                 buffered.Layout == receiveLayout ? buffered : null;
-            bool isolatedView = viewing != null && layoutReadiness != MirrorLayoutReadiness.FestivalTransition;
-            ApplyRoomDutyVfx?.Invoke(isolatedView ? layout : null,
-                isolatedView ? dutyPlayback ?? (atmosphereLayout != null ? hostDutyEffects : null) : null);
+            bool canApplySceneVfx = layout != null && layoutReadiness != MirrorLayoutReadiness.FestivalTransition;
+            var sceneEffects = dutyPlayback ?? (viewing.HasValue && atmosphereLayout != null ? hostDutyEffects : null);
+            ApplyRoomDutyVfx?.Invoke(canApplySceneVfx ? layout : null, canApplySceneVfx ? sceneEffects : null);
             if (layoutReadiness != MirrorLayoutReadiness.FestivalTransition)
                 ApplyRoomDutyEffects?.Invoke(layout, dutyPlayback);
             CaptureNetworkDiagnostics(room, playback, now);
             ReportPlayerPipeline(layout, layoutReadiness, playback, now);
-            AdvanceRoomSky(room, publishLayout ?? (areaReady ? receiveLayout : null), now, followHost: initialArea);
-            AdvanceRoomWorld(room, publishLayout ?? atmosphereLayout ?? (areaReady ? receiveLayout : null), now, initialArea,
+            string? worldLayout = seedFollowedScene ? (areaReady ? receiveLayout : atmosphereLayout) : publishLayout;
+            AdvanceRoomSky(room, worldLayout, now, followHost: seedFollowedScene);
+            AdvanceRoomWorld(room, worldLayout, now, seedFollowedScene,
                 atmosphereLayout != null ? hostDutyEffects?.Effects.Phase?.Weather : null);
             if (layoutReadiness != MirrorLayoutReadiness.FestivalTransition)
                 UpdateRoomDutyPhase(layout, dutyPlayback);
-            if (initialArea) editor.EditRoomSceneFrame = null;
+            if (seedFollowedScene) editor.EditRoomSceneFrame = null;
             else AdvanceObjects(publishLayout);
             AdvanceActorTracks(publishLayout, now);
             AdvanceRoomCamera(room, publishLayout);
             if (initialArea && areaReady) initializedRoomArea = followedArea;
             if (room.Receiver.Completion.IsCompleted || room.Fault != null) Close("连接已断开");
         }
+        if (room != null && Environment.TickCount64 >= nextCueLossLog)
+        {
+            nextCueLossLog = Environment.TickCount64 + 5000;
+            long missing = room.ReadPublisherQueues().CueLoss;
+            if (missing > reportedCueLoss)
+                log.Warning("AAA room visual events not delivered: {Count}. Actor state publishing continues.", missing - reportedCueLoss);
+            reportedCueLoss = missing;
+        }
+        else if (room == null) reportedCueLoss = 0;
         var current = new View(relay != null, room != null, opening != null || closing != null, room?.Host != null,
             invitation, relay == null ? "正式服务器地址尚未配置" : importNotice ?? actorNotice ?? status, roster, room?.Member.Id ?? Guid.Empty, playerRole, showPreview, showOthers,
             ActorSnapshot(), ObjectSnapshot(), receive, ReceivedActorTrackCount, room?.Receiver.UsesNativeCarriers == true,

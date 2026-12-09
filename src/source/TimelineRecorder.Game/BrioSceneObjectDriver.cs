@@ -54,7 +54,7 @@ public unsafe sealed partial class BrioSceneObjectDriver:ISceneObjectDriver
     {
         if (vfx == null)
         {
-            vfx = new(scanner, interop);
+            vfx = new(scanner, interop, log);
             vfx.NativeRemoved += Removed;
         }
         if (!effects) return true;

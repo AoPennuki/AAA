@@ -154,10 +154,10 @@ internal sealed partial class DirectorPropertiesPanel
         {
             // Room code entry is always visible: type or paste a code and press 加入房间 once.
             ImGui.BeginDisabled(!room.RelayAvailable);
-            if (ImGui.Button("创建房间")) relay.Create();
-            ImGui.InputTextWithHint("##room_code", "粘贴房间码", ref relayInvitation, 128);
+            if (ImGui.Button(UiText.T("创建房间", "Create Room", "ルームを作成") + "###aaa_relay_create")) relay.Create();
+            ImGui.InputTextWithHint("##room_code", UiText.T("粘贴房间码", "Paste room code", "ルームコードを貼り付け"), ref relayInvitation, 128);
             ImGui.BeginDisabled(!AaaMirrorRuntime.IsRoomCode(relayInvitation));
-            if (ImGui.Button("加入房间"))
+            if (ImGui.Button(UiText.T("加入房间", "Join Room", "ルームに参加") + "###aaa_relay_join"))
             {
                 relay.Join(relayInvitation);
                 relayInvitation = "";
@@ -169,9 +169,9 @@ internal sealed partial class DirectorPropertiesPanel
         {
             if (room.Hosting && room.Invitation is { } code)
             {
-                if (ImGui.Button("复制房间码")) CopyMirrorText(code, code);
+                if (ImGui.Button(UiText.T("复制房间码", "Copy Room Code", "ルームコードをコピー") + "###aaa_relay_copy")) CopyMirrorText(code, code);
                 ImGui.SameLine();
-                if (ImGui.SmallButton("退出房间"))
+                if (ImGui.SmallButton(UiText.T("退出房间", "Leave Room", "ルームから退出") + "###aaa_relay_leave"))
                 {
                     mirrorCopiedRoomCode = mirrorClipboardFallback = null;
                     relay.Leave();
@@ -180,27 +180,18 @@ internal sealed partial class DirectorPropertiesPanel
                 {
                     if (mirrorClipboardFallback is { } fallback)
                         ImGui.InputText("##copy_room", ref fallback, 128, ImGuiInputTextFlags.ReadOnly);
-                    else ImGui.TextDisabled("已复制");
+                    else ImGui.TextDisabled(UiText.T("已复制", "Copied", "コピーしました"));
                 }
             }
-            else if (ImGui.SmallButton("退出房间"))
+            else if (ImGui.SmallButton(UiText.T("退出房间", "Leave Room", "ルームから退出") + "###aaa_relay_leave"))
             {
                 mirrorCopiedRoomCode = mirrorClipboardFallback = null;
                 relay.Leave();
             }
             if (!room.Hosting) window.HyWorld?.DrawRoomArea(relay, room);
-            else
-            {
-                bool hideSpectators = UiLayout.Current.HideDutySpectators;
-                if (ImGui.Checkbox("隐藏独立场景成员的投影", ref hideSpectators))
-                {
-                    UiLayout.Current.HideDutySpectators = hideSpectators;
-                    relay.SetHostSpectatorsHidden(hideSpectators);
-                }
-            }
-            ImGui.TextUnformatted("在线成员");
+            ImGui.TextUnformatted(UiText.T("在线成员", "Online Members", "オンラインメンバー"));
             bool autoClean = UiLayout.Current.AutoRemoveDespawnedRoomActors;
-            if (ImGui.Checkbox("自动清除已消失的 NPC／敌人镜像", ref autoClean))
+            if (ImGui.Checkbox(UiText.T("自动清除已消失的 NPC／敌人镜像", "Remove Despawned NPC and Enemy Mirrors", "消滅した NPC・敵のミラーを自動削除") + "###aaa_relay_remove_despawned", ref autoClean))
             {
                 UiLayout.Current.AutoRemoveDespawnedRoomActors = autoClean;
                 relay.SetAutoRemoveDespawnedActors(autoClean);
@@ -210,8 +201,8 @@ internal sealed partial class DirectorPropertiesPanel
                 ImGui.TextUnformatted($"{relay.MemberDisplayName(person)} · {(person.Online ? "在线" : "正在重连")}");
             }
             DrawRoomFactions(relay, room);
-            ImGui.TextUnformatted("共享角色");
-            if (room.Roster.Roles.Length == 0) ImGui.TextDisabled("正在读取玩家角色");
+            ImGui.TextUnformatted(UiText.T("共享角色", "Shared Actors", "共有キャラクター"));
+            if (room.Roster.Roles.Length == 0) ImGui.TextDisabled(UiText.T("正在读取玩家角色", "Loading player characters", "プレイヤーキャラクターを取得中"));
             foreach (var role in room.Roster.Roles)
             {
                 if (role.Owner == room.MemberId && role.Id != room.PlayerRole) continue;
@@ -237,7 +228,7 @@ internal sealed partial class DirectorPropertiesPanel
                 if (active.Length != 0 && ImGui.SmallButton("暂停选中角色的共享")) relay.SetActorSharing(false, active);
                 if (paused.Length != 0 && ImGui.SmallButton("恢复选中角色的共享")) relay.SetActorSharing(true, paused);
             }
-            ImGui.TextUnformatted("共享物体");
+            ImGui.TextUnformatted(UiText.T("共享物体", "Shared Objects", "共有オブジェクト"));
             foreach (var entry in room.SharedObjects ?? [])
             {
                 ImGui.PushID(entry.Id);
@@ -253,20 +244,21 @@ internal sealed partial class DirectorPropertiesPanel
             if (room.ActorTrackCount > 0)
                 ImGui.TextDisabled($"已收到 {room.ActorTrackCount} 名演员的轨道，断联后可在本地编辑。");
             bool others = room.ShowOthers;
-            if (ImGui.Checkbox("显示其他成员角色", ref others)) relay.SetShowOthers(others);
+            if (ImGui.Checkbox(UiText.T("显示其他成员角色", "Show Other Players", "他のメンバーのキャラクターを表示") + "###aaa_relay_show_peers", ref others)) relay.SetShowOthers(others);
             if (room.Receive is { } received)
             {
                 ImGui.TextDisabled($"已显示 {received.Showing} / 已收到 {received.Subscribed} / 共享 {received.Announced}");
                 if (received.WaitReason != null) ImGui.TextWrapped(received.WaitReason);
             }
         }
-        if (!room.HasRoom && room.Busy && ImGui.SmallButton("取消连接"))
+        if (!room.HasRoom && room.Busy && ImGui.SmallButton(UiText.T("取消连接", "Cancel Connection", "接続をキャンセル") + "###aaa_relay_cancel"))
         {
             mirrorCopiedRoomCode = mirrorClipboardFallback = null;
             relay.Leave();
         }
         ImGui.TextWrapped(room.Status);
         if (room.HasRoom) DrawRoomDirector(relay, room.Hosting);
+        window.HyWorld?.DrawNativeReplay();
         DrawRelayDiagnostics(relay, room);
     }
 

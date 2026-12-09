@@ -79,6 +79,7 @@ internal sealed partial class AaaMirrorRuntime
     }
 
     private bool hideDutySpectators;
+    internal bool AllowLegacyDutyProjection { private get; set; }
 
     internal void SetHostSpectatorsHidden(bool hidden) => commands.Enqueue(() => hideDutySpectators = hidden);
 
@@ -150,15 +151,55 @@ internal sealed partial class AaaMirrorRuntime
     internal Action<MirrorDutyScene, Guid>? ObserveDutyScheduler { private get; set; }
     internal Action? ResetDutyScheduler { private get; set; }
 
-    private AaaDutyEffects? ReadPublishedDutyEffects(long now)
+    internal Func<Guid, NativeSceneVfxFrame?>? ReadPublishedSceneVfx { private get; set; }
+    private (string Layout, Guid Visit)? sceneVfxScope;
+
+    private AaaDutyEffects? ReadPublishedDutyEffects(string? layout, long now)
     {
-        if (dutyScene is not { } current) return null;
-        ObserveDutyScheduler?.Invoke(current, dutyVisit);
-        if (now >= nextDutySample)
+        if (layout == null)
+        {
+            sceneVfxScope = null;
+
+            publishedDutyEffects = null;
+            nextDutySample = 0;
+            return null;
+        }
+        if (dutyScene is { } current)
+        {
+            sceneVfxScope = null;
+
+            ObserveDutyScheduler?.Invoke(current, dutyVisit);
+            if (now >= nextDutySample)
+            {
+                nextDutySample = now + 50;
+                publishedDutyEffects = CaptureDutyEffects(current, dutyVisit);
+            }
+            return publishedDutyEffects;
+        }
+
+        if (sceneVfxScope is not { } scope || scope.Layout != layout)
+        {
+            scope = (layout, Guid.NewGuid());
+            sceneVfxScope = scope;
+            nextDutySample = 0;
+        }
+        var frame = ReadPublishedSceneVfx?.Invoke(scope.Visit);
+        if (frame == null)
+        {
+
+            publishedDutyEffects = null;
+            return null;
+        }
+        if (publishedDutyEffects == null || now >= nextDutySample)
         {
             nextDutySample = now + 50;
-            publishedDutyEffects = CaptureDutyEffects(current, dutyVisit);
+            publishedDutyEffects = new(scope.Visit, 0, 0, [], [])
+            {
+                WorldVfx = frame.Placed, SchedulerVfx = frame.Scheduled,
+                SchedulerPulses = frame.Pulses, PulsesMeasuredAt = now,
+            };
         }
+
         return publishedDutyEffects;
     }
     private readonly Dictionary<Guid, TimelineActorEntity> dutyPublications = [];
@@ -185,6 +226,8 @@ internal sealed partial class AaaMirrorRuntime
         foreach (var role in dutyPublications.Keys.ToArray()) RetireDutyPublication(role);
         dutyScene = null;
         dutyVisit = Guid.Empty;
+        sceneVfxScope = null;
+
         nextDutySample = 0;
         publishedDutyEffects = null;
         ResetDutyScheduler?.Invoke();

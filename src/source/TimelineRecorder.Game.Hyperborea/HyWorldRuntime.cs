@@ -220,6 +220,7 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
             return;
         }
         if (travel is Travel.Returning or Travel.Restoring) return;
+        RestoreRoomDutyEffects();
         RestoreRoomDutyPhase();
         // Retain the exact last selector for validating departure from an explicitly loaded layout.
         filterTravel = null;
@@ -276,6 +277,7 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
             }
         }
         else isolationLostAt = 0;
+        if (restoreRoomDutyEffects && CanControlActor) RestoreRoomDutyEffects();
         if (restoreRoomPhase && CanControlActor) RestoreRoomDutyPhase();
         if (origin is not { } saved || destination is not { } map) return;
         long now = Environment.TickCount64;
@@ -388,6 +390,7 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
     {
         if (native == null || !native.LiveEntriesMatch() || BlockReason(entering: false) != null)
             throw new InvalidOperationException("HY lost exclusive native map ownership.");
+        RestoreRoomDutyEffects();
         departingPositions?.Prepare(objects);
         var events = EventFramework.Instance();
         interruptedDraws.Clear();
@@ -451,6 +454,8 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
         landing = null;
         interruptedDraws.Clear();
         ForgetRoomDutyPhase();
+        dutyEffectLease = null;
+        restoreRoomDutyEffects = false;
         ClearDutyFilterVisit();
         returnSubmitted = restoreApplied = applied = false;
         travel = Travel.Idle;

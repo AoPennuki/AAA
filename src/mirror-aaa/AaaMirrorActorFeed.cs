@@ -2,11 +2,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.IO;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json;
 using TimelineRecorder.Mirror.V3;
 using TimelineRecorder.Recording;
@@ -23,7 +23,8 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
     private static readonly TimeSpan NativeActionLifetime = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan VfxTargetWait = TimeSpan.FromMilliseconds(750);
     private const int MinimumRelayCueMilliseconds = 50;
-    private const int MaxPendingCues = 256;
+    private const int MaxPendingCues = 512;
+    private const int MaxReliableSamples = 16;
     private const int MaxActorStateBytes = 40 * 1024;
     private sealed record PendingCue(long CapturedAt, long ControlEpoch, Func<long, long, MirrorActorCue> Create,
         bool RetainUntilSent, long? SourceTimeMs, TimeSpan Lifetime);
@@ -96,15 +97,21 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
 
     private sealed record LiveSample(MirrorActorProfile Profile, MirrorActorFrame Frame, PendingCue[] Cues, long ControlEpoch,
         long CaptureGeneration, bool PreserveNativeTransition);
+    private sealed record LiveCueBatch(LiveSample Sample, long StateSequence, JsonElement Profile)
+    {
+        internal int Next;
+    }
+
     private readonly object liveGate = new();
     private LiveSample? latest;
     private readonly Queue<LiveSample> reliableSamples = new();
     private bool draining;
     private long coalesced;
+    private long cueLoss;
     private long captureGeneration;
-    internal (int Pending, long Coalesced) ReadQueueMetrics()
+    internal (int Pending, long Coalesced, long CueLoss) ReadQueueMetrics()
     {
-        lock (liveGate) return (reliableSamples.Count + (latest == null ? 0 : 1), coalesced);
+        lock (liveGate) return (reliableSamples.Count + (latest == null ? 0 : 1), coalesced, Interlocked.Read(ref cueLoss));
     }
     private long? nextLiveCaptureAt;
     private long liveSent;
@@ -117,15 +124,14 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
         lock (liveGate)
         {
             if (latest != null) coalesced++;
-            if (sample.Cues.Length == 0 && (!sample.PreserveNativeTransition || reliableSamples.Count >= 64))
+            if (sample.Cues.Length == 0 && (!sample.PreserveNativeTransition || reliableSamples.Count >= MaxReliableSamples))
                 latest = sample with { PreserveNativeTransition = false };
             else
             {
-                if (reliableSamples.Count >= 64)
-                {
-                    Volatile.Write(ref fault, new IOException("The relay cannot keep up with the actor event stream."));
-                    return;
-                }
+                // Expire the oldest visual work first under sustained congestion. The next
+                // snapshot still carries the current root, animation and active effects.
+                if (reliableSamples.Count == MaxReliableSamples)
+                    Interlocked.Add(ref cueLoss, Math.Max(1, reliableSamples.Dequeue().Cues.Length));
                 reliableSamples.Enqueue(sample);
                 latest = null;
             }
@@ -137,21 +143,48 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
 
     private async Task DrainLiveAsync()
     {
+        var pending = new Queue<LiveCueBatch>();
         try
         {
             while (true)
             {
-                LiveSample next;
+                LiveSample? next = null;
                 lock (liveGate)
                 {
                     if (reliableSamples.TryDequeue(out var reliable)) next = reliable;
-                    else if (latest is { } pending) { next = pending; latest = null; }
-                    else { draining = false; return; }
+                    else if (latest != null) { next = latest; latest = null; }
+                    else if (pending.Count == 0) { draining = false; return; }
                 }
                 if (Fault != null) return;
-                if (!IsCurrentLiveSample(next)) continue;
-                if (next.Cues.Length == 0) await SendLiveSampleAsync(next).ConfigureAwait(false);
-                else await SendAsync(next.Profile, next.Frame, next.Cues, next.ControlEpoch).ConfigureAwait(false);
+                if (next != null && IsCurrentLiveSample(next))
+                {
+                    if (next.Cues.Length == 0) await SendLiveSampleAsync(next).ConfigureAwait(false);
+                    else if (await PublishCueAnchorAsync(next.Profile, next.Frame, next.ControlEpoch).ConfigureAwait(false) is long sequence)
+                    {
+                        if (pending.Count == MaxReliableSamples)
+                        {
+                            var expired = pending.Dequeue();
+                            Interlocked.Add(ref cueLoss, expired.Sample.Cues.Length - expired.Next);
+                        }
+                        pending.Enqueue(new(next, sequence, MirrorActorPackets.Profile(next.Profile)));
+                    }
+                }
+
+                // Each cue is acknowledged by the relay. Give current state a
+                // chance to publish between cues, even during a large burst.
+                while (pending.TryPeek(out var current) && !IsCurrentLiveSample(current.Sample))
+                    pending.Dequeue();
+                if (!pending.TryPeek(out var batch)) continue;
+                if (!LivePublisher!.TryReserveLiveCue())
+                {
+                    if (next == null) await Task.Delay(8).ConfigureAwait(false);
+                    continue;
+                }
+                var cue = batch.Sample.Cues[batch.Next++];
+                if (batch.Next == batch.Sample.Cues.Length) pending.Dequeue();
+                if (!await PublishCueAsync(cue, batch.StateSequence, batch.Sample.ControlEpoch, batch.Profile).ConfigureAwait(false) &&
+                    pending.TryPeek(out var stale) && ReferenceEquals(stale, batch))
+                    pending.Dequeue();
             }
         }
         catch (Exception error) { Volatile.Write(ref fault, error); }
@@ -340,8 +373,9 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
             Guid? target = effect.TargetId is { } local ? source.ResolveSharedRole(local) : null;
             if (effect.TargetId.HasValue && target is null)
             {
-                if (effect.Native && effect.TargetBinding != null && waitingVfxTargets.Count < 64)
+                if (effect.Native && effect.TargetBinding != null && waitingVfxTargets.Count < MaxPendingCues)
                     waitingVfxTargets.TryAdd(effect.Instance, new(effect, now, observedAt));
+                else Interlocked.Increment(ref cueLoss);
                 return;
             }
             StartVfx(effect, target, now, observedAt);
@@ -384,6 +418,7 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
                 !source.IsVfxTargetCurrent(binding, id))
             {
                 waitingVfxTargets.Remove(instance);
+                Interlocked.Increment(ref cueLoss);
                 continue;
             }
             if (source.ResolveSharedRole(id) is not { } role) continue;
@@ -412,11 +447,14 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
     {
         if (!publisher.MayPublishActor(RoleId)) return;
         while (cues.TryPeek(out var pending) && !pending.RetainUntilSent && clock.GetElapsedTime(pending.CapturedAt, now) >= pending.Lifetime)
+        {
             cues.Dequeue();
+            Interlocked.Increment(ref cueLoss);
+        }
         if (cues.Count == MaxPendingCues)
         {
-            Volatile.Write(ref fault, new InvalidOperationException("The actor cannot keep up with local action and effect events."));
-            return;
+            cues.Dequeue();
+            Interlocked.Increment(ref cueLoss);
         }
         cues.Enqueue(new(now, publisher.ReadActorControlEpoch(RoleId), create, retainUntilSent, sourceTimeMs, lifetime ?? CueLifetime));
     }
@@ -452,33 +490,47 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
             Encoding.UTF8.GetByteCount(MirrorActorPackets.Frame(value, snapshot).GetRawText()) <= MaxActorStateBytes;
     }
 
+    private async Task<long?> PublishCueAnchorAsync(MirrorActorProfile snapshot, MirrorActorFrame frame, long epoch)
+    {
+        frame = BoundSize(snapshot, frame);
+        var receipt = publisher is MirrorActorPublisherSession session
+            ? await session.PublishCapturedAsync(snapshot, frame, epoch).ConfigureAwait(false)
+            : await publisher.PublishAsync(snapshot, frame).ConfigureAwait(false);
+        Volatile.Write(ref lastWrite, receipt);
+        if (MirrorActorPublisherSession.IsAuthorityRejection(receipt)) return null;
+        if (!receipt.Accepted) throw new InvalidOperationException(receipt.Reason);
+        RecordAcceptedSample(frame, receipt, epoch);
+        return receipt.DeliverySequence ?? receipt.Sequence;
+    }
+
+    private async Task<bool> PublishCueAsync(PendingCue cue, long deliveredFrame, long epoch,
+        JsonElement? expectedProfile = null)
+    {
+        if (cue.ControlEpoch != epoch) return true;
+        double remaining = (cue.RetainUntilSent ? cue.Lifetime : cue.Lifetime - clock.GetElapsedTime(cue.CapturedAt)).TotalMilliseconds;
+        if (remaining < MinimumRelayCueMilliseconds)
+        {
+            Interlocked.Increment(ref cueLoss);
+            return true;
+        }
+        MirrorActorCue Captured(long revision) =>
+            cue.Create(revision, deliveredFrame) with { SampleTimeMs = CueSourceTimeMs(cue) };
+        int lifetime = (int)Math.Ceiling(remaining);
+        var written = publisher is MirrorActorPublisherSession current
+            ? await current.PublishCapturedCueAsync(RoleId, Captured, lifetime, epoch, expectedProfile: expectedProfile).ConfigureAwait(false)
+            : await publisher.PublishCueAsync(RoleId, Captured, lifetime).ConfigureAwait(false);
+        if (MirrorActorPublisherSession.IsAuthorityRejection(written)) return false;
+        if (!written.Accepted) Interlocked.Increment(ref cueLoss);
+        return true;
+    }
+
     private async Task SendAsync(MirrorActorProfile snapshot, MirrorActorFrame frame, PendingCue[] cueBatch, long epoch)
     {
         try
         {
-            frame = BoundSize(snapshot, frame);
-            var receipt = publisher is MirrorActorPublisherSession session
-                ? await session.PublishCapturedAsync(snapshot, frame, epoch).ConfigureAwait(false)
-                : await publisher.PublishAsync(snapshot, frame).ConfigureAwait(false);
-            Volatile.Write(ref lastWrite, receipt);
-            if (MirrorActorPublisherSession.IsAuthorityRejection(receipt)) return;
-            if (!receipt.Accepted) throw new InvalidOperationException(receipt.Reason);
-            RecordAcceptedSample(frame, receipt, epoch);
-            long deliveredFrame = receipt.DeliverySequence ?? receipt.Sequence;
+            if (await PublishCueAnchorAsync(snapshot, frame, epoch).ConfigureAwait(false) is not long deliveredFrame) return;
             foreach (var cue in cueBatch)
-            {
-                if (cue.ControlEpoch != epoch) continue;
-                double remaining = (cue.RetainUntilSent ? cue.Lifetime : cue.Lifetime - clock.GetElapsedTime(cue.CapturedAt)).TotalMilliseconds;
-                if (remaining < MinimumRelayCueMilliseconds) continue;
-                MirrorActorCue Captured(long revision) =>
-                    cue.Create(revision, deliveredFrame) with { SampleTimeMs = CueSourceTimeMs(cue) };
-                int lifetime = (int)Math.Ceiling(remaining);
-                var written = publisher is MirrorActorPublisherSession current
-                    ? await current.PublishCapturedCueAsync(RoleId, Captured, lifetime, epoch).ConfigureAwait(false)
-                    : await publisher.PublishCueAsync(RoleId, Captured, lifetime).ConfigureAwait(false);
-                if (MirrorActorPublisherSession.IsAuthorityRejection(written)) return;
-                if (!written.Accepted) throw new InvalidOperationException(written.Reason);
-            }
+                if (!await PublishCueAsync(cue, deliveredFrame, epoch).ConfigureAwait(false)) return;
         }
         catch (Exception error) { Volatile.Write(ref fault, error); }
     }

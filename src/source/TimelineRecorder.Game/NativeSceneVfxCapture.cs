@@ -15,16 +15,16 @@ internal sealed unsafe class NativeSceneVfxCapture(Func<IReadOnlySet<nint>> owne
     private readonly NativeDutyWorldVfx placed = new();
     private readonly NativeDutySchedulerVfx scheduled = new();
 
-    internal NativeSceneVfxFrame? Read(Guid take)
+    internal NativeSceneVfxFrame? Read(Guid take, int placedCapacity = NativeDutyWorldVfx.LocalCapacity,
+        int scheduledCapacity = NativeDutyWorldVfx.LocalCapacity)
     {
         if (LayoutWorld.Addresses.Instance.Value == 0) return null;
         var world = LayoutWorld.Instance();
         if (world == null) return null;
         nint address = (nint)world->ActiveLayout;
         if (NativeDutyEffects.ReadActiveLayout(address) == null) return null;
-        int capacity = NativeDutyWorldVfx.LocalCapacity;
-        var layout = placed.Read(address, take, capacity);
-        var live = scheduled.Read(address, take, placed.LayoutGraphics, ownedGraphics, capacity,
+        var layout = placed.Read(address, take, placedCapacity);
+        var live = scheduled.Read(address, take, placed.LayoutGraphics, ownedGraphics, scheduledCapacity,
             observeBetweenFrames: true);
         return new(address, layout, live, live == null ? [] : scheduled.ReadPulses(Environment.TickCount64));
     }

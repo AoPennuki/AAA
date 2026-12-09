@@ -19,6 +19,7 @@ internal sealed partial class AaaMirrorRuntime
     private AaaMirrorRoomSession? diagnosticRoom;
     private NetworkDiagnosticsFrame? diagnosticsView;
     private long watchDiagnosticsUntil, lastPublishDiagnostics;
+    private long nextCueLossLog, reportedCueLoss;
     private long? lastRateAt;
     private LinkTotals previousRates;
     private LinkRates? linkRates;
@@ -36,7 +37,7 @@ internal sealed partial class AaaMirrorRuntime
     internal sealed record NetworkDiagnosticsFrame(DateTimeOffset Utc, long LocalTickMs, double LocalMotionMs, LinkRates? Rates,
         WireTrafficSnapshot Publisher, WireTrafficSnapshot Subscriber, int ReceiveQueueBeforeDrain,
         int ReceiveQueueNow, int ReceiveQueuePeak, long BlockedEnqueues, int PendingSends, int InFlight,
-        long Coalesced, double ApplyMilliseconds, ActorDiagnostics[] Actors);
+        long Coalesced, long CueLoss, double ApplyMilliseconds, ActorDiagnostics[] Actors);
 
     internal NetworkDiagnosticsFrame? NetworkDiagnostics => Volatile.Read(ref diagnosticsView);
     internal NetworkTraceInfo TraceInfo => Volatile.Read(ref diagnosticsTrace);
@@ -111,7 +112,7 @@ internal sealed partial class AaaMirrorRuntime
         }).ToArray();
         var frame = new NetworkDiagnosticsFrame(DateTimeOffset.UtcNow, now, MirrorMotionBuffer.MonotonicMilliseconds(), linkRates, writer, reader,
             receiver.QueueBeforeDrain, receiver.QueueDepth, receiver.QueuePeak, receiver.BlockedEnqueues,
-            queue.Pending, active.PublisherInFlight, queue.Coalesced, receiver.ApplyMilliseconds, actorStats);
+            queue.Pending, active.PublisherInFlight, queue.Coalesced, queue.CueLoss, receiver.ApplyMilliseconds, actorStats);
         if (recordingDiagnostics)
         {
             if (networkTrace.Count == TraceCapacity) networkTrace.Dequeue();

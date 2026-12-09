@@ -57,17 +57,18 @@ public sealed partial class AaaMirrorRoomSession : IAsyncDisposable
     internal WireTrafficSnapshot ReadPublisherTraffic() => publisher.ReadTraffic();
     internal int PublisherInFlight => publisher.InFlight;
 
-    internal (int Pending, long Coalesced) ReadPublisherQueues()
+    internal (int Pending, long Coalesced, long CueLoss) ReadPublisherQueues()
     {
         int pending = 0;
-        long coalesced = 0;
+        long coalesced = 0, cueLoss = 0;
         foreach (var publication in publications.Values)
         {
             var counts = publication.Feed.ReadQueueMetrics();
             pending += counts.Pending;
             coalesced += counts.Coalesced;
+            cueLoss += counts.CueLoss;
         }
-        return (pending, coalesced);
+        return (pending, coalesced, cueLoss);
     }
     public Exception? Fault => publisher.Fault ?? Receiver.Fault;
     public Exception? LastControlFault { get; private set; }
@@ -229,8 +230,12 @@ public sealed partial class AaaMirrorRoomSession : IAsyncDisposable
         AdvanceImport(receiveLayout);
         ApplyRemoteRootEditsBeforeCapture?.Invoke(loadedLayout);
         var local = editor.LocalMirrorPlayerSource;
-        double? crowdedRate = Host != null && publications.Count > TransportSocket.StandardActorRecords
-            ? (280d - 20) / (publications.Count - 1) : null;
+        // Bound movement traffic by the relay's write rate, independently of its
+        // actor capacity. Keep the primary player at the normal sampling rate.
+        const int actorStateBudget = 280;
+        const int defaultActorRate = 20;
+        double? crowdedRate = publications.Count > actorStateBudget / defaultActorRate
+            ? (actorStateBudget - defaultActorRate) / (double)(publications.Count - 1) : null;
         foreach (var (role, selected) in publications.ToArray())
         {
             if (Receiver.Completion.IsCompleted) _ = Withdraw(role);

@@ -42,7 +42,10 @@ internal sealed partial class DirectorPropertiesPanel
                 ImGui.SetTooltip("按发布与订阅 WebSocket 的 UTF-8 消息体计量，含协议字段。");
         }
         ImGui.TextWrapped($"接收队列 {report.ReceiveQueueBeforeDrain} → {report.ReceiveQueueNow} · 峰值 {report.ReceiveQueuePeak} · 等待入队 {report.BlockedEnqueues}");
-        ImGui.TextWrapped($"发送待处理 {report.PendingSends} · 在途 {report.InFlight} · 当前发布流已合并 {report.Coalesced}");
+        ImGui.TextWrapped(UiText.T(
+            $"发送待处理 {report.PendingSends} · 在途 {report.InFlight} · 已合并帧 {report.Coalesced} · 未送达事件 {report.CueLoss}",
+            $"Queued {report.PendingSends} · In flight {report.InFlight} · Frames merged {report.Coalesced} · Undelivered events {report.CueLoss}",
+            $"送信待ち {report.PendingSends} · 送信中 {report.InFlight} · 統合フレーム {report.Coalesced} · 未配信イベント {report.CueLoss}"));
         ImGui.TextWrapped($"接收去重 {report.Subscriber.Duplicates} · 本帧游戏线程应用 {report.ApplyMilliseconds:F3} ms");
         ImGui.TextWrapped($"累计编码 {report.Publisher.SerializeMilliseconds + report.Subscriber.SerializeMilliseconds:F2} ms · 解码 {report.Publisher.ParseMilliseconds + report.Subscriber.ParseMilliseconds:F2} ms");
 

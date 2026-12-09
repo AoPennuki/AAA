@@ -10,7 +10,8 @@ using TimelineRecorder.Mirror;
 
 namespace TimelineRecorder.Ui;
 
-internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMounts mounts, ITextureProvider textures)
+internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMounts mounts, ITextureProvider textures,
+    NativeDutyReplay replay, Action<string> openReplay)
 {
     private bool show;
     private bool openDocked;
@@ -24,29 +25,50 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
     private HyMountOption[] mountMatches = [];
     private HyMountOption? selectedMount;
     private RoomAreaOffer? announcedArea;
+    private string replayPath = "";
 
     internal void Toggle() => show = !show;
     internal void OpenDocked() => openDocked = true;
 
+    internal void DrawNativeReplay()
+    {
+        if (!UiLayout.Header(UiText.T("原生副本观战", "Native Duty Replay", "コンテンツのネイティブリプレイ") +
+            "###aaa_native_duty_replay", initialOpen: false)) return;
+        ImGui.TextWrapped(UiText.T("在本地游戏任务回放中使用同一份录像。此入口与房间区域同步独立。",
+            "Play the matching recording in the game's local Duty Recorder. This control is separate from room area sync.",
+            "ゲーム内のコンテンツリプレイで同じ記録を再生してください。この操作はルームのエリア同期とは独立しています。"));
+        ImGui.InputTextWithHint("##native_duty_replay_path", UiText.T("录像文件的完整路径",
+            "Full path to the replay file", "リプレイファイルのフルパス"), ref replayPath, 1024);
+        ImGui.BeginDisabled(string.IsNullOrWhiteSpace(replayPath));
+        if (ImGui.Button(UiText.T("打开本地录像", "Open Local Replay", "ローカルリプレイを開く") + "###aaa_open_replay"))
+            openReplay(replayPath);
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (ImGui.Button(UiText.T("停止增量读取", "Stop Feeding Replay", "追加データの読み込みを停止") + "###aaa_stop_replay"))
+            openReplay("off");
+        ImGui.TextWrapped(replay.Status);
+    }
+
     internal void DrawRoomArea(AaaMirrorRuntime relay, AaaMirrorRuntime.View room)
     {
-        if (ReadArea(room) is not { } area || runtime.Catalog.Find(area.Territory) is not { } selected)
+        string restore = UiText.T("恢复原生地图", "Return to Original Area", "元のエリアに戻る");
+        if (room.AreaOffer is not { } area || runtime.Catalog.Find(area.Territory) is not { } selected)
         {
-            if (runtime.HasVisit && ImGui.Button("恢复原生地图")) runtime.QueueReturn();
+            if (runtime.HasVisit && ImGui.Button(restore + "###aaa_room_return")) runtime.QueueReturn();
             return;
         }
-        ImGui.TextUnformatted($"房主所在区域 · {selected.Label}");
-        if (selected.IsHousing) ImGui.TextWrapped("当前不支持加载房主的住宅实例。");
-        if (runtime.RoomDutySource is { } watching && area.MatchesDuty(watching))
-            ImGui.TextWrapped(room.DutyViewReady ? "正在接收房主的副本演出。" :
-                runtime.RoomDutyResourceNotice(watching, selected) ?? "等待房主副本状态和本地阶段匹配。");
-        ImGui.BeginDisabled(selected.IsHousing || runtime.Busy || room.AreaOffer == null);
-        if (ImGui.Button("前往房主区域")) runtime.QueueRoomArea(area, relay.ReadRoomAreaOffer);
+        ImGui.TextUnformatted(UiText.T($"房主所在区域 · {selected.Label}", $"Host Area · {selected.Label}",
+            $"ホストのエリア · {selected.Label}"));
+        if (selected.IsHousing) ImGui.TextWrapped(UiText.T("当前不支持加载房主的住宅实例。",
+            "The host's housing instance cannot be loaded here.", "ホストのハウジングインスタンスはここから読み込めません。"));
+        ImGui.BeginDisabled(selected.IsHousing || runtime.Busy);
+        if (ImGui.Button(UiText.T("前往房主区域", "Visit Host Area", "ホストのエリアに移動") + "###aaa_room_visit"))
+            runtime.QueueRoomArea(area, relay.ReadRoomAreaOffer);
         ImGui.EndDisabled();
         if (runtime.HasVisit)
         {
-            UiLayout.SameLineIfButtonFits(UiLayout.ButtonLabelWidth("恢复原生地图"));
-            if (ImGui.Button("恢复原生地图")) runtime.QueueReturn();
+            UiLayout.SameLineIfButtonFits(UiLayout.ButtonLabelWidth(restore));
+            if (ImGui.Button(restore + "###aaa_room_return")) runtime.QueueReturn();
         }
         if (runtime.RoomAreaEntryError is { } error) ImGui.TextWrapped(error);
     }
@@ -55,9 +77,9 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
     {
         var room = relay.Snapshot;
         if (!room.HasRoom || room.Hosting) { announcedArea = null; return false; }
-        if (ReadArea(room) is not { } area ||
+        if (room.AreaOffer is not { } area ||
             runtime.Catalog.Find(area.Territory) is not { IsHousing: false }) return false;
-        const string popup = "房主所在区域###aaa_room_area_prompt";
+        string popup = UiText.T("房主所在区域", "Host Area", "ホストのエリア") + "###aaa_room_area_prompt";
         if (announcedArea == null || !area.SameArea(announcedArea.Value))
         {
             announcedArea = area;
@@ -65,13 +87,10 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
         }
         if (!ImGui.BeginPopup(popup)) return false;
         DrawRoomArea(relay, room);
-        if (ImGui.Button("关闭")) ImGui.CloseCurrentPopup();
+        if (ImGui.Button(UiText.T("关闭", "Close", "閉じる") + "###aaa_room_area_close")) ImGui.CloseCurrentPopup();
         ImGui.EndPopup();
         return true;
     }
-
-    private static RoomAreaOffer? ReadArea(AaaMirrorRuntime.View room) =>
-        room.AreaOffer ?? (room.DutyOffer is { } duty ? new(duty.Room, duty.HostRole, duty.Territory, 0, null) : null);
 
     internal void DrawDocked()
     {

@@ -7,6 +7,11 @@ namespace TimelineRecorder.Mirror.V3;
 public sealed class MirrorActorPublisherSession : IMirrorActorPublisher, IAsyncDisposable
 {
     private const int UnchangedFrameIntervalMs = 400;
+    // One room publisher owns all of this client's actors. Reserve relay capacity for
+    // the existing state, profile and editor streams even when many actors emit cues.
+    private const int LiveCueIntervalMs = 16;
+    private const int LiveCueBurst = 12;
+    private long liveCueWindow;
     private sealed record LiveSnapshot(JsonElement Data, long SentAt, bool Repeated);
     private readonly MirrorPublisher publisher;
     internal WireTrafficSnapshot ReadTraffic() => publisher.Traffic.Read();
@@ -132,17 +137,33 @@ public sealed class MirrorActorPublisherSession : IMirrorActorPublisher, IAsyncD
         finally { commands.Release(); }
     }
 
+    internal bool TryReserveLiveCue()
+    {
+        long now = Environment.TickCount64;
+        long earliest = now - (LiveCueBurst - 1) * LiveCueIntervalMs;
+        while (true)
+        {
+            long previous = Volatile.Read(ref liveCueWindow);
+            long available = Math.Max(previous, earliest);
+            if (available > now) return false;
+            if (Interlocked.CompareExchange(ref liveCueWindow, available + LiveCueIntervalMs, previous) == previous)
+                return true;
+        }
+    }
+
     public Task<MirrorWriteResult> PublishCueAsync(Guid role, Func<long, MirrorActorCue> createCue, int lifetimeMs,
         CancellationToken cancellation = default) =>
         PublishCapturedCueAsync(role, createCue, lifetimeMs, ReadActorControlEpoch(role), cancellation);
 
     internal Task<MirrorWriteResult> PublishCapturedCueAsync(Guid role, Func<long, MirrorActorCue> createCue,
-        int lifetimeMs, long epoch, CancellationToken cancellation = default) => RunAsync(() =>
+        int lifetimeMs, long epoch, CancellationToken cancellation = default, JsonElement? expectedProfile = null) => RunAsync(() =>
     {
         if (!IsCurrentAuthority(role, epoch)) return Task.FromResult(Superseded());
         if (!profiles.TryGetValue(role, out var current))
             throw new InvalidOperationException("Publish the actor profile before sending its cues.");
         if (current.Epoch != epoch) return Task.FromResult(Superseded());
+        if (expectedProfile is { } expected && !JsonElement.DeepEquals(current.Data, expected))
+            return Task.FromResult(new MirrorWriteResult(false, 0, current.Revision, "Captured cue profile changed."));
         var cue = createCue(current.Revision);
         if (cue.RoleId != role || cue.ProfileRevision != current.Revision)
             throw new ArgumentException("Cue does not match the current actor profile.", nameof(createCue));

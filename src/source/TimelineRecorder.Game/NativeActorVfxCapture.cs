@@ -6,13 +6,16 @@ using System.Diagnostics;
 namespace TimelineRecorder.Game;
 
 // Transfers ownership-free notifications from the native VFX thread to the framework thread.
-internal sealed class NativeActorVfxCapture
+internal sealed class NativeActorVfxCapture(Action<int>? onOverflow = null)
 {
     internal readonly record struct Change(string Instance, nint Target, string Path, bool Started, long Timestamp,
         bool NativeSelfAttachment);
     private readonly Dictionary<nint, List<Watch>> actors = new();
     private readonly object gate = new();
+    private readonly Action<int>? reportOverflow = onOverflow;
     private long nextInstance;
+    private long nextOverflowLog;
+    private int missedStarts;
 
     internal Watch Observe(nint actor)
     {
@@ -59,13 +62,18 @@ internal sealed class NativeActorVfxCapture
 
     internal sealed class Watch(NativeActorVfxCapture capture, nint actor) : IDisposable
     {
-        private const int Capacity = 64;
+        private const int Capacity = 256;
         private readonly Dictionary<nint, Change> active = new();
         private readonly Queue<Change> pending = new();
 
         internal void Add(nint handle, Change change)
         {
-            if (active.Count >= Capacity || pending.Count > Capacity * 2 || active.ContainsKey(handle)) return;
+            if (active.ContainsKey(handle)) return;
+            if (active.Count >= Capacity || pending.Count >= Capacity * 2)
+            {
+                capture.missedStarts++;
+                return;
+            }
             active.Add(handle, change);
             pending.Enqueue(change);
         }
@@ -80,6 +88,13 @@ internal sealed class NativeActorVfxCapture
         {
             lock (capture.gate)
             {
+                long now = Environment.TickCount64;
+                if (capture.missedStarts != 0 && now >= capture.nextOverflowLog)
+                {
+                    capture.reportOverflow?.Invoke(capture.missedStarts);
+                    capture.missedStarts = 0;
+                    capture.nextOverflowLog = now + 5000;
+                }
                 if (pending.Count == 0) return [];
                 var changes = pending.ToArray();
                 pending.Clear();

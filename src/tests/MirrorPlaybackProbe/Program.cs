@@ -226,6 +226,12 @@ if (args is ["--room-actor-drag", var dragRelay])
     return;
 }
 
+if (args is ["--room-default-duty", var defaultDutyRelay])
+{
+    RoomNativeTargetProbe.RunDefaultDuty(new Uri(defaultDutyRelay));
+    return;
+}
+
 if (args is ["--room-native-targets" or "--room-duty-scene" or "--room-environment-gaze", var targetRelay])
 {
     RoomNativeTargetProbe.Run(targetRelay == "public" ? null : new Uri(targetRelay), dutyOnly: args[0] == "--room-duty-scene",

@@ -58,7 +58,8 @@ public sealed record AaaDutyEffects(
         try
         {
             if (data.Deserialize<AaaDutyEffects>(Json) is not { } snapshot || snapshot.Visit == Guid.Empty ||
-                snapshot.Content == 0 || snapshot.Content != content) return null;
+                snapshot.LayoutIds == null || snapshot.States == null || snapshot.Content != content ||
+                content == 0 && (snapshot.Group != 0 || snapshot.Phase != null || snapshot.LayerSelection != null)) return null;
             var phase = snapshot.Phase is { IsValid: true } known ? known : null;
             var selection = snapshot.LayerSelection is { Key: not 0 } layer ? layer : null;
             var vfx = ValidateEffects(snapshot.WorldVfx, AaaDutyVfx.Capacity, scheduler: false);
@@ -174,7 +175,8 @@ public sealed partial class AaaMirrorRoomSession
     internal AaaHostDutyEffects? ReadHostDutyEffects()
     {
         if (Host != null || Receiver.Completion.IsCompleted ||
-            FindHostDutyLayout(Receiver.View) is not { } host ||
+            (preparedDutyScene.HasValue ? FindHostDutyLayout(Receiver.View) :
+                FindHostSceneLayout(Receiver.View)) is not { } host ||
             ReadDutySceneSample(host.Role) is not { } sample)
         {
             lastDutyFrame = null;
@@ -204,6 +206,24 @@ public sealed partial class AaaMirrorRoomSession
 
     private static bool SamePulses(AaaDutyVfxPulse[]? previous, AaaDutyVfxPulse[]? current) =>
         previous == null ? current == null : current != null && previous.AsSpan().SequenceEqual(current);
+
+    private static (Guid Role, long ProfileRevision, string Layout, ushort Content)? FindHostSceneLayout(MirrorReplicaView view)
+    {
+        (Guid, long, string, ushort)? source = null;
+        foreach (var (role, stream) in view.Actors)
+        {
+            var profile = stream.Profile;
+            if (profile.OwnerId != Guid.Empty || profile.Data.ValueKind != JsonValueKind.Object ||
+                !profile.Data.TryGetProperty("localPlayer", out var player) || player.ValueKind != JsonValueKind.True ||
+                !profile.Data.TryGetProperty("layoutId", out var value) || value.ValueKind != JsonValueKind.String ||
+                value.GetString() is not { Length: > 0 } layout ||
+                profile.Data.TryGetProperty("deleted", out var deleted) && deleted.ValueKind == JsonValueKind.True) continue;
+            if (source != null) return null;
+            ushort content = AaaMirrorActorReceiver.ReadDutyIdentity(profile.Data)?.ContentId ?? 0;
+            source = (role, profile.Revision, layout, content);
+        }
+        return source;
+    }
 
     internal static (Guid Role, long ProfileRevision, string Layout, ushort Content)? FindHostDutyLayout(MirrorReplicaView view)
     {

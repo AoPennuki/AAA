@@ -62,6 +62,17 @@ internal readonly record struct RoomAreaOffer(Guid Room, Guid HostRole, uint Ter
     internal string? Layout { get; init; }
     internal bool SameArea(RoomAreaOffer other) => Room == other.Room && HostRole == other.HostRole &&
         Territory == other.Territory && ResourceCrc == other.ResourceCrc;
+    internal string? MatchLoadedLayout(string? loadedLayout)
+    {
+        if (loadedLayout == null || Layout == null ||
+            !MirrorDutyLayout.ReadFields(loadedLayout, out ulong local, out int localType, out uint localFilter, out uint localContent) ||
+            !MirrorDutyLayout.ReadFields(Layout, out ulong host, out int hostType, out uint hostFilter, out uint hostContent) ||
+            host != ((ulong)ResourceCrc << 32 | Territory) || local != host ||
+            localType != hostType || localFilter != hostFilter ||
+            localContent != hostContent && localContent != 0 && hostContent != 0) return null;
+        return Layout;
+    }
+
     internal bool MatchesDuty(RoomDutyOffer duty) =>
         Room == duty.Room && HostRole == duty.HostRole && Territory == duty.Territory &&
         duty.MatchesResource(ResourceCrc, duty.Content);
