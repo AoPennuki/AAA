@@ -565,6 +565,7 @@ public sealed partial class TimelineController
     internal bool IsRetainedRoomSceneObject(SceneObjectEntry entry) =>
         ReferenceEquals(retainedRoomSceneObjects.GetValueOrDefault(entry.Id), entry);
     internal void BeginNewPlacementRoom() => retainedRoomSceneObjects.Clear();
+    internal void MarkRetainedRoomPlacement(SceneObjectEntry entry) => retainedRoomSceneObjects[entry.Id] = entry;
     internal void UpdateRetainedPlacements(string? loadedLayout, Func<SceneObjectEntry, bool> hasResource)
     {
         if (loadedLayout == null || waitingPlacementLayouts.Count == 0) return;
@@ -736,7 +737,7 @@ public sealed partial class TimelineController
         // may still be showing a local change that never reached the room.
         roomSceneFrames.Remove(entry.Id);
         if (shared.Track != null) RestoreRoomSceneTrack(entry, shared.Track);
-        retainedRoomSceneObjects[entry.Id] = entry;
+        MarkRetainedRoomPlacement(entry);
         RemoveSharedSceneObject(entry, preserveLocal: true);
         return true;
     }

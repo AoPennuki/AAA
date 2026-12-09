@@ -19,17 +19,24 @@ internal sealed class SceneVfxTake(float start, bool workspace)
     private readonly List<SceneObjectEntry> clips = [];
     private bool havePlacements;
     private bool haveScheduler;
+    private NativeSceneModelFrame? modelBaseline;
+    private NativeSceneModelFrame? lastModels;
+    private readonly Dictionary<NativeSceneModelKey, (NativeSceneModel Last, SceneObjectEntry Entry)> modelClips = [];
+    private const int MaxModelClips = 256;
+    internal int ModelCount { get; private set; }
+    internal bool ModelCapacityReached { get; private set; }
 
     internal Guid Id { get; } = Guid.NewGuid();
     internal float Time { get; set; } = start;
     internal bool Workspace { get; } = workspace;
     internal nint Layout { get; private set; }
     internal int Count => clips.Count;
-    internal bool HasRead => havePlacements || haveScheduler;
+    internal bool HasRead => havePlacements || haveScheduler || modelBaseline != null;
 
     internal void Observe(NativeSceneVfxFrame frame)
     {
         Layout = frame.Layout;
+        if (frame.Models is { } models && !ReferenceEquals(lastModels, models)) ObserveModels(models);
         if (frame.Placed is { } placed)
         {
             if (!havePlacements)
@@ -83,10 +90,61 @@ internal sealed class SceneVfxTake(float start, bool workspace)
             if (active.Remove(key, out var clip)) End(clip.Entry, time);
     }
 
+    private void ObserveModels(NativeSceneModelFrame models)
+    {
+        lastModels = models;
+        if (modelBaseline == null)
+        {
+            modelBaseline = models;
+            return;
+        }
+        foreach (var (key, model) in models.Models)
+        {
+            if (key.Part != 0 && models.IncompleteGroups.Contains((key.Layer, key.Instance))) continue;
+            if (modelClips.TryGetValue(key, out var clip))
+            {
+                if (clip.Last == model) continue;
+                if (clip.Last.Path == model.Path)
+                {
+                    clip.Entry.Keys.Add(model.Frame(Time));
+                    modelClips[key] = (model, clip.Entry);
+                    continue;
+                }
+                End(clip.Entry, Time);
+                modelClips.Remove(key);
+            }
+            else if (modelBaseline.Models.TryGetValue(key, out var original) && original == model)
+                continue;
+            else if (!modelBaseline.Models.ContainsKey(key) && modelBaseline.MayContain(key))
+                continue;
+
+            if (ModelCount >= MaxModelClips) { ModelCapacityReached = true; continue; }
+            var entry = new SceneObjectEntry
+            {
+                Kind = SceneObjectKind.Model,
+                Path = model.Path,
+                Name = $"{Path.GetFileNameWithoutExtension(model.Path)} [{key.Layer:X4}/{key.Instance:X8}/{key.Part:X8}]",
+                Initial = model.Frame(Time),
+                Cues = [new() { Time = Time }],
+            };
+            clips.Add(entry);
+            ++ModelCount;
+            modelClips.Add(key, (model, entry));
+        }
+        foreach (var (key, clip) in modelClips.ToArray())
+        {
+            if (models.MayContain(key)) continue;
+            End(clip.Entry, Time);
+            modelClips.Remove(key);
+        }
+    }
+
     internal SceneObjectEntry[] Finish()
     {
         foreach (var clip in active.Values) End(clip.Entry, Time);
         active.Clear();
+        foreach (var clip in modelClips.Values) End(clip.Entry, Time);
+        modelClips.Clear();
         return clips.ToArray();
     }
 

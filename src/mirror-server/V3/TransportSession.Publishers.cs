@@ -165,7 +165,17 @@ internal sealed partial class TransportSession
         {
             // Placed set pieces belong to the room after their builder leaves.
             // The host can manage their metadata while members continue editing live channels.
-            foreach (var key in objects) objectOwners[key] = Guid.Empty;
+            foreach (var key in objects)
+            {
+                objectOwners[key] = Guid.Empty;
+                if (!TransportSocket.TryPlacementKey(key, out _) || !project.TryGetValue(key, out var placement)) continue;
+                // Publish the handoff as an authoritative update. Keep the same placement ID,
+                // track and live channels, including for clients joining after the transfer.
+                Commit(placement.Item with
+                {
+                    Revision = ++revision, Sequence = ++deliverySequence, PlacementRetained = true
+                }, placement.Bytes, Guid.Empty);
+            }
         }
         else
         {

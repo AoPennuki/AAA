@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using TimelineRecorder.Game;
+using TimelineRecorder.Ui;
 
 namespace TimelineRecorder.Recording;
 
@@ -12,8 +13,9 @@ public sealed partial class TimelineController
     private string? sceneVfxRecordingResult;
 
     internal string? SceneVfxRecordingStatus => sceneVfxTake is not { } take ? sceneVfxRecordingResult
-        : take.HasRead ? $"正在录制场景 VFX · {take.Count} 个 · {take.Time:0.000}s"
-        : "正在等待已加载场景的 VFX。";
+        : take.HasRead ? UiText.T($"场景录制 · {take.Count} 段 · {take.Time:0.000}s",
+            $"Scene capture · {take.Count} clips · {take.Time:0.000}s", $"シーン収録 · {take.Count} クリップ · {take.Time:0.000}s")
+        : UiText.T("等待场景加载。", "Waiting for the scene to load.", "シーンの読み込みを待機中です。");
 
     internal void StartSceneVfxRecording() => BeginSceneVfxRecording(workspace: IsActorWorkspaceRecording);
 
@@ -47,7 +49,14 @@ public sealed partial class TimelineController
             PushSceneTransferHistory(clips);
             sceneObjects.AddRange(clips);
         }
-        sceneVfxRecordingResult = clips.Length > 0 ? $"已录制 {clips.Length} 个场景 VFX。"
-            : take.HasRead ? "这段录制没有出现新的场景 VFX。" : "录制期间未读到已加载的场景 VFX。";
+        sceneVfxRecordingResult = clips.Length > 0
+            ? UiText.T($"已录制 {take.ModelCount} 段模型和 {clips.Length - take.ModelCount} 段特效。",
+                $"Captured {take.ModelCount} model clips and {clips.Length - take.ModelCount} VFX clips.",
+                $"モデル {take.ModelCount} クリップと VFX {clips.Length - take.ModelCount} クリップを収録しました。")
+            : UiText.T("未录到场景模型或特效变化。", "No changes to scene models or VFX were captured.",
+                "シーンモデルや VFX の変化は収録されませんでした。");
+        if (take.ModelCapacityReached)
+            sceneVfxRecordingResult += " " + UiText.T("已达到本次模型录制容量。", "The model capture limit was reached.",
+                "このモデル収録の上限に達しました。");
     }
 }

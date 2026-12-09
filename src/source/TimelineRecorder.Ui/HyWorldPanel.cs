@@ -32,11 +32,11 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
 
     internal void DrawNativeReplay()
     {
-        if (!UiLayout.Header(UiText.T("原生副本观战", "Native Duty Replay", "コンテンツのネイティブリプレイ") +
+        if (!UiLayout.Header(UiText.T("本地原生回放", "Local Native Replay", "ローカルのネイティブリプレイ") +
             "###aaa_native_duty_replay", initialOpen: false)) return;
-        ImGui.TextWrapped(UiText.T("在本地游戏任务回放中使用同一份录像。此入口与房间区域同步独立。",
-            "Play the matching recording in the game's local Duty Recorder. This control is separate from room area sync.",
-            "ゲーム内のコンテンツリプレイで同じ記録を再生してください。この操作はルームのエリア同期とは独立しています。"));
+        ImGui.TextWrapped(UiText.T("仅支持本地任务回放中的同一份录像。房间实时观战尚未接通。",
+            "Choose the same recording as the local Duty Recorder session. Live room spectating is unavailable.",
+            "ローカルのコンテンツリプレイと同じ記録を選んでください。ルームのライブ観戦は未対応です。"));
         ImGui.InputTextWithHint("##native_duty_replay_path", UiText.T("录像文件的完整路径",
             "Full path to the replay file", "リプレイファイルのフルパス"), ref replayPath, 1024);
         ImGui.BeginDisabled(string.IsNullOrWhiteSpace(replayPath));

@@ -453,8 +453,14 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
         }
         if (cues.Count == MaxPendingCues)
         {
-            cues.Dequeue();
+            // Ending an existing visual takes priority over starting another one.
+            var retained = cues.ToArray();
+            int expendable = Array.FindIndex(retained, cue => !cue.RetainUntilSent);
             Interlocked.Increment(ref cueLoss);
+            if (expendable < 0 && !retainUntilSent) return;
+            cues.Clear();
+            for (int index = 0; index < retained.Length; index++)
+                if (index != Math.Max(0, expendable)) cues.Enqueue(retained[index]);
         }
         cues.Enqueue(new(now, publisher.ReadActorControlEpoch(RoleId), create, retainUntilSent, sourceTimeMs, lifetime ?? CueLifetime));
     }
@@ -476,15 +482,26 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
 
     private static MirrorActorFrame BoundSize(MirrorActorProfile snapshot, MirrorActorFrame frame)
     {
-        bool includesWorld = frame.Effects.TryGetProperty(nameof(AaaLiveEffects.DutyEffects), out var duty) &&
+        bool includesDuty = frame.Effects.TryGetProperty(nameof(AaaLiveEffects.DutyEffects), out var duty);
+        bool includesModels = includesDuty && duty.TryGetProperty(nameof(AaaDutyEffects.SceneModels), out var models) && models.GetArrayLength() != 0;
+        bool includesWorld = includesDuty &&
             (duty.TryGetProperty(nameof(AaaDutyEffects.WorldVfx), out var world) && world.GetArrayLength() != 0 ||
              duty.TryGetProperty(nameof(AaaDutyEffects.SchedulerVfx), out var scheduler) && scheduler.GetArrayLength() != 0 ||
              duty.TryGetProperty(nameof(AaaDutyEffects.SchedulerPulses), out var pulses) && pulses.GetArrayLength() != 0);
         bool includesActor = frame.Effects.TryGetProperty(nameof(AaaLiveEffects.ActiveVfx), out var actor) &&
             actor.GetArrayLength() != 0;
-        if (!(includesWorld || includesActor) || Fits(frame)) return frame;
-        if (includesWorld) frame = AaaMirrorPayloads.WithoutVfx(frame, world: true);
-        return includesActor && (!includesWorld || !Fits(frame)) ? AaaMirrorPayloads.WithoutVfx(frame, world: false) : frame;
+        if (!(includesModels || includesWorld || includesActor) || Fits(frame)) return frame;
+        if (includesModels)
+        {
+            frame = AaaMirrorPayloads.WithoutSceneModels(frame);
+            if (Fits(frame)) return frame;
+        }
+        if (includesWorld)
+        {
+            frame = AaaMirrorPayloads.WithoutVfx(frame, world: true);
+            if (Fits(frame)) return frame;
+        }
+        return includesActor ? AaaMirrorPayloads.WithoutVfx(frame, world: false) : frame;
 
         bool Fits(MirrorActorFrame value) =>
             Encoding.UTF8.GetByteCount(MirrorActorPackets.Frame(value, snapshot).GetRawText()) <= MaxActorStateBytes;

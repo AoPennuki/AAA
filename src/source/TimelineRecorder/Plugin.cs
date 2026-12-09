@@ -47,7 +47,7 @@ public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandMana
 
 internal sealed class PluginRuntime
 {
-	internal const string BuildVersion = "3.0.6.5";
+	internal const string BuildVersion = "3.0.6.6";
 	internal const string ProductName = "AAA-造物主";
 	internal const string DisplayVersion = "R41 · " + BuildVersion;
 
@@ -184,12 +184,13 @@ internal sealed class PluginRuntime
 		controller.RestoreExternalEnvironment = () => ktisis?.RestoreRoomEnvironmentEdits();
 		controller.ApplyExternalWorld = (weather, second, day) => ktisis?.ApplyRoomWorld(weather, second, day) == true;
         controller.AttachSceneObjectDriver(sceneObjectDriver);
-		var nativeSceneVfx = new NativeSceneVfxCapture(sceneObjectDriver.ReadOwnedStaticVfxGraphics);
+		var nativeSceneVfx = new NativeSceneVfxCapture(sceneObjectDriver.ReadOwnedStaticVfxGraphics,
+			sceneObjectDriver.ReadOwnedSceneGroups);
 		controller.ReadNativeSceneVfx = take =>
 		{
 			if (condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51]) return null;
 			if (!clientState.IsLoggedIn && !hyAccess.CanReadScene()) return null;
-			return nativeSceneVfx.Read(take);
+			return nativeSceneVfx.Read(take, includeModels: true);
 		};
 		controller.AttachActorBoneDriver(new BrioActorBoneDriver(clientState, objectTable, sigScanner, gameInteropProvider, log)
 		{
@@ -233,14 +234,20 @@ internal sealed class PluginRuntime
 		var publishedSceneVfx = new NativeSceneVfxCapture(sceneObjectDriver.ReadOwnedStaticVfxGraphics);
 		relayMirror.ReadPublishedSceneVfx = visit =>
 			publishedSceneVfx.Read(visit, AaaDutyVfx.Capacity, AaaDutyVfx.SchedulerCapacity);
-		var localSceneVfx = new NativeSceneVfxCapture(sceneObjectDriver.ReadOwnedStaticVfxGraphics);
+		var localSceneVfx = new NativeSceneVfxCapture(sceneObjectDriver.ReadOwnedStaticVfxGraphics,
+			sceneObjectDriver.ReadOwnedSceneGroups);
+		var roomModels = new RoomNativeSceneModels(sceneObjectDriver, dataManager.FileExists);
+		var publishedModels = new NativeSceneModels(sceneObjectDriver.ReadOwnedSceneGroups);
+		relayMirror.ReadPublishedSceneModels = visit => hyAccess.CanReadScene()
+			? roomModels.Capture(visit, publishedModels.Read(visit)) : null;
 		relayMirror.ApplyRoomDutyVfx = (local, remote) =>
 		{
 			var native = local != null && remote != null && hyAccess.CanReadScene()
-				? localSceneVfx.Read(remote.Effects.Visit) : null;
+				? localSceneVfx.Read(remote.Effects.Visit, includeModels: remote.Effects.SceneModels is { Length: > 0 }) : null;
 			long now = Environment.TickCount64;
 			roomDutyVfx.Update(native?.Layout ?? 0, remote, native?.Placed, now);
 			roomSchedulerVfx.Update(native?.Layout ?? 0, remote, native?.Scheduled, now, native?.Pulses);
+			roomModels.Apply(remote?.Effects.Visit, remote?.Effects.SceneModels, native?.Models, now);
 		};
 		hyWorld.DutyLayers = dutyLayerEvidence;
 		var sceneLoader = new HMSync.Services.ZoneLoadService(objectTable, log, sigScanner, gameInteropProvider, framework, dataManager);

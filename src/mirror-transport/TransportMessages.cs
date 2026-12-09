@@ -67,6 +67,7 @@ internal sealed record Delivery(string Type, long Revision = 0, long Sequence = 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? TimelineBaseRevision = null)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool PlacementDeleted { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool PlacementRetained { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyDictionary<Guid, long>? RemovedPlacements { get; init; }
     [JsonIgnore] internal JsonElement TimelinePatch { get; init; }
 }

@@ -211,8 +211,11 @@ public sealed class AaaSharedScene
             var existing = updated.Existing;
             if (controller != null)
             {
-                attached[id] = controller.ApplySharedSceneObject(updated.Entry, existing, updated.Status == AaaSceneObjectStatus.Ready,
+                var applied = controller.ApplySharedSceneObject(updated.Entry, existing, updated.Status == AaaSceneObjectStatus.Ready,
                     live: id.StartsWith("live-", StringComparison.Ordinal), layout: updated.Layout, track: updated.Track);
+                if (applied.SharedPlacementId is { } placement && view.RetainedPlacements.Contains(placement))
+                    controller.MarkRetainedRoomPlacement(applied);
+                attached[id] = applied;
                 continue;
             }
             if (updated.Track != null) TimelineController.RestoreRoomSceneTrack(updated.Entry, updated.Track);
@@ -427,7 +430,7 @@ public sealed class AaaSharedScene
             (ValidResource(part.Path, ".mdl") || ValidResource(part.Path, ".sgb"))));
     }
 
-    private static bool ValidResource(string? path, string extension) =>
+    internal static bool ValidResource(string? path, string extension) =>
         path is { Length: > 0 and <= 512 } && path.EndsWith(extension, StringComparison.OrdinalIgnoreCase) &&
             path.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or '/') &&
             path.Split('/').All(segment => segment.Length != 0 && segment is not ("." or ".."));

@@ -75,12 +75,15 @@ internal sealed partial class AaaMirrorRuntime
         };
         editor.NotifyRoomSceneDeletion = entry =>
         {
-            if (!initializingRoomArea && entry.SharedPlacementId is { } placement &&
-                objects.TryGetValue(entry.Id, out var local) && local.Source)
+            if (initializingRoomArea || entry.SharedPlacementId is not { } placement) return;
+            if (!objects.TryGetValue(entry.Id, out var local) || !local.Source)
             {
-                local.DeleteRequested = true;
-                deletedByThisBuilder.Add(placement);
+                if (session.Host == null || !session.Receiver.View.RetainedPlacements.Contains(placement)) return;
+                objects[entry.Id] = local = new("live-" + placement.ToString("N"), source: true);
             }
+            local.DeleteRequested = true;
+            local.Removing = true;
+            deletedByThisBuilder.Add(placement);
         };
         editor.ReadConfirmedRoomSceneFrame = entry =>
             objects.TryGetValue(entry.Id, out var state) && state.Source ? ConfirmedEditorFrame(state, entry) : null;
@@ -146,7 +149,9 @@ internal sealed partial class AaaMirrorRuntime
 
     private LiveObject? EditableObject(SceneObjectEntry entry)
     {
-        if (initializingRoomArea || room == null || editor.IsRetainedRoomSceneObject(entry)) return null;
+        if (initializingRoomArea || room == null) return null;
+        if (editor.IsRetainedRoomSceneObject(entry) &&
+            (entry.SharedPlacementId is not { } placement || !room.Receiver.View.RetainedPlacements.Contains(placement))) return null;
         if (!objects.TryGetValue(entry.Id, out var state))
         {
             if (!editor.IsLiveSceneMirror(entry)) return null;

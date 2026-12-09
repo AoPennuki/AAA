@@ -339,7 +339,12 @@ internal sealed partial class TransportSession(RoomPairing? pairing)
                 var entry = new Delivery(ProjectDeliveryType(message.Type), ++revision, delivery!.Value, message.Key,
                     payload, ExpiresAtUnixMs: expires,
                     ActorOwnerId: pairing is not null && message.Type == "actor_profile"
-                        ? actors.GetValueOrDefault(message.Key!)?.Owner ?? publisher.Owner : null) { PlacementDeleted = message.PlacementDeleted };
+                        ? actors.GetValueOrDefault(message.Key!)?.Owner ?? publisher.Owner : null)
+                {
+                    PlacementDeleted = message.PlacementDeleted,
+                    PlacementRetained = message.Type == "project_upsert" && message.Key is { } placementKey &&
+                        project.TryGetValue(placementKey, out var existingPlacement) && existingPlacement.Item.PlacementRetained
+                };
                 if (timelinePatch)
                 {
                     int alternativeBytes = TransportSocket.RawPayloadBytes(message.Payload);

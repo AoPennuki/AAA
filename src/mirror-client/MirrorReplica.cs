@@ -24,6 +24,7 @@ public sealed record MirrorReplicaView(long? Revision, MirrorProfile? Profile,
     IReadOnlyDictionary<string, JsonElement> Project, MirrorState? State)
 {
     internal ImmutableDictionary<Guid, long> RemovedPlacements { get; init; } = ImmutableDictionary<Guid, long>.Empty;
+    internal ImmutableHashSet<Guid> RetainedPlacements { get; init; } = ImmutableHashSet<Guid>.Empty;
     public IReadOnlyDictionary<Guid, MirrorActorStream> Actors { get; init; } =
         new ReadOnlyDictionary<Guid, MirrorActorStream>(new Dictionary<Guid, MirrorActorStream>());
     public IReadOnlyDictionary<string, long> ProjectRevisions { get; init; } =
@@ -350,6 +351,7 @@ internal sealed class ReplicaReader(MirrorReplica replica, bool appliedCueAcks =
         Dictionary<string, long>? versions = snapshot ? new(StringComparer.Ordinal) : null;
         Dictionary<Guid, MirrorActorStream>? actors = snapshot ? new() : null;
         var removals = snapshot ? snapshotRemovals : current.RemovedPlacements;
+        var retained = snapshot ? ImmutableHashSet<Guid>.Empty : current.RetainedPlacements;
         if (snapshot)
             foreach (var (id, version) in removals) versions!["object:live-" + id.ToString("N")] = version;
         List<MirrorEvent> events = [];
@@ -357,6 +359,9 @@ internal sealed class ReplicaReader(MirrorReplica replica, bool appliedCueAcks =
 
         foreach (var item in pending)
         {
+            if (item.PlacementRetained &&
+                (!replica.IsRoom || item.Type != "project_upsert" || !TransportSocket.TryPlacementKey(item.Key, out _)))
+                throw Invalid();
             switch (item.Type)
             {
                 case "profile":
@@ -386,7 +391,11 @@ internal sealed class ReplicaReader(MirrorReplica replica, bool appliedCueAcks =
                     }
                     break;
                 case "project_upsert":
-                    if (!removals.IsEmpty && TransportSocket.TryPlacementKey(item.Key, out var restored)) removals = removals.Remove(restored);
+                    if (TransportSocket.TryPlacementKey(item.Key, out var restored))
+                    {
+                        removals = removals.Remove(restored);
+                        retained = item.PlacementRetained ? retained.Add(restored) : retained.Remove(restored);
+                    }
                     project ??= new(current.Project, StringComparer.Ordinal);
                     JsonElement track = item.Payload;
                     if (item.TimelineBaseRevision is { } basis &&
@@ -398,8 +407,11 @@ internal sealed class ReplicaReader(MirrorReplica replica, bool appliedCueAcks =
                     SetVersion(item);
                     break;
                 case "project_remove":
-                    if (item.PlacementDeleted && TransportSocket.TryPlacementKey(item.Key, out var deleted))
-                        removals = removals.SetItem(deleted, item.Revision);
+                    if (TransportSocket.TryPlacementKey(item.Key, out var deleted))
+                    {
+                        retained = retained.Remove(deleted);
+                        if (item.PlacementDeleted) removals = removals.SetItem(deleted, item.Revision);
+                    }
                     (project ??= new(current.Project, StringComparer.Ordinal)).Remove(item.Key!);
                     if (item.Key!.StartsWith("object:live-", StringComparison.Ordinal) &&
                         TransportSocket.TryActorKey(item.Key[12..], out _))
@@ -429,6 +441,7 @@ internal sealed class ReplicaReader(MirrorReplica replica, bool appliedCueAcks =
             project is null ? current.Project : new ReadOnlyDictionary<string, JsonElement>(project), state)
         {
             RemovedPlacements = removals,
+            RetainedPlacements = retained,
             Actors = actors is null ? current.Actors : new ReadOnlyDictionary<Guid, MirrorActorStream>(actors),
             ProjectRevisions = versions is null ? current.ProjectRevisions : new ReadOnlyDictionary<string, long>(versions)
         };

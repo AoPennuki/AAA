@@ -58,7 +58,13 @@ internal static class RoomNativeTargetProbe
         string hostLayout = city, guestLayout = city;
         RoomAreaOffer? followed = null;
         MirrorDutyScene? duty = null;
-        bool showSceneEffect = true;
+        bool showSceneEffect = true, nativeModelPresent = false;
+        var nativeModel = new NativeSceneModel(new(1, 202, 3), "bg/fixture/native.mdl",
+            new(41, 2, 3), Quaternion.Identity, Vector3.One, true);
+        VerifyRecordedSceneModel(nativeModel);
+        NativeSceneModel[] nativeModels = [];
+        host.ReadPublishedSceneModels = _ => nativeModels;
+        var renderModels = new RoomNativeSceneModels(b.SceneDriver, _ => true);
         host.ReadPublishedSceneVfx = _ => new(1, [], showSceneEffect ? [DutySchedulerVfx[0]] : [], []);
         host.CaptureDutyEffects = (scene, visit) => new(visit, scene.Content, 0, [], [])
         {
@@ -70,7 +76,14 @@ internal static class RoomNativeTargetProbe
         };
         var effects = new RoomDutyVfxPlayback(b.SceneDriver, scheduler: true);
         guest.ApplyRoomDutyVfx = (local, snapshot) =>
-            effects.Update(local == null ? 0 : 1, snapshot, [], Environment.TickCount64);
+        {
+            long now = Environment.TickCount64;
+            effects.Update(local == null ? 0 : 1, snapshot, [], now);
+            var known = new HashSet<NativeSceneModelKey>();
+            if (nativeModelPresent) known.Add(nativeModel.Key);
+            renderModels.Apply(snapshot?.Effects.Visit, snapshot?.Effects.SceneModels,
+                local == null ? null : new(1, known, [], new HashSet<(ushort, uint)>()), now);
+        };
         try
         {
             host.Create();
@@ -119,20 +132,42 @@ internal static class RoomNativeTargetProbe
 
             showSceneEffect = false;
             Wait(() => b.SceneFrames.Count == 0, "native scene VFX end removes the owned visual");
+            nativeModels = [nativeModel];
+            Wait(() => b.SceneFrames.Values.Any(frame => frame.Value.Position == nativeModel.Position),
+                "a native model part reaches the renderer through the default scene snapshot");
+            var moved = nativeModel with { Position = nativeModel.Position + Vector3.UnitX, Scale = new(2, 1, 1) };
+            nativeModels = [moved];
+            Wait(() => b.SceneFrames.Values.Any(frame => frame.Value.Position == moved.Position && frame.Value.Scale == moved.Scale),
+                "subsequent native position and scale reuse the visual copy");
+            nativeModelPresent = true;
+            Wait(() => b.SceneFrames.Count == 0, "when the original part loads, the room copy is removed");
+            nativeModelPresent = false;
+            nativeModels = [moved with { Visible = false }];
+            for (int i = 0; i < 80; ++i) { Tick(); Thread.Sleep(10); }
+            if (b.SceneFrames.Count != 0) throw new InvalidOperationException("A hidden placement was created.");
+            Console.WriteLine("PASS hidden native model does not create a visual copy");
+
             var prop = hostEditor.AddSceneObject(SceneObjectKind.Model, "bg/fixture/duty.mdl", displayName: "Default duty prop")
                 ?? throw new InvalidOperationException("Could not add the duty fixture prop.");
             Wait(() => guestEditor.SceneObjects.Any(item => item.Name == "Default duty prop"),
                 "default room shares an authored prop in the same duty layout");
 
+            const string sustained = "vfx/fixture/sustained.avfx";
+            capture.Created(1910, 81, 81, sustained);
+            string? sustainedId = null;
+            Wait(() => b.VfxPreviewIds.TryGetValue((sustained, receivedPlayer.Binding.GameObjectId), out sustainedId) &&
+                b.SceneFrames.ContainsKey(sustainedId), "sustained VFX is active before the burst");
             for (int effect = 1; effect <= 700; effect++)
             {
                 capture.Created(effect, 81, 81, "vfx/burst.avfx");
                 capture.Destroyed(effect);
             }
+            capture.Destroyed(1910);
             Vector3 afterBurst = hostRoot + new Vector3(5, 0, 0);
             a.Roots[81] = afterBurst;
             Wait(() => captureOverflow > 0 && At(guestEditor, b, hostPlayer.Name, afterBurst, 52),
                 "VFX overflow is reported and updated motion still arrives");
+            Wait(() => !b.SceneFrames.ContainsKey(sustainedId!), "burst does not leave the completed sustained VFX behind");
             a.Roots[81] = afterBurst + new Vector3(1, 0, 0);
             Wait(() => At(guestEditor, b, hostPlayer.Name, a.Roots[81], 52),
                 "movement continues while the relay drains remaining cues");
@@ -164,6 +199,29 @@ internal static class RoomNativeTargetProbe
                 Thread.Sleep(10);
             }
             Console.WriteLine("PASS " + stage);
+        }
+    }
+
+    private static void VerifyRecordedSceneModel(NativeSceneModel native)
+    {
+        var take = new TimelineRecorder.Recording.SceneVfxTake(0, workspace: false);
+        AddFrame(0);
+        AddFrame(1, native);
+        var moved = native with { Position = native.Position + Vector3.UnitZ, Visible = false };
+        AddFrame(2, moved);
+        AddFrame(3);
+        var clip = take.Finish().Single();
+        if (clip.Kind != SceneObjectKind.Model || clip.Path != native.Path || clip.Cues is not
+            [{ Start: true, Time: 1 }, { Start: false, Time: 3 }] ||
+            clip.Sample(2).Value.Position != moved.Position || clip.Sample(2).Visible)
+            throw new InvalidOperationException("The native recording lost model identity, transform, visibility or lifecycle.");
+        Console.WriteLine("PASS scene recording retains native model creation, transform, visibility and removal");
+
+        void AddFrame(float time, params NativeSceneModel[] samples)
+        {
+            take.Time = time;
+            var models = samples.ToDictionary(sample => sample.Key);
+            take.Observe(new(1, [], [], []) { Models = new(1, models.Keys.ToHashSet(), models, new HashSet<(ushort, uint)>()) });
         }
     }
 
@@ -757,6 +815,30 @@ internal static class RoomNativeTargetProbe
             Wait(() => !guest.Snapshot.HasRoom && hostEditor.SceneObjects.Any(row =>
                     row.Name == guestProp.Name && hostEditor.IsRetainedRoomSceneObject(row)),
                 "a guest leaving preserves their furniture on the host");
+            var newMember = new AaaMirrorRuntime(partyEditor, TestGame.CreateLog(), () => "Late builder",
+                localPlayer: () => partyPlayer, fixtureRelay: loopback, hasSceneResource: _ => true);
+            try
+            {
+                var retained = hostEditor.SceneObjects.Single(row => row.Name == guestProp.Name);
+                newMember.Join(host.Snapshot.Invitation!);
+                Wait(() =>
+                {
+                    newMember.Advance(hostLayout, _ => false);
+                    return partyEditor.SceneObjects.Any(row => row.SharedPlacementId == retained.SharedPlacementId &&
+                        partyEditor.IsRetainedRoomSceneObject(row));
+                }, "late join receives the retained placement with its original ID");
+                hostEditor.RemoveSceneObject(retained.Id);
+                Wait(() =>
+                {
+                    newMember.Advance(hostLayout, _ => false);
+                    return !partyEditor.SceneObjects.Any(row => row.Name == guestProp.Name);
+                }, "the host can explicitly delete the transferred furniture for a later member");
+            }
+            finally
+            {
+                newMember.ShutdownOnFramework();
+                newMember.ShutdownCompletion.Wait(TimeSpan.FromSeconds(5));
+            }
         }
         finally
         {

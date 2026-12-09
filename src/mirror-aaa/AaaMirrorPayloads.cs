@@ -246,8 +246,17 @@ public static class AaaMirrorPayloads
         var effects = frame.Effects.Deserialize<AaaLiveEffects>(Json) ?? throw Invalid("Missing AAA effects.");
         var trimmed = world && effects.DutyEffects is { } duty
             ? effects with { DutyEffects = duty with { WorldVfx = null, SchedulerVfx = null, SchedulerPulses = null } }
-            : effects with { ActiveVfx = null };
+            : effects with { ActiveVfx = [] };
         return frame with { Effects = JsonSerializer.SerializeToElement(trimmed, Json) };
+    }
+
+    internal static MirrorActorFrame WithoutSceneModels(MirrorActorFrame frame)
+    {
+        var effects = frame.Effects.Deserialize<AaaLiveEffects>(Json) ?? throw Invalid("Missing AAA effects.");
+        return effects.DutyEffects is not { } duty ? frame : frame with
+        {
+            Effects = JsonSerializer.SerializeToElement(effects with { DutyEffects = duty with { SceneModels = null } }, Json)
+        };
     }
 
     public static bool TryApplyPose(TimelineController editor, TimelineActorEntity actor, AaaMappedFrame frame)

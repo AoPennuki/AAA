@@ -207,6 +207,13 @@ if (args is ["--room-sky-assemblies", var skyEndpoint, var skyFixture, var skyDi
     return;
 }
 
+if (args is ["--room-builder-disconnect" or "--room-builder-child", var builderFixture, var builderDirectory, var builderRelay])
+{
+    RoomConstructionDisconnectProbe.Run(Path.GetFullPath(builderFixture), Path.GetFullPath(builderDirectory),
+        args[0] == "--room-builder-child", loopbackRelay: new Uri(builderRelay));
+    return;
+}
+
 if (args is ["--room-builder-disconnect" or "--room-builder-child", var disconnectFixture, var disconnectDirectory])
 {
     RoomConstructionDisconnectProbe.Run(Path.GetFullPath(disconnectFixture), Path.GetFullPath(disconnectDirectory), args[0] == "--room-builder-child");

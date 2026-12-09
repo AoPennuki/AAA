@@ -298,8 +298,8 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
         {
             ImGui.BeginDisabled(controller.IsDirectorPlaying && !controller.IsSceneVfxRecording);
             if (ImGui.SmallButton(controller.IsSceneVfxRecording
-                    ? UiText.T("停止场景 VFX 录制", "Stop Scene VFX Capture")
-                    : UiText.T("录制场景 VFX", "Capture Scene VFX")))
+                    ? UiText.T("停止场景录制", "Stop Scene Capture", "シーン収録を停止")
+                    : UiText.T("录制场景变化", "Capture Scene Changes", "シーンの変化を収録")))
             {
                 if (controller.IsSceneVfxRecording) controller.StopSceneVfxRecording();
                 else controller.StartSceneVfxRecording();

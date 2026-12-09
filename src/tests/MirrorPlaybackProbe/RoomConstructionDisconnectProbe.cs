@@ -2,13 +2,16 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Reflection;
 using TimelineRecorder.Mirror;
+using TimelineRecorder.Entities;
 using TimelineRecorder.Recording;
 using TimelineRecorder.Timeline;
 
 internal static class RoomConstructionDisconnectProbe
 {
-    internal static void Run(string fixture, string directory, bool child, string? guestProbe = null)
+    internal static void Run(string fixture, string directory, bool child, string? guestProbe = null,
+        Uri? loopbackRelay = null)
     {
+        if (loopbackRelay is { IsLoopback: false }) throw new ArgumentException("The fixture requires a loopback relay.");
         const string layout = "bg/construction-qa/fixture.lvb";
         const string groupName = "访客 · 庭院";
         Directory.CreateDirectory(directory);
@@ -32,8 +35,12 @@ internal static class RoomConstructionDisconnectProbe
             groupMembers.Select(source => editor.SceneObjects.Single(x => x.Name == source.Name).Id), groupName)! : null;
         string memberName = child ? "QA guest builder" : "QA host builder";
         string peerName = child ? "QA host builder" : "QA guest builder";
-        var runtime = TestGame.CreateNetworkRuntime(editor, TestGame.CreateLog(), () => memberName, id => id == 42,
-            () => new() { GameObjectId = 71, ObjectIndex = 1, Name = memberName }, hasSceneResource: _ => true);
+        ActorBinding Binding() => new() { GameObjectId = 71, ObjectIndex = 1, Name = memberName };
+        var runtime = loopbackRelay == null
+            ? TestGame.CreateNetworkRuntime(editor, TestGame.CreateLog(), () => memberName, id => id == 42,
+                Binding, hasSceneResource: _ => true)
+            : new AaaMirrorRuntime(editor, TestGame.CreateLog(), () => memberName, id => id == 42,
+                Binding, hasSceneResource: _ => true, fixtureRelay: loopbackRelay);
         bool ActorReceived() => editor.ActorWorkspaceEntries.SingleOrDefault(actor => actor.DisplayName == peerName) is { } peer &&
             editor.ReadRoomActorFrame(peer) is { } frame && frame.Root.Position.X == (child ? 8 : 16) &&
             frame.Root.Rotation == (child ? .4f : .8f) && frame.Animation.Any(clip => clip.ActionTimelineId == 42);
@@ -74,6 +81,7 @@ internal static class RoomConstructionDisconnectProbe
             var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true };
             foreach (var item in new[] { guestProbe ?? Assembly.GetExecutingAssembly().Location, "--room-builder-child", fixture, directory })
                 start.ArgumentList.Add(item);
+            if (loopbackRelay != null) start.ArgumentList.Add(loopbackRelay.AbsoluteUri);
             guest = Process.Start(start) ?? throw new IOException("Could not start guest QA process");
             guest.StandardInput.WriteLine(runtime.Snapshot.Invitation);
             var placed = guest.StandardOutput.ReadLineAsync();
@@ -92,6 +100,15 @@ internal static class RoomConstructionDisconnectProbe
             Wait(() => runtime.Snapshot.HasRoom && runtime.Snapshot.Roster.Members.All(m => m.Name != "QA guest builder" || !m.Online), 100);
             if (!Complete(editor.SceneObjects) || !GeometryMatches(game, editor.SceneObjects))
                 throw new InvalidDataException("Host lost a placement or its transform after guest transport loss");
+            if (loopbackRelay != null)
+            {
+                Wait(() => runtime.Snapshot.HasRoom &&
+                    runtime.Snapshot.Roster.Members.All(m => m.Name != "QA guest builder") &&
+                    editor.SceneObjects.Any(row => row.Name == groupName && editor.IsRetainedRoomSceneObject(row)), 100);
+                if (!Complete(editor.SceneObjects) || !GeometryMatches(game, editor.SceneObjects))
+                    throw new InvalidDataException("The room changed placement geometry on publisher expiry.");
+                Console.WriteLine("PASS after the reconnect grace period the host retained the same local assembly and geometry");
+            }
             editor.SceneProjectPath = Path.Combine(directory, "host-after-disconnect.gaaa");
             editor.SaveSceneProject();
             var a = OpenFile("host-after-disconnect.gaaa");

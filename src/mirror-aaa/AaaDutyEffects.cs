@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TimelineRecorder.Mirror.V3;
+using TimelineRecorder.Game;
 
 namespace TimelineRecorder.Mirror.Aaa;
 
@@ -30,6 +31,8 @@ public sealed record AaaDutyEffects(
     public AaaDutyVfx[]? SchedulerVfx { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AaaDutyVfxPulse[]? SchedulerPulses { get; init; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal NativeSceneModel[]? SceneModels { get; init; }
     internal long? PulsesMeasuredAt { get; init; }
 
     internal AaaDutyEffects AtPublishTime(long now)
@@ -62,6 +65,9 @@ public sealed record AaaDutyEffects(
                 content == 0 && (snapshot.Group != 0 || snapshot.Phase != null || snapshot.LayerSelection != null)) return null;
             var phase = snapshot.Phase is { IsValid: true } known ? known : null;
             var selection = snapshot.LayerSelection is { Key: not 0 } layer ? layer : null;
+            var models = snapshot.SceneModels is { Length: <= RoomNativeSceneModels.Capacity } captured &&
+                captured.All(model => model is { IsValid: true }) &&
+                captured.Select(model => model.Key).Distinct().Count() == captured.Length ? captured : null;
             var vfx = ValidateEffects(snapshot.WorldVfx, AaaDutyVfx.Capacity, scheduler: false);
             var scheduler = ValidateEffects(snapshot.SchedulerVfx, AaaDutyVfx.SchedulerCapacity, scheduler: true);
             var pulses = scheduler != null && snapshot.SchedulerPulses is { Length: <= AaaDutyVfxPulse.Capacity } recent &&
@@ -69,12 +75,13 @@ public sealed record AaaDutyEffects(
                     !scheduler.Any(active => active.Instance == item.Effect.Instance)) &&
                 recent.Select(item => item.Effect.Instance).Distinct().Count() == recent.Length ? recent : null;
             if (snapshot.Group == 0 && snapshot.LayoutIds.Length == 0 && phase == null && selection == null &&
-                vfx == null && scheduler == null)
+                vfx == null && scheduler == null && models == null)
                 return null;
             if (snapshot.Group == 0 ? snapshot.LayoutIds.Length != 0 : !snapshot.LayoutIds.Any(id => id != 0)) return null;
             return snapshot with
             {
-                Phase = phase, LayerSelection = selection, WorldVfx = vfx, SchedulerVfx = scheduler, SchedulerPulses = pulses
+                Phase = phase, LayerSelection = selection, WorldVfx = vfx, SchedulerVfx = scheduler, SchedulerPulses = pulses,
+                SceneModels = models
             };
         }
         catch (JsonException) { return null; }
@@ -196,13 +203,17 @@ public sealed partial class AaaMirrorRoomSession
                 prior.Effects.LayerSelection != effects.LayerSelection ||
                 !AaaDutyVfx.Same(prior.Effects.WorldVfx, effects.WorldVfx) ||
                 !AaaDutyVfx.Same(prior.Effects.SchedulerVfx, effects.SchedulerVfx) ||
-                !SamePulses(prior.Effects.SchedulerPulses, effects.SchedulerPulses))
+                !SamePulses(prior.Effects.SchedulerPulses, effects.SchedulerPulses) ||
+                !SameModels(prior.Effects.SceneModels, effects.SceneModels))
                 bufferedDutyEffects = new(host.Layout, effects);
             if (bufferedDutyEffects is { } buffered) buffered.SampleAt = sample.At;
         }
         if (bufferedDutyEffects is { } scene) scene.PresentationAt = preparedDutyScene?.Sample?.At;
         return bufferedDutyEffects;
     }
+
+    private static bool SameModels(NativeSceneModel[]? previous, NativeSceneModel[]? current) =>
+        previous == null ? current == null : current != null && previous.AsSpan().SequenceEqual(current);
 
     private static bool SamePulses(AaaDutyVfxPulse[]? previous, AaaDutyVfxPulse[]? current) =>
         previous == null ? current == null : current != null && previous.AsSpan().SequenceEqual(current);

@@ -618,6 +618,13 @@ public unsafe sealed partial class BrioSceneObjectDriver:ISceneObjectDriver
 
     private Owned[] Snapshot(){lock(gate)return objects.Values.ToArray();}
 
+    internal IReadOnlySet<nint> ReadOwnedSceneGroups()
+    {
+        lock (gate)
+            return objects.Values.Where(value => value.World is FurnitureObject)
+                .Select(value => value.Address).ToHashSet();
+    }
+
     internal IReadOnlySet<nint> ReadOwnedStaticVfxGraphics()
     {
         lock (gate)

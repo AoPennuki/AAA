@@ -151,6 +151,7 @@ internal sealed partial class AaaMirrorRuntime
     internal Action<MirrorDutyScene, Guid>? ObserveDutyScheduler { private get; set; }
     internal Action? ResetDutyScheduler { private get; set; }
 
+    internal Func<Guid, NativeSceneModel[]?>? ReadPublishedSceneModels { private get; set; }
     internal Func<Guid, NativeSceneVfxFrame?>? ReadPublishedSceneVfx { private get; set; }
     private (string Layout, Guid Visit)? sceneVfxScope;
 
@@ -172,7 +173,10 @@ internal sealed partial class AaaMirrorRuntime
             if (now >= nextDutySample)
             {
                 nextDutySample = now + 50;
-                publishedDutyEffects = CaptureDutyEffects(current, dutyVisit);
+                var effects = CaptureDutyEffects(current, dutyVisit);
+                var models = ReadPublishedSceneModels?.Invoke(dutyVisit);
+                publishedDutyEffects = models == null ? effects :
+                    (effects ?? new(dutyVisit, current.Content, 0, [], [])) with { SceneModels = models };
             }
             return publishedDutyEffects;
         }
@@ -197,6 +201,7 @@ internal sealed partial class AaaMirrorRuntime
             {
                 WorldVfx = frame.Placed, SchedulerVfx = frame.Scheduled,
                 SchedulerPulses = frame.Pulses, PulsesMeasuredAt = now,
+                SceneModels = ReadPublishedSceneModels?.Invoke(scope.Visit),
             };
         }
 
