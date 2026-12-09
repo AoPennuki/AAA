@@ -564,10 +564,12 @@ internal static unsafe partial class RoomNativeIdentityProbe
                 _ => throw new InvalidOperationException(method)
             });
             INamePlateGui.OnPlateUpdateDelegate? update = null;
+            int redraws = 0;
             var gui = Service<INamePlateGui>((method, args) =>
             {
                 if (method == "add_OnDataUpdate") update += (INamePlateGui.OnPlateUpdateDelegate)args[0]!;
                 else if (method == "remove_OnDataUpdate") update -= (INamePlateGui.OnPlateUpdateDelegate)args[0]!;
+                else if (method == "RequestRedraw") redraws++;
                 else throw new InvalidOperationException(method);
                 return null;
             });
@@ -584,7 +586,9 @@ internal static unsafe partial class RoomNativeIdentityProbe
                 monsterPlate.NameIconId == -1 && (number.ObjectData[1].DrawFlags & 0x20) == 0 &&
                 (number.ObjectData[1].VisibilityFlags & 0x2) == 0 && number.ObjectData[1].UpdateFlags == 1,
                 "default monster plate displays the mirror name with level, icon, and HP hidden");
-            Check(playerPlate.NameIconId == 104 && sameEntity.NameIconId == 104 && stale.NameIconId == 104 &&
+            Check(playerPlate.NameIconId == -1 && playerPlate.GetFieldAsString(NamePlateStringField.LevelPrefix) == "" &&
+                (number.ObjectData[0].DrawFlags & 0x20) == 0 && (number.ObjectData[0].VisibilityFlags & 0x2) == 0 &&
+                sameEntity.NameIconId == 104 && stale.NameIconId == 104 &&
                 number.ObjectData[2].UpdateFlags == 0 && number.ObjectData[3].UpdateFlags == 0 &&
                 sameEntity.GetFieldAsString(NamePlateStringField.Name) == "原版铭牌",
                 "full identity keeps ordinary units, shared-EntityId rows, and stale handlers untouched");
@@ -592,10 +596,26 @@ internal static unsafe partial class RoomNativeIdentityProbe
                 number.ObjectData[1].GaugeFillPercentage == 76,
                 "monster overrides preserve marker, attack cursor, and gauge value");
 
+            const uint stockColor = 0xFFEEEEEE, red = 0xFF4646FF;
+            number.ObjectData[0].NameTextColor = stockColor;
+            number.ObjectData[1].NameTextColor = stockColor;
+            number.ObjectData[2].NameTextColor = stockColor;
+            int redrawsBeforeMark = redraws;
+            driver.SetRoomPeerRedNames([first.LocalEntityGeneration]);
+            driver.SetRoomPeerRedNames([first.LocalEntityGeneration]);
+            Check(redraws == redrawsBeforeMark + 1, "changed peer status requests exactly one nameplate refresh");
+            update!(context, handlers);
+            Check(number.ObjectData[0].NameTextColor == red && (number.ObjectData[0].UpdateFlags & 2) != 0 &&
+                number.ObjectData[1].NameTextColor == stockColor && number.ObjectData[2].NameTextColor == stockColor &&
+                !actors[0].Character.CharacterData.IsHostile, "peer red name applies only to the named presentation, without native hostility");
+            driver.SetRoomPeerRedNames([]);
+            update!(context, handlers);
+            Check(number.ObjectData[0].NameTextColor == stockColor, "clearing peer status restores the renderer's name color");
+
             Check(driver.SetRemoteNameplate(first, new(Alias: "换模别名")) &&
                 driver.SetRemoteNameplate(first, new(ShowHp: true)), "rename and HP can be edited independently");
             Check(Task.Run(() => driver.ReadRemoteNameplate(first)).GetAwaiter().GetResult() is
-                { Alias: "换模别名", ShowLevel: true, ShowIcon: true, ShowHp: true },
+                { Alias: "换模别名", ShowLevel: false, ShowIcon: false, ShowHp: true },
                 "the ImGui thread can read a nameplate snapshot without native memory access");
             actors[0].Character.ModelContainer.ModelCharaId = 998;
             driver.Update(null);
@@ -603,15 +623,15 @@ internal static unsafe partial class RoomNativeIdentityProbe
             Check(driver.ReadRemoteNameplate(first) is { Alias: "换模别名", ShowLevel: false, ShowIcon: false, ShowHp: true } &&
                 playerPlate.GetFieldAsString(NamePlateStringField.Name) == "换模别名" && playerPlate.NameIconId == -1 &&
                 playerPlate.GetFieldAsString(NamePlateStringField.LevelPrefix) == "",
-                "player-to-monster follows the new default level and icon while keeping the alias and explicit HP choice");
+                "player-to-monster keeps level and icon hidden and preserves the alias and explicit HP choice");
             actors[0].Character.ModelContainer.ModelCharaId = 0;
             driver.Update(null);
             playerPlate.NameIconId = 105;
             update(context, handlers);
-            Check(driver.ReadRemoteNameplate(first) is { Alias: "换模别名", ShowLevel: true, ShowIcon: true, ShowHp: true } &&
-                playerPlate.GetFieldAsString(NamePlateStringField.LevelPrefix) == stockLevel.TextValue &&
-                playerPlate.NameIconId == 105 && playerPlate.GetFieldAsString(NamePlateStringField.Name) == "换模别名",
-                "monster-to-player restores native default settings without changing the retained alias or HP choice");
+            Check(driver.ReadRemoteNameplate(first) is { Alias: "换模别名", ShowLevel: false, ShowIcon: false, ShowHp: true } &&
+                playerPlate.GetFieldAsString(NamePlateStringField.LevelPrefix) == "" &&
+                playerPlate.NameIconId == -1 && playerPlate.GetFieldAsString(NamePlateStringField.Name) == "换模别名",
+                "monster-to-player keeps level and icon hidden without changing the retained alias or HP choice");
 
             var utf8Alias = string.Concat(Enumerable.Repeat("魔🦋", 14));
             Check(driver.SetRemoteNameplate(second, new(utf8Alias, true, true, true)), "apply remote nameplate settings");

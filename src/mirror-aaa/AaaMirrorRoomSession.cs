@@ -121,7 +121,10 @@ public sealed partial class AaaMirrorRoomSession : IAsyncDisposable
         try
         {
             source = new AaaMirrorActorSource(editor, actor, id => ResolveNativeRole(id),
-                id => ResolveNativeRole(id, forGaze: true));
+                id => ResolveNativeRole(id, forGaze: true))
+            {
+                ResolveRoomGazeTarget = id => ResolveNativeRole(id, forGaze: true),
+            };
             var feed = new AaaMirrorActorFeed(publisher, source, role, rigId, bones, updatesPerSecond, clock)
             {
                 EditableRoot = editableRoot,

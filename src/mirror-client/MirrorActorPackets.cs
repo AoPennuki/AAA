@@ -27,6 +27,8 @@ public sealed record MirrorActorProfile(Guid RoleId, string LayoutId, string Rig
     public bool RootEditAcks { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool LocalPlayer { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Guid>? HostilePeers { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public MirrorNativeActorKind NativeKind { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -66,6 +68,7 @@ public sealed record MirrorActorCue(Guid RoleId, long ProfileRevision, string In
 
 public static class MirrorActorPackets
 {
+    internal const int MaxHostilePeers = 239;
     internal const int MaxBones = BonePacketFormat.MaxBones;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { IncludeFields = true };
 
@@ -117,7 +120,11 @@ public static class MirrorActorPackets
     {
         var profile = data.Deserialize<MirrorActorProfile>(Json) ?? throw Invalid("Missing actor profile.");
         ValidateProfile(profile);
-        return profile with { Bones = Array.AsReadOnly(profile.Bones.ToArray()) };
+        return profile with
+        {
+            Bones = Array.AsReadOnly(profile.Bones.ToArray()),
+            HostilePeers = profile.HostilePeers is { } peers ? Array.AsReadOnly(peers.ToArray()) : null
+        };
     }
 
     internal static MirrorActorFrame ReadFrame(JsonElement data, MirrorActorProfile profile)
@@ -159,6 +166,8 @@ public static class MirrorActorPackets
         if (profile.RoleId == Guid.Empty || !Text(profile.LayoutId, 256) || !Text(profile.RigId, 128) ||
             profile.Appearance.ValueKind != JsonValueKind.Object || profile.Bones is null || profile.Bones.Count > MaxBones ||
             profile.DisplayName != null && !Text(profile.DisplayName, 128) || !Enum.IsDefined(profile.NativeKind) ||
+            profile.HostilePeers is { } peers && (!profile.LocalPlayer || peers.Count > MaxHostilePeers ||
+                peers.Distinct().Count() != peers.Count) ||
             profile.NativeNpc is { } npc && (profile.NativeKind is not (MirrorNativeActorKind.Npc or MirrorNativeActorKind.Hostile) ||
                 npc.BaseId == 0 || npc.NameId == 0) ||
             profile.DutyActor is { } duty && !IsDutyActorValid(duty, profile.NativeKind, profile.LocalPlayer))

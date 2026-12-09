@@ -18,6 +18,7 @@ public sealed class AaaMirrorActorSource : IDisposable
     private readonly TimelineActorEntity actor;
     private readonly Func<ulong, Guid?> resolveRole;
     private readonly Func<ulong, Guid?> resolveGazeRole;
+    internal Func<ulong, Guid?>? ResolveRoomGazeTarget { private get; init; }
     private TimelineController.MirrorActorInput input;
     private readonly NativeAnimationObservations nativeActions = new();
     private Action<ActorAnimationKeyframe?>? animationDispatched;
@@ -111,6 +112,7 @@ public sealed class AaaMirrorActorSource : IDisposable
         if (name.Length is < 1 or > 128 || name.Any(char.IsControl)) name = actor.DisplayName.Trim();
         var kind = editor.ClassifyRoomSource(actor);
         bool localPlayer = ReferenceEquals(actor, editor.LocalMirrorPlayerSource);
+        if (localPlayer && editor.RoomPlayerDisplayAlias is { } alias) name = alias;
         bool environment = editor.IsDutyRoomSource(actor);
         uint entityId = actor.Binding.EntityId is < 0xE0000000 ? actor.Binding.EntityId : 0;
         MirrorDutyActor? dutyIdentity = null;
@@ -125,6 +127,7 @@ public sealed class AaaMirrorActorSource : IDisposable
         {
             DisplayName = name.Length is >= 1 and <= 128 && !name.Any(char.IsControl) ? name : null,
             LocalPlayer = localPlayer,
+            HostilePeers = localPlayer ? editor.RoomPlayerHostilePeers : null,
             DutyActor = dutyIdentity,
             NativeKind = kind,
             NativeNpc = kind is MirrorNativeActorKind.Npc or MirrorNativeActorKind.Hostile ? editor.ReadNativeNpc(actor.Binding) : null
@@ -146,8 +149,14 @@ public sealed class AaaMirrorActorSource : IDisposable
         var renderedGaze = CaptureRenderedGaze();
         uint renderedChannels = headRotation.HasValue ? 1u << (int)ActorGazeChannel.Head : 0;
         foreach (var rotation in renderedGaze) renderedChannels |= ActorRenderedGaze.ChannelMask(rotation.Joint);
-        var effects = new AaaLiveEffects(sample.Visible, sample.Parameters, sample.Weapons, sample.Eyes,
-            CaptureGaze(sample.Gaze, renderedChannels))
+        var gaze = CaptureGaze(sample.Gaze, renderedChannels);
+        uint roomTargetChannels = 0;
+        foreach (var channel in gaze)
+            if (channel.LocalRoomTarget) roomTargetChannels |= 1u << (int)channel.Channel;
+        if ((roomTargetChannels & (1u << (int)ActorGazeChannel.Head)) != 0) headRotation = null;
+        if (roomTargetChannels != 0)
+            renderedGaze = renderedGaze.Where(value => (roomTargetChannels & ActorRenderedGaze.ChannelMask(value.Joint)) == 0).ToArray();
+        var effects = new AaaLiveEffects(sample.Visible, sample.Parameters, sample.Weapons, sample.Eyes, gaze)
         {
             HeadRotation = headRotation,
             RenderedGaze = renderedGaze.Count == 0 ? null : renderedGaze,
@@ -205,19 +214,33 @@ public sealed class AaaMirrorActorSource : IDisposable
 
     private IReadOnlyList<AaaGaze> CaptureGaze(ActorGazePose? pose, uint renderedChannels)
     {
-        if (pose == null) return [];
+        ulong selected = ResolveRoomGazeTarget == null ? 0 : input.ReadSelectedNativeRoomTarget();
+        if (pose == null && selected == 0) return [];
+        pose ??= new ActorGazePose { Channels = 0 };
         var channels = new List<AaaGaze>(3);
         Add(ActorGazeChannel.Torso, pose.TorsoEnabled, pose.TorsoTarget, pose.TorsoNativeMode, pose.TorsoNativeTargetId,
-            pose.TorsoFollowCamera);
+            pose.TorsoFollowCamera, pose.RoomObjectTargets.Torso);
         Add(ActorGazeChannel.Head, pose.HeadEnabled, pose.HeadTarget, pose.HeadNativeMode, pose.HeadNativeTargetId,
-            pose.HeadFollowCamera);
+            pose.HeadFollowCamera, pose.RoomObjectTargets.Head);
         Add(ActorGazeChannel.Eyes, pose.EyesEnabled, pose.EyesTarget, pose.EyesNativeMode, pose.EyesNativeTargetId,
-            pose.EyesFollowCamera);
+            pose.EyesFollowCamera, pose.RoomObjectTargets.Eyes);
         return channels;
 
-        void Add(ActorGazeChannel channel, bool enabled, Vector3 position, uint? mode, ulong target, bool followsCamera)
+        void Add(ActorGazeChannel channel, bool enabled, Vector3 position, uint? mode, ulong target, bool followsCamera,
+            ulong authoredTarget)
         {
             uint bit = 1u << (int)channel;
+            ulong liveTarget = enabled && !followsCamera
+                ? authoredTarget != 0 ? authoredTarget : mode == 1 ? target : 0 : 0;
+            if (liveTarget == 0 && channel == ActorGazeChannel.Head && !followsCamera && (pose.ControlledChannels & bit) == 0)
+                liveTarget = selected;
+            if (liveTarget != 0 &&
+                ResolveRoomGazeTarget?.Invoke(liveTarget) is { } roomRole && roomRole != Guid.Empty)
+            {
+                channels.Add(new(channel, true, Vector3.Zero, 1, roomRole, FollowCamera: false)
+                    { LocalRoomTarget = true });
+                return;
+            }
             if ((pose.Channels & bit) == 0 || (renderedChannels & bit) != 0 ||
                 !AaaMirrorPayloads.Finite(position, 100_000) || mode > 3) return;
             if (followsCamera) mode = 3;

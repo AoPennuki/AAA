@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using TimelineRecorder.Mirror.Aaa;
 using TimelineRecorder.Mirror.V3;
@@ -24,11 +25,16 @@ internal sealed partial class AaaMirrorRuntime
         internal T? Pending;
         internal T? Sent;
         internal long RetryAt;
+        internal long LocalCommand;
         internal long ConfirmedWriteRevision;
         internal Task<MirrorWriteResult>? Write;
     }
 
-    private sealed record WorldEdit(int Value, int Day);
+    private sealed record WorldEdit(int Value, int Day)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public RoomWorldPlayback? Playback { get; init; }
+    }
     private sealed record EnvironmentEdit(WorldEnvironment? Visuals);
     private const string WorldRecordPrefix = "aaa-room-world-";
     private static readonly JsonSerializerOptions WorldJson = new() { IncludeFields = true };
@@ -52,6 +58,13 @@ internal sealed partial class AaaMirrorRuntime
     private string? roomWorldPrefix;
     private long nextRoomWorld;
     private bool roomWorldFollowingHost;
+    private (RoomWorldPlaybackSource Source, WorldEdit Edit)? localTimeProgram, localWeatherProgram;
+    private WorldEdit? roomConfirmedWeather, roomConfirmedTime;
+    private WorldEnvironment? roomConfirmedEnvironment;
+    private bool roomHasLocalWeather;
+    private (long Local, double Relay)? roomWorldClock;
+    private long roomWorldUtcOffset;
+    private (byte? Weather, (int Second, int Day)? Time, WorldEnvironment? Environment) lastRoomWorldOutput;
 
     private void AdvanceRoomWorld(AaaMirrorRoomSession session, string? layout, long now,
         bool followHost = false, byte? nativeDutyWeather = null)
@@ -61,6 +74,7 @@ internal sealed partial class AaaMirrorRuntime
         {
             ClearRoomWorld(apply: false);
             roomWorldLayout = layout;
+            roomWorldUtcOffset = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - now;
             string map = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(layout)))[..16];
             string prefix = WorldRecordPrefix + map + "-" + session.Member.Id.ToString("N");
             roomWorldPrefix = AaaSharedScene.Key(WorldRecordPrefix + map + "-");
@@ -69,16 +83,27 @@ internal sealed partial class AaaMirrorRuntime
             roomEnvironmentChannels = Array.ConvertAll(EnvironmentFields,
                 field => new WorldChannel<EnvironmentEdit>(prefix, "-e-" + field.Key, "房间环境", new(null)));
         }
+        if (session.Member.TryReadRelayTime(out double networkClock)) roomWorldClock = (now, networkClock);
+        double? relayNow = roomWorldClock is { } known ? known.Relay + (now - known.Local) : null;
         var replica = session.Receiver.View;
-        if (!replica.Revision.HasValue || now < nextRoomWorld && followHost == roomWorldFollowingHost) return;
+        if (!replica.Revision.HasValue) return;
+        if (now < nextRoomWorld && followHost == roomWorldFollowingHost)
+        {
+            PresentWorld(refresh: false);
+            return;
+        }
         nextRoomWorld = now + 125;
         var records = replica.Project.Where(entry => entry.Key.StartsWith(roomWorldPrefix!, StringComparison.Ordinal)).ToArray();
         var local = editor.ReadLocalRoomWorld();
-        var localWeather = new WorldEdit(local.Weather is { } id ? id : -1, 0);
-        var localTime = local.Time is { } stamp ? new WorldEdit(stamp.Second, stamp.Day) : new WorldEdit(-1, 0);
+        roomHasLocalWeather = local.Weather.HasValue;
+        var localWeather = CaptureLocal(time: false, new(local.Weather is byte id ? id : -1, 0), ref localWeatherProgram, roomWeatherChannel!);
+        var localTime = CaptureLocal(time: true, local.Time is { } stamp ? new(stamp.Second, stamp.Day) : new(-1, 0),
+            ref localTimeProgram, roomTimeChannel!);
         roomWorldFollowingHost = followHost;
-        var weather = Advance(roomWeatherChannel!, localWeather, data => ReadWorldEdit(data, time: false));
-        var time = Advance(roomTimeChannel!, localTime, data => ReadWorldEdit(data, time: true));
+        roomConfirmedWeather = Advance(roomWeatherChannel!, localWeather, data => ReadWorldEdit(data, time: false),
+            editor.ReadRoomWorldEdit(time: false));
+        roomConfirmedTime = Advance(roomTimeChannel!, localTime, data => ReadWorldEdit(data, time: true),
+            editor.ReadRoomWorldEdit(time: true));
         var localEnvironment = editor.ReadLocalRoomEnvironment();
         WorldEnvironment? environment = null;
         for (int i = 0; i < roomEnvironmentChannels.Length; i++)
@@ -90,11 +115,52 @@ internal sealed partial class AaaMirrorRuntime
                 data => ReadEnvironmentEdit(data, pick));
             environment = WorldEnvironment.Overlay(environment, confirmed?.Visuals);
         }
-        editor.ApplyRoomWorld(weather is { Value: >= 0 } w ? (byte)w.Value :
-            local.Weather.HasValue && !followHost ? null : nativeDutyWeather,
-            time is { Value: >= 0 } t ? (t.Value, t.Day) : null, environment: environment);
+        roomConfirmedEnvironment = environment;
+        PresentWorld(refresh: true);
 
-        T? Advance<T>(WorldChannel<T> channel, T changed, Func<JsonElement, T?> read) where T : class
+        WorldEdit CaptureLocal(bool time, WorldEdit manual, ref (RoomWorldPlaybackSource Source, WorldEdit Edit)? localProgram,
+            WorldChannel<WorldEdit> channel)
+        {
+            if (editor.ReadsWorldFromRoomDirector(time)) return channel.Local;
+            if (editor.ReadRoomWorldPlayback(time) is not { } source)
+            {
+                localProgram = null;
+                return manual;
+            }
+            if (localProgram is { } previous && previous.Source == source) return previous.Edit;
+            // Older relays omit the roster clock. The command records its source clock so every client uses the same basis.
+            var program = editor.CaptureRoomWorldPlayback(source, (long?)relayNow ?? now + roomWorldUtcOffset, time)
+                with { UsesUtcClock = !relayNow.HasValue };
+            WorldEdit edit = manual;
+            if (program.IsValid(time)) edit = manual with { Playback = program };
+            else log.Warning("AAA room world {Channel} playback cannot publish the current track.", time ? "time" : "weather");
+            localProgram = (source, edit);
+            return edit;
+        }
+
+        void PresentWorld(bool refresh)
+        {
+            var weather = editor.ReadsWorldFromRoomDirector(time: false) ? null : Sample(roomConfirmedWeather, time: false);
+            var time = editor.ReadsWorldFromRoomDirector(time: true) ? null : Sample(roomConfirmedTime, time: true);
+            byte? weatherId = weather is { Value: >= 0 } w ? (byte)w.Value :
+                roomHasLocalWeather && !followHost ? null : nativeDutyWeather;
+            (int Second, int Day)? timeOfDay = time is { Value: >= 0 } t ? (t.Value, t.Day) : null;
+            var output = (weatherId, timeOfDay, roomConfirmedEnvironment);
+            if (refresh || output != lastRoomWorldOutput)
+                editor.ApplyRoomWorld(output.weatherId, output.timeOfDay, environment: output.roomConfirmedEnvironment);
+            lastRoomWorldOutput = output;
+        }
+
+        (int Value, int Day)? Sample(WorldEdit? edit, bool time)
+        {
+            if (edit == null) return null;
+            if (edit.Playback is { } playback &&
+                (playback.UsesUtcClock ? now + roomWorldUtcOffset : relayNow) is double clock)
+                return playback.Sample(clock, time);
+            return (edit.Value, edit.Day);
+        }
+
+        T? Advance<T>(WorldChannel<T> channel, T changed, Func<JsonElement, T?> read, long command = 0) where T : class
         {
             if (channel.Write is { IsCompleted: true } finished)
             {
@@ -110,9 +176,10 @@ internal sealed partial class AaaMirrorRuntime
                     channel.RetryAt = now + 700;
                 }
             }
-            if (!Equals(changed, channel.Local))
+            if (!Equals(changed, channel.Local) || command != channel.LocalCommand)
             {
                 channel.Local = changed;
+                channel.LocalCommand = command;
                 if (!followHost) channel.Pending = changed;
             }
             if (followHost) channel.Pending = null;
@@ -148,8 +215,9 @@ internal sealed partial class AaaMirrorRuntime
                     JsonSerializer.SerializeToElement(body), stop!.Token);
             }
             // Local edits are previewed by the normal world controls while the relay confirms them.
-            return followHost ? confirmed : anyRemote && revision >= channel.ConfirmedWriteRevision &&
-                channel.Pending == null && channel.Write == null ? confirmed : null;
+            return followHost ? confirmed : (anyRemote || confirmed is WorldEdit { Playback: not null }) &&
+                revision >= channel.ConfirmedWriteRevision && channel.Pending == null && channel.Write == null
+                ? confirmed : null;
         }
     }
 
@@ -169,7 +237,14 @@ internal sealed partial class AaaMirrorRuntime
             !date.TryGetInt32(out int day)) return null;
         if (amount != -1 && (time ? amount is < 0 or >= 86400 || day is < 1 or > 32 : amount is < 1 or > 255))
             return null;
-        return new(amount, day);
+        if (!data.TryGetProperty(nameof(WorldEdit.Playback), out var playback)) return new(amount, day);
+        if (playback.ValueKind != JsonValueKind.Object) return null;
+        try
+        {
+            return playback.Deserialize<RoomWorldPlayback>(WorldJson) is { } program && program.IsValid(time)
+                ? new(amount, day) { Playback = program } : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     private static EnvironmentEdit? ReadEnvironmentEdit(JsonElement data, Func<WorldEnvironment, WorldEnvironment> pick)
@@ -200,6 +275,12 @@ internal sealed partial class AaaMirrorRuntime
         roomWorldPrefix = null;
         nextRoomWorld = 0;
         roomWorldFollowingHost = false;
+        localTimeProgram = localWeatherProgram = null;
+        roomConfirmedWeather = roomConfirmedTime = null;
+        roomConfirmedEnvironment = null;
+        roomHasLocalWeather = false;
+        roomWorldClock = null;
+        lastRoomWorldOutput = default;
         editor.ApplyRoomWorld(null, null, apply);
     }
 }

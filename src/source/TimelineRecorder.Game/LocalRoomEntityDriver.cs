@@ -279,9 +279,12 @@ internal sealed unsafe partial class LocalRoomEntityDriver(IClientState client, 
     internal void SetRemoteName(ActorBinding binding, string name)
     {
         name = name.Trim();
-        if (name.Length is > 0 and <= 128 && !name.Any(char.IsControl) &&
-            FindTracked(binding) is { RemotePresentation: true } entry)
-            entry.RemoteName = FitRemoteName(name, GameObjectNameCapacity);
+        if (name.Length is < 1 or > 128 || name.Any(char.IsControl) ||
+            FindTracked(binding) is not { RemotePresentation: true } entry) return;
+        string fitted = FitRemoteName(name, GameObjectNameCapacity);
+        if (entry.RemoteName == fitted) return;
+        entry.RemoteName = fitted;
+        namePlateGui?.RequestRedraw();
     }
     internal bool Lost(ActorBinding binding) => retired.Remove(binding.LocalEntityGeneration);
     internal bool IsReady(ActorBinding binding) => Stable && Find(binding) is { Ready: true } entry &&

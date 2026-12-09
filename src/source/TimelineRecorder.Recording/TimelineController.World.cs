@@ -146,6 +146,8 @@ public sealed partial class TimelineController
 	}
 	public bool PreviewWorld()
 	{
+		roomWorldTimeEdit++;
+		roomWorldWeatherEdit++;
 		directWeatherSequence = null;
 		IsDirectTimePlaying = false;
 		bool weather = ManualWeatherChecked;
@@ -185,6 +187,7 @@ public sealed partial class TimelineController
 
 	private void RefreshEditedWorldKeys()
 	{
+		roomWorldDirectorEdit++;
 		if (timelineWorldTime is { } time) ApplyWorldAtTime(time);
 	}
 

@@ -38,6 +38,8 @@ public sealed partial class TimelineController
     }
 
     internal TimelineActorEntity? LocalMirrorPlayerSource { get; set; }
+    internal string? RoomPlayerDisplayAlias { get; set; }
+    internal IReadOnlyList<Guid>? RoomPlayerHostilePeers { get; set; }
     internal bool LocalMirrorPlayerPending { get; set; }
     private readonly HashSet<TimelineActorEntity> dutyRoomSources = [];
     internal ushort? MirrorDutyContent { get; set; }
@@ -241,6 +243,14 @@ public sealed partial class TimelineController
         internal MirrorActorReadStatus LastReadStatus { get; private set; }
         internal bool HasBinding => ActorResolver.IsLiveId(binding.GameObjectId) || ActorResolver.IsLiveId(binding.EntityId) ||
             !string.IsNullOrWhiteSpace(binding.ObjectKind);
+
+        internal ulong ReadSelectedNativeRoomTarget()
+        {
+            if (!ReferenceEquals(editor.LocalMirrorPlayerSource, actor) ||
+                editor.ReadNativeRoomActor(editor.actorBindingTargets?.Target) is not { } selected)
+                return 0;
+            return editor.actorGazeDriver.TryGetTargetId(selected.Binding, out var id) ? id : 0;
+        }
 
         internal Quaternion? ReadRenderedGaze(ActorRenderedGazeJoint joint) =>
             editor.boneDriver?.TryReadRenderedGaze(binding, joint, out _, out var rotation, out _) == true ? rotation : null;

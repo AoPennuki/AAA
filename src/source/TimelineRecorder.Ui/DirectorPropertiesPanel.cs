@@ -68,12 +68,13 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
     private void DrawLiveActor(TimelineActorEntity actor)
     {
         ImGui.TextUnformatted(actor.DisplayName);
-        if (controller.ReadRoomActorFrame(actor) is not { } frame)
+        if (controller.ReadRoomActorFrame(actor) == null)
         {
             ImGui.TextDisabled("等待同步数据和模型");
             return;
         }
-        if (window.RelayMirror is { } relay && relay.ReadRootEditState(actor, includeDraft: true) is { } editable)
+        if (window.RelayMirror is { } relay && relay.ReadRootEditState(actor, includeDraft: true) is { } editable &&
+            UiLayout.Header(UiText.T("编辑镜像变换", "Edit Mirror Transform", "ミラーの座標を編集"), initialOpen: false))
         {
             var position = editable.Position;
             if (ImGui.DragFloat3("位置", ref position, .01f, -100_000, 100_000, "%.3f"))
@@ -82,26 +83,6 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
             if (ImGui.DragFloat("朝向 (弧度)", ref yaw, .01f, -MathF.PI, MathF.PI, "%.3f"))
                 relay.EditRoot(actor, "yaw", yaw);
         }
-        else ImGui.TextUnformatted($"位置  {frame.Root.Position.X:F3}  {frame.Root.Position.Y:F3}  {frame.Root.Position.Z:F3}");
-        var q = frame.Root.ModelRotation ?? Quaternion.CreateFromAxisAngle(Vector3.UnitY, frame.Root.Rotation);
-        ImGui.TextUnformatted($"旋转四元数  {q.X:F3}  {q.Y:F3}  {q.Z:F3}  {q.W:F3}");
-        foreach (var clip in frame.Animation)
-        {
-            var phase = frame.AnimationPhases.FirstOrDefault(p => p.Slot == clip.Slot && p.Blend == clip.Blend);
-            ImGui.TextUnformatted($"动画 {clip.ActionTimelineId} · {phase.SourceSeconds:F3}s · {clip.Speed:F2}×");
-        }
-        if (frame.Eyes is { } eyes)
-            ImGui.TextUnformatted($"眼睑  {eyes.LeftOpening:F2}  {eyes.RightOpening:F2}");
-        foreach (var face in frame.FaceControls)
-            ImGui.TextUnformatted($"{face.Control}  {face.Amount:F3}");
-        if (frame.Bones.Count != 0 && UiLayout.Header("实时 FK"))
-            foreach (var (bone, transform) in frame.Bones)
-                ImGui.TextUnformatted($"{bone.Name} · {transform}");
-        if (frame.IkTargets.Count != 0 && UiLayout.Header("实时 IK"))
-            foreach (var (bone, position) in frame.IkTargets)
-                ImGui.TextUnformatted($"{bone.Name}  {position.X:F3}  {position.Y:F3}  {position.Z:F3}");
-        foreach (var gaze in frame.Gaze)
-            ImGui.TextUnformatted($"注视 {gaze.Channel}  {gaze.Target.X:F3}  {gaze.Target.Y:F3}  {gaze.Target.Z:F3}");
         if (actor.UsesLocalPresentation && UiLayout.Header(UiText.T("本地定向 VFX", "Local Directed VFX"), initialOpen: false))
         {
             var target = controller.ReadLocalMirrorTarget(actor);

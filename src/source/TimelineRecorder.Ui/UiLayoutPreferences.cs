@@ -25,6 +25,7 @@ public sealed class UiLayoutPreferences
     public float OwnMirrorOffsetY { get; set; }
     public float OwnMirrorOffsetZ { get; set; }
     public bool ShowVirtualActorOutline { get; set; } = false;
+    public string MultiplayerAlias { get; set; } = "";
     public bool AutoRemoveDespawnedRoomActors { get; set; } = true;
     public bool HideDutySpectators { get; set; }
 

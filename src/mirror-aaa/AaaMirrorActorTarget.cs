@@ -216,11 +216,23 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
         var mapped = Decode(frame, ref cachedFrame, ref cachedMapped);
         if (following != null && amount > 0)
             mapped = AaaMirrorFrameInterpolation.Sample(mapped, Decode(following, ref cachedFollowing, ref cachedMappedFollowing), amount);
+        IReadOnlyList<AaaGaze> legacy = buffered && latestGazeFrame != null ? latestGaze : mapped.SharedGaze;
+        uint localTargetChannels = 0;
+        foreach (var channel in legacy)
+            if (channel.LocalRoomTarget) localTargetChannels |= 1u << (int)channel.Channel;
+        if (localTargetChannels != 0)
+            mapped = mapped with
+            {
+                HeadRotation = (localTargetChannels & (1u << (int)ActorGazeChannel.Head)) != 0 ? null : mapped.HeadRotation,
+                RenderedGaze = mapped.RenderedGaze.Where(item => (localTargetChannels & ActorRenderedGaze.ChannelMask(item.Joint)) == 0).ToArray(),
+                FaceControls = (localTargetChannels & (1u << (int)ActorGazeChannel.Eyes)) != 0
+                    ? mapped.FaceControls.Where(item => !ActorFaceControls.IsEyeball(item.Control)).ToArray()
+                    : mapped.FaceControls,
+            };
         uint renderedChannels = mapped.RenderedGazeMask();
         bool NeedsLegacyGaze(ActorGazeChannel channel) => (renderedChannels & (1u << (int)channel)) == 0;
         if (mapped.Gaze.Any(channel => !NeedsLegacyGaze(channel.Channel)))
             mapped = mapped with { Gaze = mapped.Gaze.Where(channel => NeedsLegacyGaze(channel.Channel)).ToArray() };
-        IReadOnlyList<AaaGaze> legacy = buffered && latestGazeFrame != null ? latestGaze : mapped.SharedGaze;
         if (legacy.Any(channel => !NeedsLegacyGaze(channel.Channel)))
             legacy = legacy.Where(channel => NeedsLegacyGaze(channel.Channel)).ToArray();
         if (buffered && latestGazeFrame != null)

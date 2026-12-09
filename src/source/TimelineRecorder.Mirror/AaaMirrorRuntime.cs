@@ -32,8 +32,11 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
 
     internal string MemberDisplayName(NetworkMember member)
     {
-        if (member.Id == room?.Member.Id && editor.LocalMirrorPlayerSource?.Binding.Name is { Length: > 0 } own)
-            return own;
+        if (member.Id == room?.Member.Id)
+        {
+            if (editor.RoomPlayerDisplayAlias is { } alias) return alias;
+            if (editor.LocalMirrorPlayerSource?.Binding.Name is { Length: > 0 } own) return own;
+        }
         if (room != null)
         {
             foreach (var role in room.Receiver.View.Actors.Values)
@@ -186,7 +189,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
     {
         if (relay == null || room != null || opening != null || closing is { IsCompleted: false }) return;
         stop = new();
-        var name = playerName?.Invoke();
+        var name = editor.RoomPlayerDisplayAlias ?? playerName?.Invoke();
         if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Any(char.IsControl)) name = "成员-" + Guid.NewGuid().ToString("N")[..6];
         opening = OpenAsync(invite, name, stop.Token);
         status = "正在连接";

@@ -447,12 +447,13 @@ public sealed class AaaMirrorActorReceiver : IAsyncDisposable
                 if (!bindings.ContainsKey(role)) yield return (role, actor);
     }
 
-    internal IEnumerable<(Guid Owner, long Generation)> ReadRoomFactionActors()
+    internal IEnumerable<(Guid Owner, long Generation)> ReadRoomFactionActors(bool playersOnly = false)
     {
         foreach (var (role, binding) in bindings)
         {
             if (!binding.Preview && binding.Target.IsRemoteCarrier && IsBindingCurrent(role, binding) &&
-                View.Actors.GetValueOrDefault(role)?.Profile.OwnerId is { } owner)
+                View.Actors.GetValueOrDefault(role)?.Profile is { OwnerId: { } owner } profile &&
+                (!playersOnly || profile.Data.TryGetProperty("localPlayer", out var flag) && flag.ValueKind == JsonValueKind.True))
                 yield return (owner, binding.Actor.Binding.LocalEntityGeneration);
         }
     }

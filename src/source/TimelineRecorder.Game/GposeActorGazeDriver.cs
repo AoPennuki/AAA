@@ -145,6 +145,8 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 				pose = WithOtherChannels(control, pose);
 				if (forMirror && active.DrawAddress == (nint)((Character*)gameObject.Address)->GameObject.DrawObject)
 				{
+					// Retain the authored object relation before replacing the preview output with a point.
+					pose.RoomObjectTargets = ObservedObjectTargets(pose);
 					if (!pose.HeadFollowCamera && TryReadAppliedNativeTarget(active, HeadChannel, pose.HeadNativeMode,
 						pose.HeadNativeTargetId, out var headResult))
 					{
@@ -161,6 +163,8 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 					}
 				}
 			}
+			if (forMirror && pose.RoomObjectTargets == default)
+				pose.RoomObjectTargets = ObservedObjectTargets(pose);
 			Status = initializationError ?? (yieldedActors.Contains(BindingKey(binding)) ? "注视已让给其他控制，请先释放后重新启用。" : $"已读取 {gameObject.Name}（对象索引 {gameObject.ObjectIndex}）的上身、头部与眼神目标" + (IsGPosing ? "。" : "（普通场景）。"));
 			return pose.Channels != 0;
 		}
@@ -171,6 +175,11 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 			return false;
 		}
 	}
+
+	private static (ulong Torso, ulong Head, ulong Eyes) ObservedObjectTargets(ActorGazePose pose) =>
+		(pose.TorsoEnabled && pose.TorsoNativeMode == 1 && !pose.TorsoFollowCamera ? pose.TorsoNativeTargetId : 0,
+		 pose.HeadEnabled && pose.HeadNativeMode == 1 && !pose.HeadFollowCamera ? pose.HeadNativeTargetId : 0,
+		 pose.EyesEnabled && pose.EyesNativeMode == 1 && !pose.EyesFollowCamera ? pose.EyesNativeTargetId : 0);
 
 	private bool TryReadAppliedNativeTarget(ActiveGaze active, int channel, uint? mode, ulong id, out Gaze result)
 	{
@@ -631,7 +640,8 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
         position=default;worldPoint=false;var actor=ResolveObjectId(id);
         if(id==0||actor==null||actor.Address==0)return false;
         var nativeId=(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId)id;
-        worldPoint=nativeId.Type==2||actor.ObjectIndex>=200;
+        worldPoint=nativeId.Type==2||actor.ObjectIndex>=200||
+            OwnsNativeGazeTarget?.Invoke(id, ActorResolver.Snapshot(actor)) == true;
         if(!worldPoint)return true;
         if(active.Targets.TryGetValue(id,out var saved))
         {

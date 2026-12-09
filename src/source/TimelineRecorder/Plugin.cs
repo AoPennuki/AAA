@@ -47,9 +47,9 @@ public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandMana
 
 internal sealed class PluginRuntime
 {
-	internal const string BuildVersion = "3.0.6.8";
-	internal const string ProductName = "AAA-造物主";
-	internal const string DisplayVersion = "R41 · " + BuildVersion;
+	internal const string BuildVersion = "3.0.6.9";
+	internal const string ProductName = "AAA-创意工坊";
+	internal const string DisplayVersion = BuildVersion;
 
 	internal static bool BoneEditingVisible => true;
 
@@ -201,6 +201,7 @@ internal sealed class PluginRuntime
 		mirror.SetOwnRootDisplay(UiLayout.Current.OwnMirrorDisplay);
 		relayMirror = new AaaMirrorRuntime(controller, log, () => objectTable.LocalPlayer?.Name.TextValue,
 			localPlayer: controller.ReadMirrorPlayerBinding);
+		relayMirror.SetOwnRoomAlias(UiLayout.Current.MultiplayerAlias);
 		relayMirror.SetAutoRemoveDespawnedActors(UiLayout.Current.AutoRemoveDespawnedRoomActors);
 		relayMirror.SetHostSpectatorsHidden(UiLayout.Current.HideDutySpectators);
 		dutyLayerEvidence = new NativeDutyLayerEvidence(dataManager, log)
@@ -270,12 +271,11 @@ internal sealed class PluginRuntime
 		this.pluginInterface.UiBuilder.OpenConfigUi += window.Toggle;
 		this.commandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
 		{
-			HelpMessage = UiText.T("打开 AAA-造物主。", "Open AAA Creator."),
-			ShowInHelp = true
+			ShowInHelp = false
 		});
 		this.commandManager.AddHandler(VisibilityCommand, new CommandInfo(OnVisibilityCommand)
 		{
-			HelpMessage = UiText.T("/AAA on 打开面板，/AAA off 关闭面板。", "/AAA on opens the panel. /AAA off hides it."),
+			HelpMessage = UiText.T("/AAA on 打开面板，/AAA off 关闭面板。", "/AAA on opens the panel. /AAA off hides it.", "/AAA on でパネルを開く。/AAA off でパネルを閉じる。"),
 			ShowInHelp = true
 		});
 		this.commandManager.AddHandler(LowercaseVisibilityCommand, new CommandInfo(OnVisibilityCommand) { ShowInHelp = false });
@@ -283,15 +283,15 @@ internal sealed class PluginRuntime
 		{
 			if (!OpenKtisis(environment: false, close: arguments.Trim().Equals("off", StringComparison.OrdinalIgnoreCase)))
 				notifications.AddNotification(new() { Content = "Ktisis 工作区暂不可用，请确认地图已加载。", Type = NotificationType.Warning });
-		}) { HelpMessage = "打开 Ktisis 工作区。/aaaktisis off 退出。" });
+		}) { ShowInHelp = false });
 		this.commandManager.AddHandler("/aaanative", new CommandInfo((_, _) => window.ToggleNativeTests())
 		{
-			HelpMessage = "打开无需加入房间的原生载体测试。"
+			ShowInHelp = false
 		});
 		this.commandManager.AddHandler(HyWorldCommand, new CommandInfo((_, _) => window.OpenHyWorld())
 		{
 			HelpMessage = "打开自由世界地图面板。",
-			ShowInHelp = true
+			ShowInHelp = false
 		});
 		this.commandManager.AddHandler(SpawnStressCommand, new CommandInfo((_, arguments) =>
 		{
@@ -302,7 +302,7 @@ internal sealed class PluginRuntime
 			var report = controller.RunSpawnStress(total, step);
 			log.Info(report);
 			notifications.AddNotification(new() { Content = "原生角色生成压力测试完成，结果已写入日志。", Type = NotificationType.Info });
-		}) { HelpMessage = "生成/删除原生角色压力测试。/aaaspawnstress 240 16", ShowInHelp = true });
+		}) { HelpMessage = "生成/删除原生角色压力测试。/aaaspawnstress 240 16", ShowInHelp = false });
 		this.commandManager.AddHandler(WorldPresetCommand, new CommandInfo((_, arguments) =>
 		{
 			var path = arguments.Trim().Trim('"');
@@ -318,7 +318,7 @@ internal sealed class PluginRuntime
 				clientState.TerritoryType.ToString(), typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "");
 			log.Info(message);
 			notifications.AddNotification(new() { Content = message, Type = NotificationType.Info });
-		}) { HelpMessage = "导出无头房主世界预设。/aaaworldpreset D:\\preset.json", ShowInHelp = true });
+		}) { HelpMessage = "导出无头房主世界预设。/aaaworldpreset D:\\preset.json", ShowInHelp = false });
 		Brio.Resources.GameDataProvider.Instance.StartWorldIndex();
 	}
 

@@ -28,6 +28,7 @@ public sealed partial class TimelineController
 
 	public bool PreviewWeather()
 	{
+		roomWorldWeatherEdit++;
 		directWorldFrame ??= new() { ApplyWeather = false, ApplyTime = false };
 		directWeatherSequence = null;
 		previewWeatherUsesCustomSky = CustomSkyActive;
@@ -38,6 +39,7 @@ public sealed partial class TimelineController
 
 	public bool PreviewWorldTime()
 	{
+		roomWorldTimeEdit++;
 		directWorldFrame ??= new() { ApplyWeather = false, ApplyTime = false };
 		IsDirectTimePlaying = false;
 		directWorldFrame.ApplyTime = ManualWorld.ApplyTime;
@@ -48,6 +50,7 @@ public sealed partial class TimelineController
 
 	public void StartDirectTime()
 	{
+		roomWorldTimeEdit++;
 		directWorldFrame ??= new() { ApplyTime = false, ApplyWeather = false };
 		directWorldFrame.ApplyTime = true;
 		directWorldFrame.SetSecondOfDay(ManualWorld.SecondOfDay);
@@ -60,7 +63,15 @@ public sealed partial class TimelineController
 
 	public void StopDirectTime()
 	{
+		roomWorldTimeEdit++;
 		IsDirectTimePlaying = false;
+		if (roomTime is { } held)
+		{
+			directWorldFrame ??= new() { ApplyTime = false, ApplyWeather = false };
+			directWorldFrame.ApplyTime = true;
+			directWorldFrame.SetSecondOfDay(held.Second);
+			directWorldFrame.DayOfMonth = held.Day;
+		}
 		if (!HasWorldKeyDraft && directWorldFrame is { ApplyTime: true } frame)
 		{
 			ManualWorld.SetSecondOfDay(frame.SecondOfDay);
@@ -81,6 +92,7 @@ public sealed partial class TimelineController
 			sequence.Add((entry.WeatherId, end));
 		}
 		if (sequence.Count == 0) return;
+		roomWorldWeatherEdit++;
 		previewWeatherUsesCustomSky = CustomSkyActive;
 		directWorldFrame ??= new() { ApplyTime = false, ApplyWeather = false };
 		directWorldFrame.ApplyWeather = true;
@@ -92,6 +104,19 @@ public sealed partial class TimelineController
 
 	public void StopDirectWeather()
 	{
+		roomWorldWeatherEdit++;
+		if (roomWeather is { } held)
+		{
+			directWorldFrame ??= new() { ApplyTime = false, ApplyWeather = false };
+			directWorldFrame.ApplyWeather = true;
+			directWorldFrame.WeatherId = held;
+			previewWeatherUsesCustomSky = CustomSkyActive;
+		}
+		FinishDirectWeather();
+	}
+
+	private void FinishDirectWeather()
+	{
 		directWeatherSequence = null;
 		if (!HasWorldKeyDraft && directWorldFrame is { ApplyWeather: true } frame)
 			ManualWorld.WeatherId = frame.WeatherId;
@@ -99,6 +124,8 @@ public sealed partial class TimelineController
 
 	public void StopDirectWorld()
 	{
+		roomWorldTimeEdit++;
+		roomWorldWeatherEdit++;
 		directWeatherSequence = null;
 		IsDirectTimePlaying = false;
 		directWorldFrame = null;
@@ -124,7 +151,7 @@ public sealed partial class TimelineController
 			if (directWeatherSeconds >= total)
 			{
 				frame.WeatherId = sequence[^1].WeatherId;
-				StopDirectWeather();
+				FinishDirectWeather();
 			}
 			else
 			{

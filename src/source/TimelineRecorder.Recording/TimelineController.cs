@@ -1789,6 +1789,7 @@ public sealed partial class TimelineController : IDisposable
 
 	private void PlayDirector(bool restartAtEnd)
 	{
+		roomWorldDirectorEdit++;
 		StopSceneVfxRecording();
 		cameraReleasedForTransport = false;
 		if (directorCompleted)
@@ -1831,6 +1832,7 @@ public sealed partial class TimelineController : IDisposable
 		}
 		directorAuthoredEnd = GetDirectorDuration(includeCamera: !IsCameraRecording, out _);
 		float directorDuration = Math.Max(directorAuthoredEnd, GetDirectorClipPlaybackEnd());
+		roomWorldDirectorDuration = directorDuration;
 		if (!restartAtEnd && DirectorCurrentTime > directorDuration)
 		{
 			IsDirectorPlaying = false;
@@ -5373,6 +5375,7 @@ public sealed partial class TimelineController : IDisposable
 		}
 
 		float stopTime = waitingForNativeEnd ? directorDuration + UnmeasuredAnimationTailGraceSeconds : directorDuration;
+		roomWorldDirectorDuration = stopTime;
 		if (stopTime > 0) nextTime = Math.Min(nextTime, stopTime);
 		if (!crossesUnstartedTail || nextTime != directorPlaybackTime)
 			AdvanceDirectorInterval(nextTime, rootEnd);

@@ -9,6 +9,7 @@ public sealed class ActorGazePose
 	public uint Channels { get; set; } = 7;
 	// Live UI ownership is separate from the client's current enabled modes.
 	public uint ControlledChannels { get; set; }
+	internal (ulong Torso, ulong Head, ulong Eyes) RoomObjectTargets { get; set; }
 
 	public bool TorsoEnabled { get; set; }
 

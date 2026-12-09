@@ -53,6 +53,8 @@ public sealed record AaaGaze(ActorGazeChannel Channel, bool Enabled, Vector3 Pos
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Vector3? FallbackPosition { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LocalRoomTarget { get; init; }
 }
 // Values come from authored controls. IK positions use actor model space.
 public sealed record AaaPoseEdits(IReadOnlyDictionary<ActorBoneId, ActorBoneAdjustment> Bones,
@@ -249,7 +251,7 @@ public static class AaaMirrorPayloads
             return [];
         var gaze = data.Deserialize<AaaGaze[]>(Json) ?? [];
         if (gaze.Length > 3 || gaze.Any(channel => channel == null || !Enum.IsDefined(channel.Channel) ||
-            channel.NativeMode > 3 || !Finite(channel.Position, 100_000) ||
+            channel.NativeMode > 3 || !Finite(channel.Position, 100_000) || !ValidRoomGazeTarget(channel) ||
             channel.FallbackPosition is { } point && !Finite(point, 100_000)))
             throw Invalid("Invalid live gaze channels.");
         return gaze;
@@ -402,7 +404,7 @@ public static class AaaMirrorPayloads
             effects.Parameters.Select(key => key.Channel).Distinct().Count() != effects.Parameters.Count ||
             effects.Gaze is null || effects.Gaze.Count > 3 ||
             effects.Gaze.Any(gaze => gaze is null || !Enum.IsDefined(gaze.Channel) || !Finite(gaze.Position, 100_000) ||
-                gaze.TargetRole == Guid.Empty || gaze.NativeMode > 3 ||
+                gaze.TargetRole == Guid.Empty || gaze.NativeMode > 3 || !ValidRoomGazeTarget(gaze) ||
                 gaze.FallbackPosition is { } point && !Finite(point, 100_000)) ||
             effects.Gaze.Select(gaze => gaze.Channel).Distinct().Count() != effects.Gaze.Count ||
             effects.HeadRotation is { } headRotation && headRotation.LengthSquared() is not (> .98f and < 1.02f) ||
@@ -424,6 +426,11 @@ public static class AaaMirrorPayloads
                 (eyes.TrackingIntensity is { } intensity && !Range(intensity, 100))))
             throw Invalid("Invalid AAA actor effects.");
     }
+
+    internal static bool ValidRoomGazeTarget(AaaGaze channel) =>
+        !channel.LocalRoomTarget || channel is
+            { Enabled: true, NativeMode: 1, TargetRole: { } role, FollowCamera: false, FallbackPosition: null } &&
+            role != Guid.Empty;
 
     private static ActorBoneId ToAaaBone(MirrorBoneId bone) => new(bone.Name, bone.Partial, (ActorBoneSlot)bone.Slot);
     private static bool ValidParameter(ActorParameterKeyframe key)

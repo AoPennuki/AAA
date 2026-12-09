@@ -150,7 +150,7 @@ internal sealed class AaaStarRoomSession : IAsyncDisposable
         AaaMirrorActorSource? source = null;
         try
         {
-            source = new(editor, actor, ResolveRole);
+            source = new(editor, actor, ResolveRole) { ResolveRoomGazeTarget = ResolveRole };
             feed = new(publisher, source, Guid.NewGuid(), "without-pose", []);
             sourceActor = actor;
             sourceRig = null;

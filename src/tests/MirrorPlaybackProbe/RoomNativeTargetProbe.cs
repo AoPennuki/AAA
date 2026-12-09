@@ -422,6 +422,7 @@ internal static class RoomNativeTargetProbe
 
             if (environmentAndGazeOnly)
             {
+                VerifyRoomWorldPlayback();
                 var guestMirror = hostEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == guestPlayer.Name);
                 var hostMirror = guestEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == hostPlayer.Name);
                 a.Gazes[hostPlayer.GameObjectId] = Resolved(new(3, 4, 5), new(6, 7, 8));
@@ -470,13 +471,67 @@ internal static class RoomNativeTargetProbe
                     PoseMatches(c, partyEditor.ActorWorkspaceEntries.FirstOrDefault(row => row.DisplayName == guestPlayer.Name), guestPose),
                     "three room members all receive the correct rendered channels from each other");
 
+                a.Gazes[hostPlayer.GameObjectId] = LookingAt(guestMirror.Binding.GameObjectId);
+                b.Gazes[guestPlayer.GameObjectId] = LookingAt(hostMirror.Binding.GameObjectId);
+                Wait(() => LocalGazeMatches(b, hostMirror, guestPlayer.GameObjectId) &&
+                    LocalGazeMatches(a, guestMirror, hostPlayer.GameObjectId) &&
+                    guestEditor.ReadRoomActorFrame(hostMirror) is { HeadRotation: null, RenderedGaze.Count: 0 } linked &&
+                    linked.SharedGaze.Count == 3 && linked.SharedGaze.All(channel => channel.LocalRoomTarget),
+                    "room relationships bind the receiver's real avatar and omit per-frame gaze rotations");
+                var thirdHost = partyEditor.ActorWorkspaceEntries.Single(row => row.DisplayName == hostPlayer.Name);
+                var thirdGuest = partyEditor.ActorWorkspaceEntries.Single(row => row.DisplayName == guestPlayer.Name);
+                Wait(() => LocalGazeMatches(c, thirdHost, thirdGuest.Binding.GameObjectId),
+                    "a third client evaluates the same relation against its own rendered replica");
+                b.Roots[guestPlayer.GameObjectId] = new(15, 1, 3);
+                for (int i = 0; i < 30; i++) { guest.Advance(guestLayout, _ => false); Thread.Sleep(8); }
+                if (!LocalGazeMatches(b, hostMirror, guestPlayer.GameObjectId))
+                    throw new InvalidOperationException("The destination lost its local look-at target while the sender was idle.");
+                a.Gazes[hostPlayer.GameObjectId] = new ActorGazePose { Channels = 7 };
+                b.Gazes[guestPlayer.GameObjectId] = guestTarget;
+                Wait(() => PoseMatches(b, hostMirror, hostPose) && !LocalGazeMatches(b, hostMirror, guestPlayer.GameObjectId) &&
+                    PoseMatches(a, guestMirror, guestPose),
+                    "releasing a room relation removes local gaze and resumes independent rendered channels");
+
                 a.LiveGazeRotations.Clear();
                 Wait(() => !b.ReceivedGazePose.Any(pose => pose.Actor.GameObjectId == hostMirror.Binding.GameObjectId) &&
                     PoseMatches(b, guestEditor.ActorWorkspaceEntries.FirstOrDefault(row => row.DisplayName == partyPlayer.Name), partyPose),
                     "stopping one source releases only its rendered controls in the three-member room");
+                var hostMember = host.Snapshot.MemberId;
+                var guestMember = guest.Snapshot.MemberId;
+                var thirdMember = party.Snapshot.MemberId;
+                if (!host.IsPeerPlayer(guest.Snapshot.PlayerRole!.Value, guestMember))
+                    throw new InvalidOperationException("The shared actor row did not identify the guest player.");
+                host.SetOwnRoomAlias("房主镜像别名");
+                Wait(() => hostMirror.DisplayName == "房主镜像别名" && thirdHost.DisplayName == "房主镜像别名" &&
+                    host.Snapshot.MemberId == hostMember && hostEditor.LocalMirrorPlayerSource?.Binding.Name == hostPlayer.Name,
+                    "a player publishes their own display alias without changing any room or game identity");
+                host.SetOwnRoomAlias("");
+                Wait(() => hostMirror.DisplayName == hostPlayer.Name && thirdHost.DisplayName == hostPlayer.Name,
+                    "clearing the published alias restores the game display name");
+
+                guest.TogglePeerHostility(hostMember);
+                Wait(() => host.IsPeerHostile(guestMember) && guest.IsPeerMarkedHostile(hostMember) &&
+                    guest.IsPeerHostile(hostMember) && !party.IsPeerHostile(hostMember) && !party.IsPeerHostile(guestMember) &&
+                    !host.IsPeerHostile(thirdMember) && !guest.IsPeerHostile(thirdMember),
+                    "a guest can mark another player and only that pair sees red names");
+                host.TogglePeerHostility(guestMember);
+                Wait(() => host.IsPeerMarkedHostile(guestMember), "host can also set a personal mark");
+                guest.TogglePeerHostility(hostMember);
+                Wait(() => !guest.IsPeerMarkedHostile(hostMember) && guest.IsPeerHostile(hostMember),
+                    "clearing a personal mark preserves a mark made by the other player");
+                host.TogglePeerHostility(guestMember);
+                Wait(() => !host.IsPeerHostile(guestMember) && !guest.IsPeerHostile(hostMember),
+                    "clearing both marks removes the bilateral color");
+
                 guest.Leave();
                 Wait(() => !guest.Snapshot.HasRoom, "guest releases the network room");
                 return;
+
+                static bool LocalGazeMatches(TestGame game, TimelineActorEntity actor, ulong target) =>
+                    game.Gazes.TryGetValue(actor.Binding.GameObjectId, out var gaze) &&
+                    gaze is { TorsoEnabled: true, TorsoNativeMode: 1, HeadEnabled: true, HeadNativeMode: 1,
+                        EyesEnabled: true, EyesNativeMode: 1 } &&
+                    gaze.TorsoNativeTargetId == target && gaze.HeadNativeTargetId == target && gaze.EyesNativeTargetId == target;
 
                 static Dictionary<ActorRenderedGazeJoint, Quaternion> SetGaze(TestGame game, ulong id, float turn)
                 {
@@ -928,6 +983,85 @@ internal static class RoomNativeTargetProbe
             guest.ShutdownOnFramework();
             host.ShutdownOnFramework();
             Task.WhenAll(guest.ShutdownCompletion, host.ShutdownCompletion).Wait(TimeSpan.FromSeconds(12));
+        }
+
+        void VerifyRoomWorldPlayback()
+        {
+            var world = hostEditor.ManualWorld;
+            world.SetSecondOfDay(18_000);
+            world.DayOfMonth = 3;
+            world.TimeSpeed = 2;
+            hostEditor.WorldTimeline.WeatherSequence =
+                [new() { WeatherId = 73, Seconds = .45f }, new() { WeatherId = 74, Seconds = .45f }];
+            hostEditor.StartDirectTime();
+            hostEditor.PlayWeatherSequence();
+            Wait(() => guestWorld.Current is { DayOfMonth: 3, ApplyTime: true, ApplyWeather: true, WeatherId: 73 or 74 } &&
+                guestWorld.Current.SecondOfDay > 18_005 && Revision("-w", playback: true) > 0 && Revision("-t", playback: true) > 0,
+                "a play command sends both sequence and clock anchors to a guest without those authored tracks");
+
+            long weatherRevision = Revision("-w", playback: true);
+            long timeRevision = Revision("-t", playback: true);
+            int guestStart = guestWorld.Current!.SecondOfDay;
+            var seen = new HashSet<byte>();
+            var clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 1150)
+            {
+                // The initiating client publishes nothing during the observation.
+                guest.Advance(guestLayout, _ => false);
+                if (guestWorld.Current is { ApplyWeather: true } frame) seen.Add(frame.WeatherId);
+                Thread.Sleep(8);
+            }
+            if (!seen.SetEquals([73, 74]) || guestWorld.Current!.SecondOfDay - guestStart < 90 ||
+                Revision("-w", playback: true) != weatherRevision || Revision("-t", playback: true) != timeRevision)
+                throw new InvalidOperationException("Weather or time needed fresh publisher snapshots to keep playing.");
+            Console.WriteLine("PASS weather changes and time progresses locally while the source is idle");
+
+            clock.Restart();
+            while (clock.ElapsedMilliseconds < 950) { Tick(); Thread.Sleep(8); }
+            if (Revision("-w", playback: true) != weatherRevision || Revision("-t", playback: true) != timeRevision)
+                throw new InvalidOperationException("Steady world playback repeatedly rewrote the room playback anchors.");
+            Console.WriteLine("PASS steady playback keeps both world record revisions unchanged with the sender online");
+
+            guestEditor.StopDirectTime();
+            guestEditor.StopDirectWeather();
+            Wait(() => guestWorld.Current is { } stopped &&
+                hostWorld.Current is { } partner && stopped.SecondOfDay == partner.SecondOfDay &&
+                stopped.WeatherId == partner.WeatherId && Revision("-t", playback: false) > timeRevision &&
+                Revision("-w", playback: false) > weatherRevision, "another member stops both lanes at the displayed values");
+            int heldSecond = guestWorld.Current!.SecondOfDay;
+            byte heldWeather = guestWorld.Current.WeatherId;
+            clock.Restart();
+            while (clock.ElapsedMilliseconds < 500) { Tick(); Thread.Sleep(8); }
+            if (guestWorld.Current?.SecondOfDay != heldSecond || guestWorld.Current.WeatherId != heldWeather)
+                throw new InvalidOperationException("A stale playback plan restarted after another member stopped it.");
+
+            hostEditor.StopDirectWorld();
+            hostEditor.WorldTimeline.Keyframes =
+            [
+                new() { Time = 0, WeatherId = 43, DayOfMonth = 5, MinuteOfDay = 100, PlayTime = true, TimeSpeed = 1 },
+                new() { Time = .3f, ApplyTime = false, WeatherId = 44 },
+            ];
+            hostEditor.WorldTimeline.EndHoldSeconds = 1;
+            hostEditor.PlayDirector();
+            Wait(() => guestWorld.Current is { DayOfMonth: 5, WeatherId: 44, ApplyTime: true } &&
+                guestWorld.Current.SecondOfDay > 6010,
+                "the room plays weather and time from the director's shared world keys using the local clock");
+            long directorRevision = Revision("-t", playback: true);
+            hostEditor.StopDirectorPlayback();
+            Wait(() => Revision("-t", playback: false) > directorRevision,
+                "stopping the director leaves no advancing world plan owned by the director");
+
+            long Revision(string suffix, bool playback)
+            {
+                var room = (AaaMirrorRoomSession?)typeof(AaaMirrorRuntime).GetField("room",
+                    BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(guest);
+                var view = room!.Receiver.View;
+                return view.Project.Where(entry =>
+                    entry.Key.EndsWith(suffix, StringComparison.Ordinal) &&
+                    entry.Value.TryGetProperty("RoomWorld", out var state) &&
+                    state.TryGetProperty("Playback", out _) == playback)
+                    .Select(entry => view.ProjectRevisions.GetValueOrDefault(entry.Key)).DefaultIfEmpty().Max();
+            }
         }
 
         void Tick()

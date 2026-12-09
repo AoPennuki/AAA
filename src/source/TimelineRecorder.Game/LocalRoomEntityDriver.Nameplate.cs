@@ -28,8 +28,21 @@ internal sealed unsafe partial class LocalRoomEntityDriver
     private sealed class RemoteNameplateState
     {
         internal RemoteNameplatePreferences Preferences = new();
+        internal uint? StockNameColor;
         internal int? StockIcon;
         internal (long Revision, int Model)? StockIconModel;
+    }
+
+    private static readonly uint HostilePeerNameColor =
+        new FFXIVClientStructs.FFXIV.Client.Graphics.ByteColor { R = 255, G = 70, B = 70, A = 255 }.RGBA;
+    private readonly HashSet<long> roomPeerRedNames = [];
+
+    internal void SetRoomPeerRedNames(IEnumerable<long> generations)
+    {
+        if (roomPeerRedNames.SetEquals(generations)) return;
+        roomPeerRedNames.Clear();
+        roomPeerRedNames.UnionWith(generations);
+        namePlateGui?.RequestRedraw();
     }
 
     private INamePlateGui? namePlateGui;
@@ -95,10 +108,7 @@ internal sealed unsafe partial class LocalRoomEntityDriver
     private static RemoteNameplateSettings ReadSettings(Entry entry)
     {
         var settings = entry.Nameplate.Preferences.Overrides;
-        var actor = (Character*)entry.Allocation.Address;
-        bool ordinaryPlayer = !entry.NpcNameplate && actor->ModelContainer.ModelCharaId == 0;
-        return new(settings.Alias ?? "", settings.ShowLevel ?? ordinaryPlayer, settings.ShowIcon ?? ordinaryPlayer,
-            settings.ShowHp ?? false);
+        return new(settings.Alias ?? "", settings.ShowLevel ?? false, settings.ShowIcon ?? false, settings.ShowHp ?? false);
     }
 
     private void UpdateRemoteNameplates(INamePlateUpdateContext context, IReadOnlyList<INamePlateUpdateHandler> handlers)
@@ -158,6 +168,24 @@ internal sealed unsafe partial class LocalRoomEntityDriver
                 row.DrawFlags = drawFlags;
                 row.VisibilityFlags = visibility;
                 changed = true;
+            }
+            if (roomPeerRedNames.Contains(entry.Lease.Generation))
+            {
+                if (row.NameTextColor != HostilePeerNameColor)
+                {
+                    entry.Nameplate.StockNameColor = row.NameTextColor;
+                    row.NameTextColor = HostilePeerNameColor;
+                    row.UpdateFlags |= 2;
+                }
+            }
+            else if (entry.Nameplate.StockNameColor is { } stock)
+            {
+                if (row.NameTextColor == HostilePeerNameColor)
+                {
+                    row.NameTextColor = stock;
+                    row.UpdateFlags |= 2;
+                }
+                entry.Nameplate.StockNameColor = null;
             }
             if (changed) row.UpdateFlags |= 1;
         }
