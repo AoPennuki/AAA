@@ -1,4 +1,5 @@
 using System.Numerics;
+using TimelineRecorder.Game;
 using TimelineRecorder.Mirror.Aaa;
 using TimelineRecorder.Timeline;
 
@@ -16,6 +17,18 @@ internal static class PoseInterpolationProbe
             blended.Scale == new Vector3(2) && blended.Rotation is { } rotation &&
             MathF.Abs(Quaternion.Dot(rotation, Quaternion.CreateFromAxisAngle(Vector3.UnitY, .5f))) > .99999f &&
             halfway.IkTargets[wrist] == Vector3.One, "same-space samples interpolate FK translation, shortest rotation, scale and IK");
+
+        var headOrientation = Quaternion.CreateFromYawPitchRoll(.7f, .14f, -.11f);
+        var destinationNeck = Quaternion.CreateFromYawPitchRoll(-.35f, .24f, .15f);
+        Require(BrioActorBoneDriver.TryConvertHeadRotation(headOrientation, destinationNeck, out var localHead) &&
+            MathF.Abs(Quaternion.Dot(destinationNeck * localHead, headOrientation)) > .99999f &&
+            !BrioActorBoneDriver.TryConvertHeadRotation(headOrientation, default, out _),
+            "model-space head output accounts for the receiver's neck orientation and rejects an invalid parent");
+        var halfHead = AaaMirrorFrameInterpolation.Sample(before with { HeadRotation = Quaternion.Identity },
+            after with { HeadRotation = headOrientation }, .5f);
+        Require(halfHead.HeadRotation is { } blendedHead &&
+            MathF.Abs(Quaternion.Dot(Quaternion.Slerp(Quaternion.Identity, headOrientation, .5f), blendedHead)) > .99999f,
+            "head rotation interpolates independently of gaze targets and the pose rig");
 
         var newSpace = after with { BoneOffsets = true };
         var justBefore = AaaMirrorFrameInterpolation.Sample(before, newSpace, .99f);

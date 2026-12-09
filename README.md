@@ -1,6 +1,6 @@
 # AAA-造物主
 
-**3.0.6.7 R41 当前区域联机预览** · 《最终幻想 XIV》国服游戏内导演、动画与联机创作工具。
+**3.0.6.8 R41 头部旋转同步更新** · 《最终幻想 XIV》国服游戏内导演、动画与联机创作工具。
 
 AAA 提供自由相机、镜头和演员时间轴、骨骼与外观编辑、世界物体与家具、天气与环境编辑、自由世界和联机房间。完整说明见[功能与验收状态](docs/AAA-FULL-OVERVIEW.md)。
 
@@ -18,14 +18,15 @@ https://raw.githubusercontent.com/AoPennuki/AAA/main/repo.json
 
 ### 国服 7.58 / 7.59 · 手动安装
 
-从 [3.0.6.7 发布页](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.7-R41) 下载对应客户端的 `CN758-QA.zip` 或 `CN759-QA.zip`，完整解压，再将根目录 `AAA.dll` 加入卫月开发插件。切换安装方式前先停用旧入口，避免同一客户端加载两份 AAA。
+从 [3.0.6.8 发布页](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.8-R41) 下载对应客户端的 `CN758-QA.zip` 或 `CN759-QA.zip`，完整解压，再将根目录 `AAA.dll` 加入卫月开发插件。切换安装方式前先停用旧入口，避免同一客户端加载两份 AAA。
 
-房间只显示与客户端当前已加载布局匹配的演员和场景。副本观战及房间内前往房主区域的入口暂停开放。国服游戏内双端验收为 **NOT RUN**。[当前验收记录](delivery/R41-3.0.6.7-CURRENT-AREA.zh-CN.md)
+房间只显示与客户端当前已加载布局匹配的演员和场景。副本观战及房间内前往房主区域的入口暂停开放。国服游戏内双端验收为 **NOT RUN**。[当前验收记录](delivery/R41-3.0.6.8-HEAD-ROTATION.zh-CN.md)
 
 ## 历史版本
 
 | 版本 | 源码 | 下载 |
 | --- | --- | --- |
+| R41 3.0.6.7 | [源码](https://github.com/AoPennuki/AAA/tree/v3.0.6.7-R41) | [发布包](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.7-R41) |
 | R41 3.0.6.4 | [源码](https://github.com/AoPennuki/AAA/tree/v3.0.6.4-R41) | [发布包](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.4-R41) |
 | R40 3.0.6.3 | [源码预览](https://github.com/AoPennuki/AAA/tree/release/3.0.6.3) | 源码标签 |
 | R40 3.0.6.2 | [历史分支](https://github.com/AoPennuki/AAA/tree/release/3.0.6.2) | [发布包](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.2-R40) |

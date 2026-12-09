@@ -14,16 +14,22 @@ public sealed partial class TimelineController
         IReadOnlyList<ActorFaceOverride> FaceControls)
     {
         public FaceDraft? Face { get; set; }
+        internal ActorBonePreview? Head { get; init; }
     }
     private readonly Dictionary<TimelineActorEntity, ReceivedMirrorPose> receivedMirrorPoses = new();
 
     // Call on the controller thread for the workspace actor dedicated to this mirror role.
     public bool TryApplyReceivedMirrorPose(TimelineActorEntity actor,
         IReadOnlyDictionary<ActorBoneId, ActorBoneAdjustment> bones, IReadOnlyDictionary<ActorBoneId, Vector3> positions,
-        bool boneOffsets = false, IReadOnlyList<ActorFaceOverride>? faceControls = null)
+        bool boneOffsets = false, IReadOnlyList<ActorFaceOverride>? faceControls = null) =>
+        TryApplyReceivedMirrorPose(actor, bones, positions, boneOffsets, faceControls, null);
+
+    internal bool TryApplyReceivedMirrorPose(TimelineActorEntity actor,
+        IReadOnlyDictionary<ActorBoneId, ActorBoneAdjustment> bones, IReadOnlyDictionary<ActorBoneId, Vector3> positions,
+        bool boneOffsets, IReadOnlyList<ActorFaceOverride>? faceControls, Quaternion? headRotation)
     {
         faceControls ??= [];
-        if (bones.Count == 0 && positions.Count == 0 && faceControls.Count == 0)
+        if (bones.Count == 0 && positions.Count == 0 && faceControls.Count == 0 && !headRotation.HasValue)
         {
             ClearReceivedMirrorPose(actor);
             return true;
@@ -36,7 +42,7 @@ public sealed partial class TimelineController
             return false;
         if (!remoteCarrier && !IsBoneEditInGPose && !AllowWorldBonePreview)
         {
-            if (faceControls.Count == 0)
+            if (faceControls.Count == 0 && !headRotation.HasValue)
             {
                 ClearReceivedMirrorPose(actor);
                 return bones.Count == 0 && positions.Count == 0;
@@ -91,9 +97,20 @@ public sealed partial class TimelineController
             }
         }
 
+        var headBone = BrioActorBoneDriver.HeadBone;
+        ActorBonePreview? head = null;
+        if (headRotation is { } rotation && ActorRootKeyframe.IsValidRotation(rotation) &&
+            !authored.ContainsKey(headBone) && boneDriver.TryReadHeadRotation(binding, out _, out var headRig))
+        {
+            var channel = new ActorBoneAdjustment(null, Quaternion.Normalize(rotation), null);
+            head = new ActorBonePreview(binding, headBone, channel, headRig, RenderedChannels: channel)
+            { ModelSpaceRotation = true };
+        }
+
         var prior = receivedMirrorPoses.GetValueOrDefault(actor);
         receivedMirrorPoses[actor] = new(binding, authored.Values.ToArray(), faceControls.ToArray())
         {
+            Head = head,
             Face = prior != null && SameSceneBinding(prior.Binding, binding) && prior.FaceControls.SequenceEqual(faceControls)
                 ? prior.Face : null
         };
@@ -155,6 +172,8 @@ public sealed partial class TimelineController
                 return;
             }
         }
+        if (mirror.Head is { } head && IsActorTrackEnabled(actor.Id, "gaze"))
+            preview.Add(head);
         var face = CurrentReceivedMirrorFace(actor, mirror);
         if (mirror.Channels.Length == 0)
         {
@@ -211,9 +230,14 @@ public sealed partial class TimelineController
                 hasRemotePose |= preview.Count > before;
                 continue;
             }
-            if (!SameSceneBinding(actor.Binding, mirror.Binding) || !OwnsMirrorVirtualActor(actor) ||
-                CurrentReceivedMirrorFace(actor, mirror) is not { } face) continue;
-            AppendMirrorFace(preview, mirror.Binding, face);
+            if (!SameSceneBinding(actor.Binding, mirror.Binding) || !OwnsMirrorVirtualActor(actor)) continue;
+            if (mirror.Head is { } head && IsActorTrackEnabled(actor.Id, "gaze"))
+            {
+                preview.Add(head);
+                hasRemotePose = true;
+            }
+            if (CurrentReceivedMirrorFace(actor, mirror) is { } face)
+                AppendMirrorFace(preview, mirror.Binding, face);
         }
         return hasRemotePose;
     }

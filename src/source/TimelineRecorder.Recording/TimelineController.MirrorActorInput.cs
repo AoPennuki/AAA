@@ -242,6 +242,9 @@ public sealed partial class TimelineController
         internal bool HasBinding => ActorResolver.IsLiveId(binding.GameObjectId) || ActorResolver.IsLiveId(binding.EntityId) ||
             !string.IsNullOrWhiteSpace(binding.ObjectKind);
 
+        internal Quaternion? ReadHeadRotation() =>
+            editor.boneDriver?.TryReadHeadRotation(binding, out var head, out _) == true ? head : null;
+
         internal bool TryReadGazePoint(ulong target, out Vector3 position)
         {
             if (editor.actorGazeDriver.TryGetTargetWorldPosition(target, out position)) return true;

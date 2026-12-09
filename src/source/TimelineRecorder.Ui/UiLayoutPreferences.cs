@@ -8,7 +8,7 @@ using TimelineRecorder.Mirror.Aaa;
 namespace TimelineRecorder.Ui;
 public sealed class UiLayoutPreferences
 {
-    public bool ClickModelToGaze { get; set; } = true;
+    public bool ClickModelToGaze { get; set; }
     public int Version { get; set; } = 1;
     public string StartupMode { get; set; } = "mini";
     public int MiniLayoutRevision { get; set; }

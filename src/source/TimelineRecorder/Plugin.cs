@@ -47,7 +47,7 @@ public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandMana
 
 internal sealed class PluginRuntime
 {
-	internal const string BuildVersion = "3.0.6.7";
+	internal const string BuildVersion = "3.0.6.8";
 	internal const string ProductName = "AAA-造物主";
 	internal const string DisplayVersion = "R41 · " + BuildVersion;
 
@@ -594,7 +594,7 @@ internal sealed class PluginRuntime
 		}
 		try
 		{
-			controller.UpdateLocalRoomEntities(UiLayout.Current.ShowVirtualActorOutline, UiLayout.Current.ClickModelToGaze);
+			controller.UpdateLocalRoomEntities(UiLayout.Current.ShowVirtualActorOutline);
 			float elapsed = (float)framework.UpdateDelta.TotalSeconds;
 			AaaCameraTrace.Record(AaaCameraTrace.Stage.Framework, a: elapsed);
 			if (window.HostUiHidden)

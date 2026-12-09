@@ -136,8 +136,8 @@ internal sealed partial class DirectorPropertiesPanel
             fold && !UiLayout.Header("原生实体实验", initialOpen: false)) return;
         ImGui.TextWrapped(native.Status);
         if (native.TargetPlacement is { } placement) ImGui.TextUnformatted(placement);
-        ImGui.TextWrapped(UiText.T("单击镜像选择，蓝色轮廓为 AAA 本地反馈。Shift＋单击指定注视和定向 VFX 目标。",
-            "Click to select with a local blue AAA outline. Shift-click to set the gaze and directed VFX target."));
+        ImGui.TextWrapped(UiText.T("单击镜像选择，蓝色轮廓为 AAA 本地反馈。",
+            "Click to select with a local blue AAA outline.", "クリックで選択し、青い輪郭で AAA の選択状態を表示します。"));
         if (ImGui.SmallButton("生成测试玩家"))
             native.RunOnFramework(() => controller.SpawnLocalRoomSample(MirrorNativeActorKind.Player));
         ImGui.SameLine();

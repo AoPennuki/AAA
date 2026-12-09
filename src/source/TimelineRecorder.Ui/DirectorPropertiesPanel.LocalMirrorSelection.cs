@@ -25,7 +25,8 @@ internal sealed partial class DirectorPropertiesPanel
         int frame = ImGui.GetFrameCount();
         bool gaze = io.KeyShift;
         var viewer = controller.SelectedActorWorkspaceEntry?.Id;
-        if (!allowPicking || controller.IsMouseOverNativeRoomActor || window.HasOpenFilePicker || io.AppFocusLost || io.WantTextInput ||
+        if (!allowPicking || gaze && !UiLayout.Current.ClickModelToGaze ||
+            controller.IsMouseOverNativeRoomActor || window.HasOpenFilePicker || io.AppFocusLost || io.WantTextInput ||
             ImGui.IsAnyItemActive() || io.KeyAlt || io.KeyCtrl || gaze && viewer == null ||
             ImGui.IsMouseDown(ImGuiMouseButton.Right) || ImGui.IsMouseDown(ImGuiMouseButton.Middle) ||
             ImGui.IsKeyPressed(ImGuiKey.Escape) || !InBonePreview(mouse, origin, origin + size) ||

@@ -22,6 +22,7 @@ internal readonly record struct ActorBonePreview(ActorBinding Actor, ActorBoneId
     ActorBoneAdjustment RenderedChannels = default)
 {
     internal ActorBoneAdjustment AnimationOffsets { get; init; }
+    internal bool ModelSpaceRotation { get; init; }
 }
 internal readonly record struct ActorBoneRigIdentity(nint Skeleton, nint Rig)
 {
@@ -42,6 +43,12 @@ internal interface IActorBoneDriver : IDisposable
         ListBones(binding).Select((bone, index) => new BoneParameterLogBone
         { Index = index, NativeIndex = index, DataOffsetFloat = index * 10, Bone = bone }).ToArray();
     bool TryRead(ActorBinding binding, ActorBoneId bone, out ActorBoneAdjustment value);
+    bool TryReadHeadRotation(ActorBinding binding, out Quaternion rotation, out ActorBoneRigIdentity rig)
+    {
+        rotation = default;
+        rig = default;
+        return false;
+    }
     bool TryReadUnmodified(ActorBinding binding, ActorBoneId bone, out ActorBoneAdjustment value)
     {
         value = default;
@@ -422,6 +429,31 @@ internal sealed unsafe partial class BrioActorBoneDriver(
             var local = pose->GetSyncedPoseLocalSpace();
             if (local == null || local->Data == null || index >= local->Length) return false;
             adjustment = Read(local->Data + index);
+            return true;
+        }
+    }
+
+    internal static readonly ActorBoneId HeadBone = new("j_kao", 0, ActorBoneSlot.Character);
+
+    public bool TryReadHeadRotation(ActorBinding binding, out Quaternion rotation, out ActorBoneRigIdentity rig)
+    {
+        lock (gate)
+        {
+            rotation = default;
+            rig = default;
+            if (disposed || (!client.IsGPosing && !IsWorldAvailable) ||
+                Resolve(binding) is not { } actor ||
+                ((Character*)actor.Address)->GameObject.DrawObject == null ||
+                ((Character*)actor.Address)->GameObject.DrawObject->LoadState != 3 ||
+                !LocateReadBone(binding, actor, HeadBone, out var pose, out int index)) return false;
+            // Read the evaluated head orientation relative to the actor model, including
+            // the neck's contribution while the game or Ktisis rotates the head.
+            var model = pose->GetSyncedPoseModelSpace();
+            if (model == null || model->Data == null || index >= model->Length ||
+                Read(model->Data + index).Rotation is not { } value ||
+                !ActorRootKeyframe.IsValidRotation(value)) return false;
+            rotation = Quaternion.Normalize(value);
+            rig = ObserveRig(binding, HeadBone.Partial, actor.Address, GetSkeleton(actor), pose);
             return true;
         }
     }
@@ -882,8 +914,20 @@ internal sealed unsafe partial class BrioActorBoneDriver(
                 if (pose != null && item.Rig.HasValue) ObserveRig(item.Actor, item.Bone.Partial, actor.Address, skeleton, pose);
                 continue;
             }
-            ApplyPoseEdit(key, item.Actor, actor, skeleton, pose, index, item.Value, territory, item.BasePose, item.Additive,
-                rendered: item.RenderedChannels, expectedRig: item.Rig, animationOffsets: item.AnimationOffsets);
+            var value = item.Value;
+            var rendered = item.RenderedChannels;
+            if (item.ModelSpaceRotation)
+            {
+                int parent = pose->Skeleton->ParentIndices[index];
+                var model = pose->GetSyncedPoseModelSpace();
+                if (model == null || model->Data == null || (uint)parent >= (uint)model->Length ||
+                    value.Rotation is not { } head || Read(model->Data + parent).Rotation is not { } parentRotation ||
+                    !TryConvertHeadRotation(head, parentRotation, out var localRotation)) continue;
+                value = value with { Rotation = localRotation };
+                rendered = rendered with { Rotation = localRotation };
+            }
+            ApplyPoseEdit(key, item.Actor, actor, skeleton, pose, index, value, territory, item.BasePose, item.Additive,
+                rendered: rendered, expectedRig: item.Rig, animationOffsets: item.AnimationOffsets);
         }
         RestoreUnusedPoseEdits(territory, linked: false);
         FollowConnectedPartials(territory);
@@ -895,6 +939,14 @@ internal sealed unsafe partial class BrioActorBoneDriver(
         (previous, current) = (current, previous);
         evaluatedPoseRecord = null;
         if (requestedPoseRecord is { } record) ConfirmPoseRecordFrame(record.Owner, record.Sample);
+    }
+
+    internal static bool TryConvertHeadRotation(Quaternion head, Quaternion parent, out Quaternion local)
+    {
+        local = default;
+        if (!ActorRootKeyframe.IsValidRotation(head) || !ActorRootKeyframe.IsValidRotation(parent)) return false;
+        local = Quaternion.Normalize(Quaternion.Inverse(Quaternion.Normalize(parent)) * Quaternion.Normalize(head));
+        return true;
     }
 
     private void ConfirmPoseRecordFrame(ActorBinding owner, BodyIkRecordSample sample)

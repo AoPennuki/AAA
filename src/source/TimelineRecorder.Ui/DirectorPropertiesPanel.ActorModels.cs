@@ -45,7 +45,7 @@ internal sealed partial class DirectorPropertiesPanel
         float nearest = float.PositiveInfinity;
         foreach (var actor in controller.ActorWorkspaceEntries)
         {
-            if (actor == source || !controller.OwnsMirrorVirtualActor(actor) ||
+            if (actor == source || !controller.OwnsMirrorVirtualActor(actor) || controller.OwnsNativeRoomEntity(actor.Binding) ||
                 !controller.TryReadModelBounds(actor, out var address, out var foot, out var height, out var radius)) continue;
             if (address == nativeHit)
             {

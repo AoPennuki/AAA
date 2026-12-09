@@ -713,6 +713,7 @@ public sealed partial class TimelineController
         }
 
         private uint localGazeChannels;
+        internal bool HasLocalHeadGaze => (localGazeChannels & GazeChannelMask(ActorGazeChannel.Head)) != 0;
 
         private static uint GazeChannelMask(ActorGazeChannel channel) => channel switch
         {

@@ -48,6 +48,8 @@ internal static class AaaMirrorFrameInterpolation
             Parameters = BlendParameters(before.Parameters, after.Parameters, amount),
             FaceControls = BlendFace(before.FaceControls, after.FaceControls, amount),
             Eyes = BlendEyes(before.Eyes, after.Eyes, amount),
+            HeadRotation = before.HeadRotation is { } head && after.HeadRotation is { } nextHead
+                ? BlendRotation(head, nextHead, amount) : before.HeadRotation,
             Gaze = BlendGaze(before.Gaze, after.Gaze, amount)
         };
     }

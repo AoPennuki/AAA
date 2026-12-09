@@ -173,7 +173,7 @@ public sealed partial class TimelineController
 
     internal bool IsMouseOverNativeRoomActor => ReadNativeRoomActor(actorBindingTargets?.MouseOverTarget) != null;
 
-    internal void UpdateLocalRoomEntities(bool showOutline = false, bool clickModelToGaze = false)
+    internal void UpdateLocalRoomEntities(bool showOutline = false)
     {
         var selected = SelectedActorWorkspaceEntry;
         actorSpawnDriver?.UpdateSelectionOutline(showOutline && selected is { Visible: true, GroupVisible: true }
@@ -185,13 +185,7 @@ public sealed partial class TimelineController
             var targeted = ReadNativeRoomActor(actorBindingTargets?.Target);
             long generation = targeted?.Binding.LocalEntityGeneration ?? 0;
             if (targeted != null && generation != lastNativeRoomTarget && targeted != selected)
-            {
-                if (clickModelToGaze && selected != null &&
-                    ReferenceEquals(targeted, ReadNativeRoomActor(actorBindingTargets?.MouseOverTarget)) &&
-                    LocalMirrorSelection.Read(targeted) is { } gazeTarget)
-                    FollowLocalMirrorTarget(gazeTarget);
                 SelectActorWorkspaceEntry(targeted.Id);
-            }
             lastNativeRoomTarget = generation;
         }
         foreach (var actor in ActorWorkspaceEntries.Where(actor => driver.Lost(actor.Binding)).ToArray())

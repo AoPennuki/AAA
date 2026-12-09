@@ -54,7 +54,8 @@ public sealed partial class TimelineController
         for (var i = 0; i < ActorWorkspaceEntries.Count; i++)
         {
             var actor = ActorWorkspaceEntries[i];
-            if (actor.Id == targetId && actor.Visible && actor.GroupVisible && OwnsMirrorVirtualActor(actor))
+            if (actor.Id == targetId && actor.Visible && actor.GroupVisible &&
+                OwnsMirrorVirtualActor(actor) && !OwnsNativeRoomEntity(actor.Binding))
                 return FollowActorGazeTarget(i + 1);
         }
         return false;

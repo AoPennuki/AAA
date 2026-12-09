@@ -432,9 +432,35 @@ internal static class RoomNativeTargetProbe
                 b.Gazes[guestPlayer.GameObjectId] = Resolved(new(21, 22, 23), new(15, 16, 17));
                 Wait(() => Matches(a, guestMirror.Binding.GameObjectId, b.Gazes[guestPlayer.GameObjectId]),
                     "a new guest Head result updates while the Eyes value stays unchanged");
+
+                a.AttachHeadRotationFixture(hostEditor);
+                b.AttachHeadRotationFixture(guestEditor);
+                var hostHead = Quaternion.CreateFromYawPitchRoll(.55f, .1f, 0);
+                var guestHead = Quaternion.CreateFromYawPitchRoll(-.62f, .05f, 0);
+                a.LiveHeadRotations[hostPlayer.GameObjectId] = hostHead;
+                b.LiveHeadRotations[guestPlayer.GameObjectId] = guestHead;
+                a.Gazes[hostPlayer.GameObjectId] = LookingAt(0x200000000CA);
+                b.Gazes[guestPlayer.GameObjectId] = LookingAt(0x200000000CB);
+                Wait(() => HeadMatches(b, hostMirror, hostHead) && HeadMatches(a, guestMirror, guestHead),
+                    "evaluated head rotation reaches both mirrors without a usable target ID or pose mode");
+                if (guestEditor.ReadRoomActorFrame(hostMirror) is not { } hostFrame ||
+                    hostFrame.SharedGaze.Any(channel => channel.Channel == ActorGazeChannel.Head))
+                    throw new InvalidOperationException("A transmitted head rotation also dispatched a look-at command.");
+                a.Gazes[hostPlayer.GameObjectId] = new ActorGazePose { Channels = 7 };
+                a.LiveHeadRotations[hostPlayer.GameObjectId] = Quaternion.Identity;
+                Wait(() => HeadMatches(b, hostMirror, Quaternion.Identity) && HeadMatches(a, guestMirror, guestHead),
+                    "clearing the source target lets the evaluated head return to neutral independently");
+                a.LiveHeadRotations.Remove(hostPlayer.GameObjectId);
+                Wait(() => b.ReceivedHeadPose.Length == 0, "the receiver releases its head layer when the sample is absent");
                 guest.Leave();
                 Wait(() => !guest.Snapshot.HasRoom, "guest releases the network room");
                 return;
+
+                static bool HeadMatches(TestGame game, TimelineActorEntity actor, Quaternion expected) =>
+                    game.ReceivedHeadPose is [var pose] && pose.Actor.GameObjectId == actor.Binding.GameObjectId &&
+                    pose.Bone == BrioActorBoneDriver.HeadBone && pose.ModelSpaceRotation &&
+                    pose.Value.Position == null && pose.Value.Scale == null && pose.Value.Rotation is { } rotation &&
+                    MathF.Abs(Quaternion.Dot(rotation, expected)) > .99999f;
 
                 static ActorGazePose Resolved(Vector3 head, Vector3 eyes) => new()
                 {

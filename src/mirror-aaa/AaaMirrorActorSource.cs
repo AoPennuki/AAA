@@ -142,8 +142,11 @@ public sealed class AaaMirrorActorSource : IDisposable
     {
         frame = null;
         if (!input.TryRead(out var sample, allowMissingAnimation, animation, animationSampled)) return false;
-        var effects = new AaaLiveEffects(sample.Visible, sample.Parameters, sample.Weapons, sample.Eyes, CaptureGaze(sample.Gaze))
+        Quaternion? headRotation = input.ReadHeadRotation();
+        var effects = new AaaLiveEffects(sample.Visible, sample.Parameters, sample.Weapons, sample.Eyes,
+            CaptureGaze(sample.Gaze, headRotation.HasValue))
         {
+            HeadRotation = headRotation,
             ActiveVfx = readActiveVfx?.Invoke(),
             MountId = sample.MountId,
             Mount = sample.Mount,
@@ -176,14 +179,15 @@ public sealed class AaaMirrorActorSource : IDisposable
         return true;
     }
 
-    private IReadOnlyList<AaaGaze> CaptureGaze(ActorGazePose? pose)
+    private IReadOnlyList<AaaGaze> CaptureGaze(ActorGazePose? pose, bool hasHeadRotation)
     {
         if (pose == null) return [];
         var channels = new List<AaaGaze>(3);
         Add(ActorGazeChannel.Torso, pose.TorsoEnabled, pose.TorsoTarget, pose.TorsoNativeMode, pose.TorsoNativeTargetId,
             pose.TorsoFollowCamera);
-        Add(ActorGazeChannel.Head, pose.HeadEnabled, pose.HeadTarget, pose.HeadNativeMode, pose.HeadNativeTargetId,
-            pose.HeadFollowCamera);
+        if (!hasHeadRotation)
+            Add(ActorGazeChannel.Head, pose.HeadEnabled, pose.HeadTarget, pose.HeadNativeMode, pose.HeadNativeTargetId,
+                pose.HeadFollowCamera);
         Add(ActorGazeChannel.Eyes, pose.EyesEnabled, pose.EyesTarget, pose.EyesNativeMode, pose.EyesNativeTargetId,
             pose.EyesFollowCamera);
         return channels;

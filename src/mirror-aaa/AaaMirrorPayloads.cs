@@ -24,6 +24,8 @@ public sealed record AaaLiveEffects(bool Visible, IReadOnlyList<ActorParameterKe
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ActorFaceOverride>? FaceControls { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Quaternion? HeadRotation { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AaaActiveVfx>? ActiveVfx { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AaaDirectorActor? DirectorActor { get; init; }
@@ -65,6 +67,7 @@ public sealed record AaaMappedFrame(ActorRootKeyframe Root, IReadOnlyList<ActorA
 {
     public bool BoneOffsets { get; init; }
     public IReadOnlyList<ActorFaceOverride> FaceControls { get; init; } = [];
+    public Quaternion? HeadRotation { get; init; }
     public ushort? MountId { get; init; }
     internal ActorMountFrame? Mount { get; init; }
     public IReadOnlyList<AaaActiveVfx>? ActiveVfx { get; init; }
@@ -209,7 +212,7 @@ public static class AaaMirrorPayloads
         {
             BoneOffsets = frame.BoneOffsets, FaceControls = effects.FaceControls ?? [], ActiveVfx = effects.ActiveVfx, MountId = effects.MountId,
             Mount = effects.Mount is { IsValid: true } mount && effects.MountId == mount.Id ? mount : null,
-            AnimationPhases = phases, SharedGaze = effects.Gaze,
+            AnimationPhases = phases, SharedGaze = effects.Gaze, HeadRotation = effects.HeadRotation,
         };
     }
 
@@ -263,7 +266,8 @@ public static class AaaMirrorPayloads
     {
         if ((!frame.PoseMode || !frame.RigMatches) && (frame.Bones.Count != 0 || frame.IkTargets.Count != 0))
             throw Invalid("Bone edits require an active pose on a compatible rig.");
-        return editor.TryApplyReceivedMirrorPose(actor, frame.Bones, frame.IkTargets, frame.BoneOffsets, frame.FaceControls);
+        return editor.TryApplyReceivedMirrorPose(actor, frame.Bones, frame.IkTargets, frame.BoneOffsets,
+            frame.FaceControls, frame.HeadRotation);
     }
 
     public static MirrorActorCue AnimationCue(Guid role, long revision, string instance, ActorAnimationKeyframe key, bool start)
@@ -383,6 +387,7 @@ public static class AaaMirrorPayloads
                 gaze.TargetRole == Guid.Empty || gaze.NativeMode > 3 ||
                 gaze.FallbackPosition is { } point && !Finite(point, 100_000)) ||
             effects.Gaze.Select(gaze => gaze.Channel).Distinct().Count() != effects.Gaze.Count ||
+            effects.HeadRotation is { } headRotation && headRotation.LengthSquared() is not (> .98f and < 1.02f) ||
             effects.FaceControls is { } face && (face.Count > FaceControlCount ||
                 face.Any(item => !item.IsValid()) || face.Select(item => item.Control).Distinct().Count() != face.Count) ||
             effects.ActiveVfx is { } vfx && (vfx.Any(item => item is null || item.Instance is not { Length: > 0 and <= 96 } ||

@@ -254,7 +254,8 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
                 if (remotePose.HasSource) sourceNativeRig ??= cachedNativeRig;
             }
         }
-        bool poseReady = AaaMirrorPayloads.TryApplyPose(editor, actor, mapped);
+        bool poseReady = AaaMirrorPayloads.TryApplyPose(editor, actor,
+            output.HasLocalHeadGaze ? mapped with { HeadRotation = null } : mapped);
         if (!poseReady && !buffered) return false;
         lastRemoteSnapshot = !buffered && output.ReadRemoteModelRevision() is { } model ? (frame, sequence, model) : null;
         editor.SetRoomActorFrame(actor, mapped with { Root = WrittenRoot ?? mapped.Root });

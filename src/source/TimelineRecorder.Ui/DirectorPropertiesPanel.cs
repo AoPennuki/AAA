@@ -1014,7 +1014,8 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 		ImGui.TextWrapped(controller.ActorGazeStatus);
 		bool gazeReadable = controller.TryReadLiveGaze(out var liveGaze);
         bool clickGaze = UiLayout.Current.ClickModelToGaze;
-        if (ImGui.Checkbox(UiText.T("点击模型设为注视目标", "Click model to look at"), ref clickGaze))
+        if (ImGui.Checkbox(UiText.T("点击 Brio 模型设为注视目标", "Click Brio Model to Look At",
+            "Brio モデルをクリックして注視") + "###aaa_click_model_to_gaze", ref clickGaze))
             UiLayout.Current.ClickModelToGaze = clickGaze;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(UiText.T("选中要控制视线的演员，再单击另一名 AAA 生成的角色。", "Select the actor looking, then click another spawned actor."));
         int gazeSlot=gazeReadable?controller.GetLiveGazeTargetSlot(liveGaze):0;
