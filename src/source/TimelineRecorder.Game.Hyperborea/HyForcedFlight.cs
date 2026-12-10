@@ -4,8 +4,10 @@ using System.Numerics;
 using Dalamud.Hooking;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.Control.MoveControl;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 using HMSync.Services;
 using TimelineRecorder.Ui;
@@ -87,9 +89,9 @@ internal sealed unsafe class HyForcedFlight(HyLocalActorAccess access, IGameInte
         ((delegate* unmanaged<MoveController*, void>)enter)(controller);
         ownsFlight = controller->MovementState == MovementStateOptions.Flying;
         if (!ownsFlight) { Status = "未读回原生飞行状态。"; return; }
-        // Same local takeoff cue as the game's action wrapper. Do not call its command dispatcher.
-        if (TimelineContainer.MemberFunctionPointers.PlayActionTimeline != null)
-            actor->Timeline.PlayActionTimeline(LocomotionData.FlyTakeoff);
+        // The timeline sequencer exposes the same signature in both supported SDKs.
+        if (ActionTimelineSequencer.Addresses.PlayTimeline.Value != 0)
+            actor->Timeline.TimelineSequencer.PlayTimeline(LocomotionData.FlyTakeoff, null);
     }
 
     private bool Initialize()

@@ -23,6 +23,16 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
     private HyMountOption? selectedMount;
 
     internal void Toggle() => show = !show;
+    internal void HideFloating() => show = false;
+
+    internal void DrawEmbedded()
+    {
+        ImGui.Separator();
+        if (!UiLayout.Header(UiText.T("自由世界", "Free World", "自由世界") + "###aaa_room_free_world", initialOpen: true))
+            return;
+        if (runtime.Busy) DrawContents(compact: false);
+        else DrawTabs(compact: false, embedded: true);
+    }
     internal void OpenDocked() => openDocked = true;
 
     internal void DrawDocked()
@@ -49,12 +59,12 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
         finally { ImGui.End(); }
     }
 
-    private void DrawTabs(bool compact)
+    private void DrawTabs(bool compact, bool embedded = false)
     {
         if (!ImGui.BeginTabBar("##hy_world_pages")) return;
-        if (ImGui.BeginTabItem("地图")) { DrawContents(compact); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem("地图")) { DrawContents(compact, embedded); ImGui.EndTabItem(); }
         if (ImGui.BeginTabItem("自由行动")) { DrawMotion(); ImGui.EndTabItem(); }
-        if (ImGui.BeginTabItem("坐骑")) { DrawMounts(compact); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem("坐骑")) { DrawMounts(compact, embedded); ImGui.EndTabItem(); }
         ImGui.EndTabBar();
     }
 
@@ -64,13 +74,6 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
         if (motion.FlightStatus.Length != 0) ImGui.TextWrapped(motion.FlightStatus);
         ImGui.BeginDisabled(!runtime.CanControlActor);
         bool ghost = motion.GhostActive;
-        if (ImGui.Checkbox("幽灵移动", ref ghost)) motion.QueueGhost(ghost);
-        if (ghost)
-        {
-            float speed = motion.GhostSpeed;
-            if (ImGui.SliderFloat("幽灵速度", ref speed, 3, 30, "%.1f")) motion.SetGhostSpeed(speed);
-            ImGui.TextWrapped("WASD 平移，空格上升，Shift 下降。");
-        }
         ImGui.BeginDisabled(ghost);
         DrawFlightCheckbox("坐骑飞行／无坐骑飞行");
         if (motion.AllowFlight) ImGui.TextWrapped("地面连按两次空格起飞。");
@@ -79,6 +82,16 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
         ImGui.BeginDisabled(ghost);
         bool noclip = motion.Noclip;
         if (ImGui.Checkbox("无碰撞", ref noclip)) motion.QueueNoclip(noclip);
+        ImGui.EndDisabled();
+        UiLayout.SameLineIfButtonFits(UiLayout.ButtonLabelWidth("幽灵移动") + ImGui.GetFrameHeight());
+        if (ImGui.Checkbox("幽灵移动", ref ghost)) motion.QueueGhost(ghost);
+        if (ghost)
+        {
+            float speed = motion.GhostSpeed;
+            if (ImGui.SliderFloat("幽灵速度", ref speed, 3, 30, "%.1f")) motion.SetGhostSpeed(speed);
+            ImGui.TextWrapped("WASD 平移，空格上升，Shift 下降。");
+        }
+        ImGui.BeginDisabled(ghost);
         var settings = motion.Settings;
         float moveSpeed = settings.GroundSpeed;
         float height = settings.JumpHeight;
@@ -109,7 +122,7 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
         if (ImGui.Checkbox(label, ref flight)) motion.QueueFlight(flight);
     }
 
-    private unsafe void DrawMounts(bool compact)
+    private unsafe void DrawMounts(bool compact, bool embedded)
     {
         if (mounts.Status.Length != 0) ImGui.TextWrapped(mounts.Status);
         ImGui.SetNextItemWidth(-1f);
@@ -119,7 +132,9 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
             indexedMountSearch = mountSearch;
             mountMatches = mounts.Catalog.Search(mountSearch).ToArray();
         }
-        float height = compact ? ImGui.GetTextLineHeightWithSpacing() * 6 : Math.Max(95f, ImGui.GetContentRegionAvail().Y - 77f);
+        float height = embedded
+            ? Math.Clamp(mountMatches.Length, 1, 9) * ImGui.GetTextLineHeightWithSpacing()
+            : compact ? ImGui.GetTextLineHeightWithSpacing() * 6 : Math.Max(95f, ImGui.GetContentRegionAvail().Y - 77f);
         if (ImGui.BeginChild("##hy_mounts", new(0, height), false))
         {
             var clipper = new ImGuiListClipperPtr(ImGuiNative.ImGuiListClipper());
@@ -154,7 +169,7 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
         ImGui.EndDisabled();
     }
 
-    private unsafe void DrawContents(bool compact)
+    private unsafe void DrawContents(bool compact, bool embedded = false)
     {
         runtime.RequestEntryCheck();
         var unavailable = runtime.HasVisit ? null : runtime.EntryBlockReason;
@@ -182,7 +197,9 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
             indexedSearch = search;
             matches = runtime.Catalog.Search(search).Where(row => !row.IsHousing).ToArray();
         }
-        float height = compact ? ImGui.GetTextLineHeightWithSpacing() * 6 : Math.Max(100f, ImGui.GetContentRegionAvail().Y - 110f);
+        float height = embedded
+            ? Math.Clamp(matches.Length, 1, 12) * ImGui.GetTextLineHeightWithSpacing()
+            : compact ? ImGui.GetTextLineHeightWithSpacing() * 6 : Math.Max(100f, ImGui.GetContentRegionAvail().Y - 110f);
         if (ImGui.BeginChild("hy_maps", new(0, height), false))
         {
             var clipper = new ImGuiListClipperPtr(ImGuiNative.ImGuiListClipper());

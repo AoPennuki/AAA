@@ -24,10 +24,6 @@ public sealed record AaaLiveEffects(bool Visible, IReadOnlyList<ActorParameterKe
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ActorFaceOverride>? FaceControls { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Quaternion? HeadRotation { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<ActorRenderedGaze>? RenderedGaze { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AaaActiveVfx>? ActiveVfx { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AaaDirectorActor? DirectorActor { get; init; }
@@ -49,12 +45,11 @@ public sealed record AaaActiveVfx(string Instance, uint DisplayId, string Asset,
     };
 }
 public sealed record AaaGaze(ActorGazeChannel Channel, bool Enabled, Vector3 Position, uint? NativeMode,
-    Guid? TargetRole, bool FollowCamera)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? TargetRole,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FollowCamera)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Vector3? FallbackPosition { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool LocalRoomTarget { get; init; }
 }
 // Values come from authored controls. IK positions use actor model space.
 public sealed record AaaPoseEdits(IReadOnlyDictionary<ActorBoneId, ActorBoneAdjustment> Bones,
@@ -71,20 +66,10 @@ public sealed record AaaMappedFrame(ActorRootKeyframe Root, IReadOnlyList<ActorA
 {
     public bool BoneOffsets { get; init; }
     public IReadOnlyList<ActorFaceOverride> FaceControls { get; init; } = [];
-    public Quaternion? HeadRotation { get; init; }
-    public IReadOnlyList<ActorRenderedGaze> RenderedGaze { get; init; } = [];
     public ushort? MountId { get; init; }
     internal ActorMountFrame? Mount { get; init; }
     public IReadOnlyList<AaaActiveVfx>? ActiveVfx { get; init; }
     public IReadOnlyList<ActorAnimationPhase> AnimationPhases { get; init; } = [];
-    internal IReadOnlyList<AaaGaze> SharedGaze { get; init; } = [];
-
-    internal uint RenderedGazeMask()
-    {
-        uint mask = HeadRotation.HasValue ? 1u << (int)ActorGazeChannel.Head : 0;
-        foreach (var entry in RenderedGaze) mask |= ActorRenderedGaze.ChannelMask(entry.Joint);
-        return mask;
-    }
 }
 
 public static class AaaMirrorPayloads
@@ -192,8 +177,7 @@ public static class AaaMirrorPayloads
         return (animations, phases);
     }
 
-    public static AaaMappedFrame ReadFrame(MirrorActorProfile profile, MirrorActorFrame frame, string localRigId,
-        Func<Guid, ulong?> resolveLookAt)
+    public static AaaMappedFrame ReadFrame(MirrorActorProfile profile, MirrorActorFrame frame, string localRigId)
     {
         if (frame.RoleId != profile.RoleId) throw Invalid("Actor frame belongs to a different role.");
         var (animations, phases) = ReadAnimationState(frame);
@@ -219,42 +203,34 @@ public static class AaaMirrorPayloads
         return new AaaMappedFrame(new ActorRootKeyframe
         {
             Position = frame.Root.Position, Rotation = frame.Root.Yaw, ModelRotation = frame.Root.Rotation
-        }, animations, effects.Parameters, effects.Visible, effects.Weapons, effects.Eyes, BindGaze(effects.Gaze, resolveLookAt), matches, bones,
+        }, animations, effects.Parameters, effects.Visible, effects.Weapons, effects.Eyes?.CopyLiveOverride(), BindGaze(effects.Gaze), matches, bones,
             frame.PoseMode, targets)
         {
             BoneOffsets = frame.BoneOffsets, FaceControls = effects.FaceControls ?? [], ActiveVfx = effects.ActiveVfx, MountId = effects.MountId,
             Mount = effects.Mount is { IsValid: true } mount && effects.MountId == mount.Id ? mount : null,
-            AnimationPhases = phases, SharedGaze = effects.Gaze, HeadRotation = effects.HeadRotation,
-            RenderedGaze = effects.RenderedGaze ?? [],
+            AnimationPhases = phases,
         };
     }
 
-    internal static ActorGazeKeyframe[] BindGaze(IReadOnlyList<AaaGaze> gaze, Func<Guid, ulong?> resolveLookAt) => gaze.Select(channel =>
+    internal static ActorGazeKeyframe[] BindGaze(IReadOnlyList<AaaGaze> gaze) => gaze.Select(channel =>
     {
-        ulong id = channel.TargetRole is { } target ? resolveLookAt(target).GetValueOrDefault() : 0;
-        Vector3? fallback = channel.Enabled && channel.NativeMode == 1 && id == 0
-            ? channel.FallbackPosition : null;
+        bool enabled = channel.Enabled && channel.NativeMode is not (0 or 1);
         return new ActorGazeKeyframe
         {
             Channel = channel.Channel,
-            Target = fallback ?? channel.Position,
-            Enabled = channel.Enabled && (channel.NativeMode != 1 || id != 0 || fallback.HasValue),
-            NativeMode = fallback.HasValue ? 3u : channel.NativeMode,
-            NativeTargetId = id,
-            FollowCamera = channel.FollowCamera,
+            Target = channel.NativeMode == 1 ? Vector3.Zero : channel.Position,
+            Enabled = enabled,
+            NativeMode = !enabled ? 0u : channel.NativeMode == 2 && !channel.FollowCamera ? 2u : 3u,
         };
     }).ToArray();
 
-    internal static IReadOnlyList<AaaGaze> ReadLatestGaze(MirrorActorFrame frame)
+    internal static IReadOnlyList<ActorGazeKeyframe> ReadLatestGaze(MirrorActorFrame frame)
     {
         if (!frame.Effects.TryGetProperty(nameof(AaaLiveEffects.Gaze), out var data) || data.ValueKind != JsonValueKind.Array)
             return [];
         var gaze = data.Deserialize<AaaGaze[]>(Json) ?? [];
-        if (gaze.Length > 3 || gaze.Any(channel => channel == null || !Enum.IsDefined(channel.Channel) ||
-            channel.NativeMode > 3 || !Finite(channel.Position, 100_000) || !ValidRoomGazeTarget(channel) ||
-            channel.FallbackPosition is { } point && !Finite(point, 100_000)))
-            throw Invalid("Invalid live gaze channels.");
-        return gaze;
+        if (!ValidGaze(gaze)) throw Invalid("Invalid live gaze channels.");
+        return BindGaze(gaze);
     }
 
     internal static MirrorActorFrame WithoutVfx(MirrorActorFrame frame, bool world)
@@ -275,19 +251,12 @@ public static class AaaMirrorPayloads
         };
     }
 
-    public static bool TryApplyPose(TimelineController editor, TimelineActorEntity actor, AaaMappedFrame frame) =>
-        TryApplyPose(editor, actor, frame, localGazeChannels: 0);
-
-    internal static bool TryApplyPose(TimelineController editor, TimelineActorEntity actor, AaaMappedFrame frame,
-        uint localGazeChannels)
+    public static bool TryApplyPose(TimelineController editor, TimelineActorEntity actor, AaaMappedFrame frame)
     {
         if ((!frame.PoseMode || !frame.RigMatches) && (frame.Bones.Count != 0 || frame.IkTargets.Count != 0))
             throw Invalid("Bone edits require an active pose on a compatible rig.");
-        var rotations = frame.RenderedGaze.Where(item => (localGazeChannels & ActorRenderedGaze.ChannelMask(item.Joint)) == 0);
-        if (frame.HeadRotation is { } head && (localGazeChannels & (1u << (int)ActorGazeChannel.Head)) == 0)
-            rotations = rotations.Append(new(ActorRenderedGazeJoint.Head, head));
         return editor.TryApplyReceivedMirrorPose(actor, frame.Bones, frame.IkTargets, frame.BoneOffsets,
-            frame.FaceControls, rotations.ToArray());
+            frame.FaceControls);
     }
 
     public static MirrorActorCue AnimationCue(Guid role, long revision, string instance, ActorAnimationKeyframe key, bool start)
@@ -402,18 +371,7 @@ public static class AaaMirrorPayloads
         if (effects.Parameters is null || effects.Parameters.Count > 5 ||
             effects.Parameters.Any(key => key is null || !ValidParameter(key)) ||
             effects.Parameters.Select(key => key.Channel).Distinct().Count() != effects.Parameters.Count ||
-            effects.Gaze is null || effects.Gaze.Count > 3 ||
-            effects.Gaze.Any(gaze => gaze is null || !Enum.IsDefined(gaze.Channel) || !Finite(gaze.Position, 100_000) ||
-                gaze.TargetRole == Guid.Empty || gaze.NativeMode > 3 || !ValidRoomGazeTarget(gaze) ||
-                gaze.FallbackPosition is { } point && !Finite(point, 100_000)) ||
-            effects.Gaze.Select(gaze => gaze.Channel).Distinct().Count() != effects.Gaze.Count ||
-            effects.HeadRotation is { } headRotation && headRotation.LengthSquared() is not (> .98f and < 1.02f) ||
-            effects.RenderedGaze is { } rotations && (rotations.Count > 5 ||
-                rotations.Any(item => !Enum.IsDefined(item.Joint) || item.Joint == ActorRenderedGazeJoint.Head ||
-                    item.Rotation.LengthSquared() is not (> .98f and < 1.02f)) ||
-                rotations.Select(item => item.Joint).Distinct().Count() != rotations.Count ||
-                rotations.Any(item => item.Joint == ActorRenderedGazeJoint.LeftEye) !=
-                rotations.Any(item => item.Joint == ActorRenderedGazeJoint.RightEye)) ||
+            !ValidGaze(effects.Gaze) ||
             effects.FaceControls is { } face && (face.Count > FaceControlCount ||
                 face.Any(item => !item.IsValid()) || face.Select(item => item.Control).Distinct().Count() != face.Count) ||
             effects.ActiveVfx is { } vfx && (vfx.Any(item => item is null || item.Instance is not { Length: > 0 and <= 96 } ||
@@ -427,10 +385,11 @@ public static class AaaMirrorPayloads
             throw Invalid("Invalid AAA actor effects.");
     }
 
-    internal static bool ValidRoomGazeTarget(AaaGaze channel) =>
-        !channel.LocalRoomTarget || channel is
-            { Enabled: true, NativeMode: 1, TargetRole: { } role, FollowCamera: false, FallbackPosition: null } &&
-            role != Guid.Empty;
+    private static bool ValidGaze(IReadOnlyList<AaaGaze>? gaze) => gaze is { Count: <= 3 } &&
+        gaze.All(channel => channel != null && Enum.IsDefined(channel.Channel) && channel.NativeMode is null or <= 3 &&
+            Finite(channel.Position, 100_000) &&
+            (channel.FallbackPosition is not { } point || Finite(point, 100_000))) &&
+        gaze.Select(channel => channel.Channel).Distinct().Count() == gaze.Count;
 
     private static ActorBoneId ToAaaBone(MirrorBoneId bone) => new(bone.Name, bone.Partial, (ActorBoneSlot)bone.Slot);
     private static bool ValidParameter(ActorParameterKeyframe key)

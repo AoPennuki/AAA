@@ -149,6 +149,53 @@ internal static class RoomUiProbe
         }
     }
 
+    internal static unsafe void VerifyRecorderRoomIndependence()
+    {
+        using var editor = new TestGame().CreateEditor();
+        var window = new PluginWindow(editor, null!) { RelayMirror = new(editor, TestGame.CreateLog()) };
+        var console = (DirectorConsolePanel)typeof(PluginWindow).GetField("directorConsolePanel",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+        var recorder = (DirectorMiniWindow)typeof(PluginWindow).GetField("directorMiniWindow",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+        var context = ImGui.CreateContext();
+        try
+        {
+            var io = ImGui.GetIO();
+            io.IniFilename = null;
+            io.DisplaySize = new(900, 650);
+            io.Fonts.AddFontDefault();
+            io.Fonts.Build();
+
+            window.ShowMiniWindow();
+            Require(console.ToggleMultiplayerWindow(new(670, 24)), "the recorder opens the room window");
+            recorder.Visible = false; // ImGui writes this value when the recorder's close button is pressed.
+            ImGui.NewFrame();
+            window.Draw();
+            ImGui.Render();
+            Require(!recorder.Visible && console.MultiplayerWindowOpen, "closing the recorder keeps the room window open");
+            window.SetInterfaceVisible(false);
+            Require(!console.MultiplayerWindowOpen, "the global /AAA off action still hides the room window");
+        }
+        finally { ImGui.DestroyContext(context); }
+        Console.WriteLine("PASS the recorder and room windows close independently");
+    }
+
+    internal static void VerifyDefaultRoomCode(string expectedCode)
+    {
+        using var editor = new TestGame().CreateEditor();
+        var room = new AaaMirrorRuntime(editor, TestGame.CreateLog());
+        const string otherCode = "K7M4-9Q2D-X5TR";
+        Require(room.DefaultRoomCode == (expectedCode == "-" ? null : expectedCode), "the configured room hint matches this build");
+        Require(AaaMirrorRuntime.EffectiveRoomCode("  ", room.DefaultRoomCode) == (room.DefaultRoomCode ?? ""),
+            "blank input uses the optional QA default");
+        Require(AaaMirrorRuntime.IsRoomCode(otherCode) &&
+            AaaMirrorRuntime.EffectiveRoomCode(" " + otherCode + " ", room.DefaultRoomCode) == otherCode,
+            "an explicit room code takes precedence");
+        Require(!AaaMirrorRuntime.IsRoomCode(AaaMirrorRuntime.EffectiveRoomCode("invalid", room.DefaultRoomCode)),
+            "invalid explicit input cannot use the default room");
+        Console.WriteLine("PASS room-code precedence and build-scoped default");
+    }
+
     internal static void VerifyInvitations()
     {
         const string code = "0123-4567-89AB-CDEF";

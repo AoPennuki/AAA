@@ -9,6 +9,8 @@ internal static class HyMapResourceProbe
     {
         using var input = File.OpenRead(image);
         Require(HyNativeEntries.VerifyImage(input), "native loader, territory and content entry points");
+        Require(HyNativeEntries.VerifyStandEventRetirementImage(input), "native stand-event retirement and slot clear match");
+        Console.WriteLine("PASS native stand-event retirement entry and slot clear");
         input.Position = 0;
         using var edited = new MemoryStream();
         input.CopyTo(edited);

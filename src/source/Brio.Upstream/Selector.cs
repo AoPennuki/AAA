@@ -35,11 +35,14 @@ public abstract class Selector<T> where T : class
     private bool _shouldFocusSearch = false;
     private bool _favoritesOnly = false;
     private int _favoriteCount;
+    private string _favoriteNameDraft = "";
 
     protected bool _useAvailableSpace = false;
 
     // Selectors that can persist favorites opt in and return a stable key per item.
     protected virtual bool FavoritesEnabled => false;
+    protected virtual bool FavoriteNamesEnabled => false;
+    protected virtual bool ActivateOnSingleClick(T item) => false;
 
     protected abstract Vector2 MinimumListSize { get; }
     protected abstract float EntrySize { get; }
@@ -181,18 +184,34 @@ public abstract class Selector<T> where T : class
                             {
                                 var startPos = ImGui.GetCursorPos();
                                 bool isSoftSelected = IsItemSoftSelected(item);
-                                bool wasSoftSelected = ImGui.Selectable($"###entry", isSoftSelected, ImGuiSelectableFlags.AllowDoubleClick, _selectableSize);
-                                bool wasSelected = wasSoftSelected && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
+                                bool singleClick = ActivateOnSingleClick(item);
+                                var clickFlags = singleClick ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.AllowDoubleClick;
+                                bool wasSoftSelected = ImGui.Selectable("###entry", isSoftSelected, clickFlags, _selectableSize);
+                                bool wasSelected = wasSoftSelected && (singleClick || ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left));
                                 bool visible = ImGui.IsItemVisible();
                                 string? favoriteKey = visible ? FavoriteKey(item) : null;
                                 if (favoriteKey != null && ImGui.BeginPopupContextItem("###asset_favorite"))
                                 {
-                                    string label = SceneObjectPickerPreferences.IsFavorite(favoriteKey)
+                                    bool isFavorite = SceneObjectPickerPreferences.IsFavorite(favoriteKey);
+                                    string label = isFavorite
                                         ? UiText.T("取消收藏", "Remove favorite") : UiText.T("收藏并置顶", "Favorite and pin");
                                     if (ImGui.MenuItem(label))
                                     {
                                         SceneObjectPickerPreferences.ToggleFavorite(favoriteKey);
                                         UpdateList();
+                                    }
+                                    if (isFavorite && FavoriteNamesEnabled)
+                                    {
+                                        if (ImGui.IsWindowAppearing())
+                                            _favoriteNameDraft = SceneObjectPickerPreferences.FavoriteName(favoriteKey) ?? "";
+                                        ImGui.SetNextItemWidth(175 * ImGuiHelpers.GlobalScale);
+                                        if (ImGui.InputTextWithHint("###favorite_name", UiText.T("收藏名称，回车保存", "Favorite name, Enter to save", "お気に入り名を入力して Enter"),
+                                            ref _favoriteNameDraft, 129, ImGuiInputTextFlags.EnterReturnsTrue))
+                                        {
+                                            SceneObjectPickerPreferences.RenameFavorite(favoriteKey, _favoriteNameDraft);
+                                            UpdateList();
+                                            ImGui.CloseCurrentPopup();
+                                        }
                                     }
                                     ImGui.EndPopup();
                                 }

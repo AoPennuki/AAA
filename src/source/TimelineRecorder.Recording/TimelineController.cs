@@ -268,7 +268,7 @@ public sealed partial class TimelineController : IDisposable
 		nativeEyePlaybackDrivers.Clear();
 		nativeEyePlaybackStatus = string.Empty;
 	}
-	private NativeEyeKeyframe manualNativeEye = new();
+	private NativeEyeKeyframe manualNativeEye = new() { TrackingIntensity = 0f };
 	private sealed class WorkspaceEyeTake
 	{
 		public TimelineActorEntity Actor = null!;
@@ -383,7 +383,15 @@ public sealed partial class TimelineController : IDisposable
 	public string NativeEyeStatus => !string.IsNullOrEmpty(nativeEyePlaybackStatus) ? nativeEyePlaybackStatus : !string.IsNullOrEmpty(eyeRecordingStatus) ? eyeRecordingStatus : nativeEyeDriver.Status;
 	public bool ReadNativeEye() { if (!TryGetActorEditorBinding(out var binding)) return false; nativeEyeDriver.SetBinding(binding); if (!nativeEyeDriver.TryRead(out var value)) return false; manualNativeEye = value; return true; }
 	public bool ApplyNativeEye() { if (!TryGetActorEditorBinding(out var binding)) return false; nativeEyeDriver.SetBinding(binding); return nativeEyeDriver.TryApply(manualNativeEye); }
-	public void ReleaseNativeEye() { nativeEyeDriver.Reset(); eyeRecordingStatus = string.Empty; }
+	public void ResetNativeEyeTracking()
+	{
+		nativeEyeDriver.Reset();
+		eyeRecordingStatus = string.Empty;
+		if (!ReadNativeEye()) return;
+		manualNativeEye.Tracking = false;
+		manualNativeEye.TrackingIntensity = 0f;
+		ApplyNativeEye();
+	}
 	public void AddNativeEyeKeyframe()
 	{
 		var frame = CloneNativeEye(manualNativeEye);
@@ -7466,10 +7474,9 @@ public sealed partial class TimelineController : IDisposable
 	{
 		pose = new ActorGazePose();
 		if (!TryGetActorEditorBinding(out var binding)) return false;
-		bool readable = SelectedActorWorkspaceEntry is { } selected && activeMirrorOutputs.TryGetValue(selected, out var mirror)
-			? mirror.TryReadDisplayedGaze(out pose) : actorGazeDriver.TryRead(binding, out pose);
-		if (readable) ReadDisplayedGazeCoordinates(pose);
-		return readable;
+		if (SelectedActorWorkspaceEntry is { } selected && activeMirrorOutputs.TryGetValue(selected, out var mirror))
+			return mirror.TryReadDisplayedGaze(out pose);
+		return actorGazeDriver.TryRead(binding, out pose);
 	}
 
 	public bool TryApplyLiveGaze(ActorGazePose pose)

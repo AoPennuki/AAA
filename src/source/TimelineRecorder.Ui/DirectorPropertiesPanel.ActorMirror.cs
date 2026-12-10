@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -52,30 +53,44 @@ internal sealed partial class DirectorPropertiesPanel
     private bool multiplayerWindowOpen;
     private Vector2 multiplayerWindowAnchor;
 
-    internal void ToggleMultiplayerWindow(Vector2 anchor)
+    internal bool MultiplayerWindowOpen => multiplayerWindowOpen;
+
+    internal bool ToggleMultiplayerWindow(Vector2 anchor)
     {
         multiplayerWindowOpen = !multiplayerWindowOpen;
         multiplayerWindowAnchor = anchor;
+        if (multiplayerWindowOpen) window.HyWorld?.HideFloating();
+        return multiplayerWindowOpen;
     }
 
-    internal bool DrawMultiplayerWindow(bool miniVisible)
+    internal void CloseMultiplayerWindow() => multiplayerWindowOpen = false;
+
+    internal bool DrawMultiplayerWindow()
     {
-        if (!miniVisible) multiplayerWindowOpen = false;
         if (!multiplayerWindowOpen || window.RelayMirror is not { } relay) return false;
         var viewport = ImGui.GetMainViewport();
-        var size = Vector2.Min(new Vector2(360, 430) * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale, viewport.WorkSize);
-        var position = Vector2.Clamp(multiplayerWindowAnchor, viewport.WorkPos, viewport.WorkPos + viewport.WorkSize - size);
+        float scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+        float width = Math.Min(220 * scale, viewport.WorkSize.X);
+        float maxHeight = Math.Min(520 * scale, viewport.WorkSize.Y);
+        var maxSize = new Vector2(width, maxHeight);
+        var position = Vector2.Clamp(multiplayerWindowAnchor, viewport.WorkPos, viewport.WorkPos + viewport.WorkSize - maxSize);
         ImGui.SetNextWindowPos(position, ImGuiCond.Appearing);
-        ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
-        bool expanded = ImGui.Begin(UiText.T("联机###aaa_mini_multiplayer", "Multiplayer###aaa_mini_multiplayer"),
-            ref multiplayerWindowOpen);
+        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), maxSize);
+        bool expanded = ImGui.Begin(UiText.T("联机", "Multiplayer", "マルチプレイ") + "###aaa_mini_room_world",
+            ref multiplayerWindowOpen, ImGuiWindowFlags.AlwaysAutoResize);
         bool hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
-        if (expanded) DrawMultiplayerControls(relay, controller.SelectedActorWorkspaceEntry, compact: true);
+        if (expanded)
+        {
+            ImGui.BeginDisabled(window.ActorMirror?.NeedsLayout == true);
+            DrawRelayRoom(relay, relay.Snapshot, compact: true);
+            ImGui.EndDisabled();
+            window.HyWorld?.DrawEmbedded();
+        }
         ImGui.End();
         return hovered;
     }
 
-    private void DrawMultiplayerControls(AaaMirrorRuntime relay, TimelineActorEntity? selected, bool compact = false)
+    private void DrawMultiplayerControls(AaaMirrorRuntime relay, TimelineActorEntity? selected)
     {
         if (selected != null && controller.IsMirrorActorPinned(selected)) selected = null;
         var room = relay.Snapshot;
@@ -85,10 +100,9 @@ internal sealed partial class DirectorPropertiesPanel
         if (!usingStar)
         {
             ImGui.BeginDisabled(local?.NeedsLayout == true);
-            DrawRelayRoom(relay, room, compact);
+            DrawRelayRoom(relay, room, compact: false);
             ImGui.EndDisabled();
         }
-        if (compact && !room.HasRoom) DrawFreeWorldShortcut();
         if (local == null || star == null) return;
 
         bool relayActive = room.HasRoom || room.Busy || relay.NeedsLayout || !relay.ShutdownCompletion.IsCompleted;
@@ -131,14 +145,6 @@ internal sealed partial class DirectorPropertiesPanel
             ImGui.SetTooltip(UiText.T("按回车应用到其他玩家看到的镜像名。", "Press Enter to update the name others see.", "Enter キーで他のプレイヤーに表示される名前を更新します。"));
     }
 
-    private void DrawFreeWorldShortcut(bool sameLine = false)
-    {
-        if (window.HyWorld == null) return;
-        if (sameLine) ImGui.SameLine();
-        if (ImGui.SmallButton(UiText.T("自由世界", "Free World", "自由世界") + "###aaa_mini_room_free_world"))
-            window.OpenHyWorld();
-    }
-
     private void DrawNativeEntityResearch(bool fold = true)
     {
         if (controller.LocalRoomEntities is not { } native ||
@@ -164,8 +170,10 @@ internal sealed partial class DirectorPropertiesPanel
             // Room code entry is always visible: type or paste a code and press 加入房间 once.
             ImGui.BeginDisabled(!room.RelayAvailable);
             if (ImGui.Button(UiText.T("创建房间", "Create Room", "ルームを作成") + "###aaa_relay_create")) relay.Create();
-            ImGui.InputTextWithHint("##room_code", UiText.T("粘贴房间码", "Paste room code", "ルームコードを貼り付け"), ref relayInvitation, 128);
-            ImGui.BeginDisabled(!AaaMirrorRuntime.IsRoomCode(relayInvitation));
+            string hint = relay.DefaultRoomCode ?? UiText.T("粘贴房间码", "Paste room code", "ルームコードを貼り付け");
+            if (compact) ImGui.SetNextItemWidth(-1f);
+            ImGui.InputTextWithHint("##room_code", hint, ref relayInvitation, 128);
+            ImGui.BeginDisabled(!AaaMirrorRuntime.IsRoomCode(AaaMirrorRuntime.EffectiveRoomCode(relayInvitation, relay.DefaultRoomCode)));
             if (ImGui.Button(UiText.T("加入房间", "Join Room", "ルームに参加") + "###aaa_relay_join"))
             {
                 relay.Join(relayInvitation);
@@ -181,7 +189,6 @@ internal sealed partial class DirectorPropertiesPanel
                 mirrorCopiedRoomCode = mirrorClipboardFallback = null;
                 relay.Leave();
             }
-            if (compact) DrawFreeWorldShortcut(sameLine: true);
             if (room.Hosting && room.Invitation is { } code)
             {
                 ImGui.SameLine();
@@ -193,74 +200,73 @@ internal sealed partial class DirectorPropertiesPanel
                     else ImGui.TextDisabled(UiText.T("已复制", "Copied", "コピーしました"));
                 }
             }
-            DrawRoomAlias(relay);
-            ImGui.TextUnformatted(UiText.T("共享角色", "Shared Actors", "共有キャラクター"));
-            if (room.Roster.Roles.Length == 0)
-                ImGui.TextDisabled(UiText.T("正在读取玩家角色", "Loading player characters", "プレイヤーキャラクターを取得中"));
-            foreach (var role in room.Roster.Roles)
-            {
-                if (role.Owner == room.MemberId && role.Id != room.PlayerRole) continue;
-                var owner = System.Array.Find(room.Roster.Members, member => member.Id == role.Owner);
-                bool peer = owner != null && relay.IsPeerPlayer(role.Id, owner.Id);
-                bool hostile = peer && relay.IsPeerHostile(role.Owner);
-                string name = owner != null && (peer || role.Id == room.PlayerRole) ? relay.MemberDisplayName(owner) : role.Name;
-                if (hostile) ImGui.TextColored(new Vector4(1f, .27f, .27f, 1f), name);
-                else ImGui.TextUnformatted(name);
-                if (!peer) continue;
-
-                ImGui.SameLine();
-                ImGui.PushID(role.Id.ToString("N"));
-                bool marked = relay.IsPeerMarkedHostile(role.Owner);
-                ImGui.BeginDisabled(!owner!.Online);
-                string action = marked ? UiText.T("取消敌对", "Clear Hostility", "敵対を解除") :
-                    UiText.T("标记敌对", "Mark Hostile", "敵対に設定");
-                if (ImGui.SmallButton(action + "###aaa_peer_hostility")) relay.TogglePeerHostility(role.Owner);
-                ImGui.EndDisabled();
-                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip(UiText.T("任一方标记后，双方在本房间互为红名。各自可撤销自己的标记。",
-                        "Either player can make both room names red. Each player can clear their own mark.",
-                        "どちらかが設定すると互いの名前が赤くなります。各自が自分の設定を解除できます。"));
-                ImGui.PopID();
-            }
-            foreach (var entry in room.LocalActors ?? [])
-            {
-                ImGui.PushID(entry.Id);
-                ImGui.TextUnformatted($"{entry.Name} · {ShareStatus(entry.Paused, entry.Published)}");
-                ImGui.SameLine();
-                if (ImGui.SmallButton(entry.Paused ? "恢复" : "暂停")) relay.SetActorSharing(entry.Paused, entry.Id);
-                ImGui.PopID();
-            }
-            if (controller.SelectedActorWorkspaceEntries.Count > 1 && room.LocalActors is { } localActors)
-            {
-                var selectedIds = controller.SelectedActorWorkspaceEntries.Select(actor => actor.Id).ToHashSet();
-                var active = localActors.Where(actor => selectedIds.Contains(actor.Id) && !actor.Paused).Select(actor => actor.Id).ToArray();
-                var paused = localActors.Where(actor => selectedIds.Contains(actor.Id) && actor.Paused).Select(actor => actor.Id).ToArray();
-                if (active.Length != 0 && ImGui.SmallButton("暂停选中角色的共享")) relay.SetActorSharing(false, active);
-                if (paused.Length != 0 && ImGui.SmallButton("恢复选中角色的共享")) relay.SetActorSharing(true, paused);
-            }
-            ImGui.TextUnformatted(UiText.T("共享物体", "Shared Objects", "共有オブジェクト"));
-            foreach (var entry in room.SharedObjects ?? [])
-            {
-                ImGui.PushID(entry.Id);
-                if (entry.Detail != null) ImGui.TextWrapped($"{entry.Name} · {entry.Detail}");
-                else ImGui.TextUnformatted(entry.Local ? $"{entry.Name} · {ShareStatus(entry.Paused, entry.Published)}" : entry.Name);
-                if (entry.Local && (entry.Detail == null || entry.Published))
-                {
-                    ImGui.SameLine();
-                    if (ImGui.SmallButton(entry.Paused ? "恢复" : "暂停")) relay.SetObjectSharing(entry.Id, entry.Paused);
-                }
-                ImGui.PopID();
-            }
-            bool others = room.ShowOthers;
-            if (ImGui.Checkbox(UiText.T("显示其他成员角色", "Show Other Players", "他のメンバーのキャラクターを表示") + "###aaa_relay_show_peers", ref others))
-                relay.SetShowOthers(others);
+            if (!compact) DrawSharedRoomContent(relay, room);
         }
         if (!room.HasRoom && room.Busy && ImGui.SmallButton(UiText.T("取消连接", "Cancel Connection", "接続をキャンセル") + "###aaa_relay_cancel"))
         {
             mirrorCopiedRoomCode = mirrorClipboardFallback = null;
             relay.Leave();
         }
-        ImGui.TextWrapped(room.Status);
+        if (!string.IsNullOrWhiteSpace(room.Status)) ImGui.TextWrapped(room.Status);
+        if (compact)
+        {
+            ImGui.TextUnformatted(UiText.T("联机显示名", "Room Display Name", "ルーム表示名"));
+            DrawRoomAlias(relay);
+            return;
+        }
+        DrawRoomDetails(relay, room);
+    }
+
+    private void DrawSharedRoomContent(AaaMirrorRuntime relay, AaaMirrorRuntime.View room)
+    {
+        DrawRoomAlias(relay);
+        ImGui.TextUnformatted(UiText.T("共享角色", "Shared Actors", "共有キャラクター"));
+        if (room.Roster.Roles.Length == 0)
+            ImGui.TextDisabled(UiText.T("正在读取玩家角色", "Loading player characters", "プレイヤーキャラクターを取得中"));
+        foreach (var role in room.Roster.Roles)
+        {
+            if (role.Owner == room.MemberId && role.Id != room.PlayerRole) continue;
+            var owner = System.Array.Find(room.Roster.Members, member => member.Id == role.Owner);
+            bool peer = owner != null && relay.IsPeerPlayer(role.Id, owner.Id);
+            string name = owner != null && (peer || role.Id == room.PlayerRole) ? relay.MemberDisplayName(owner) : role.Name;
+            ImGui.TextUnformatted(name);
+        }
+        foreach (var entry in room.LocalActors ?? [])
+        {
+            ImGui.PushID(entry.Id);
+            ImGui.TextUnformatted($"{entry.Name} · {ShareStatus(entry.Paused, entry.Published)}");
+            ImGui.SameLine();
+            if (ImGui.SmallButton(entry.Paused ? "恢复" : "暂停")) relay.SetActorSharing(entry.Paused, entry.Id);
+            ImGui.PopID();
+        }
+        if (controller.SelectedActorWorkspaceEntries.Count > 1 && room.LocalActors is { } localActors)
+        {
+            var selectedIds = controller.SelectedActorWorkspaceEntries.Select(actor => actor.Id).ToHashSet();
+            var active = localActors.Where(actor => selectedIds.Contains(actor.Id) && !actor.Paused).Select(actor => actor.Id).ToArray();
+            var paused = localActors.Where(actor => selectedIds.Contains(actor.Id) && actor.Paused).Select(actor => actor.Id).ToArray();
+            if (active.Length != 0 && ImGui.SmallButton("暂停选中角色的共享")) relay.SetActorSharing(false, active);
+            if (paused.Length != 0 && ImGui.SmallButton("恢复选中角色的共享")) relay.SetActorSharing(true, paused);
+        }
+        ImGui.TextUnformatted(UiText.T("共享物体", "Shared Objects", "共有オブジェクト"));
+        foreach (var entry in room.SharedObjects ?? [])
+        {
+            ImGui.PushID(entry.Id);
+            if (entry.Detail != null) ImGui.TextWrapped($"{entry.Name} · {entry.Detail}");
+            else ImGui.TextUnformatted(entry.Local ? $"{entry.Name} · {ShareStatus(entry.Paused, entry.Published)}" : entry.Name);
+            if (entry.Local && (entry.Detail == null || entry.Published))
+            {
+                ImGui.SameLine();
+                if (ImGui.SmallButton(entry.Paused ? "恢复" : "暂停")) relay.SetObjectSharing(entry.Id, entry.Paused);
+            }
+            ImGui.PopID();
+        }
+        bool others = room.ShowOthers;
+        if (ImGui.Checkbox(UiText.T("显示其他成员角色", "Show Other Players", "他のメンバーのキャラクターを表示") + "###aaa_relay_show_peers", ref others))
+            relay.SetShowOthers(others);
+    }
+
+    private void DrawRoomDetails(AaaMirrorRuntime relay, AaaMirrorRuntime.View room)
+    {
         if (!room.HasRoom)
         {
             DrawRelayDiagnostics(relay, room);

@@ -120,11 +120,7 @@ public sealed partial class AaaMirrorRoomSession : IAsyncDisposable
         AaaMirrorActorSource? source = null;
         try
         {
-            source = new AaaMirrorActorSource(editor, actor, id => ResolveNativeRole(id),
-                id => ResolveNativeRole(id, forGaze: true))
-            {
-                ResolveRoomGazeTarget = id => ResolveNativeRole(id, forGaze: true),
-            };
+            source = new AaaMirrorActorSource(editor, actor, ResolveNativeRole);
             var feed = new AaaMirrorActorFeed(publisher, source, role, rigId, bones, updatesPerSecond, clock)
             {
                 EditableRoot = editableRoot,
@@ -330,11 +326,11 @@ public sealed partial class AaaMirrorRoomSession : IAsyncDisposable
         !string.IsNullOrWhiteSpace(layout) && publications.TryGetValue(role, out var selected) &&
         editor.HasMirrorSource(selected.Actor) ? selected.Actor.Binding : null;
 
-    private Guid? ResolveNativeRole(ulong nativeId, bool forGaze = false)
+    private Guid? ResolveNativeRole(ulong nativeId)
     {
         var local = publications.Keys.Where(role => ResolvePublishedActor(role) is { } binding &&
             editor.MatchesMirrorActorTarget(binding, nativeId)).Select(Receiver.CanonicalDutyRole).Distinct().Take(2).ToArray();
-        var remote = Receiver.ResolveBoundRole(nativeId, forGaze);
+        var remote = Receiver.ResolveBoundRole(nativeId);
         return local.Length == 0 ? remote : local.Length == 1 && (remote == null || remote == local[0]) ? local[0] : null;
     }
 

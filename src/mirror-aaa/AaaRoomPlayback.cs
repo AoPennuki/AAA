@@ -73,7 +73,7 @@ internal sealed class AaaRoomPlayback(TimelineController editor, Func<TimelineAc
                         continue;
                     }
                     _ = AaaMirrorPayloads.ReadAppearance(profile);
-                    initialRoot = AaaMirrorPayloads.ReadFrame(profile, remote.Frame(), profile.RigId, _ => null).Root;
+                    initialRoot = AaaMirrorPayloads.ReadFrame(profile, remote.Frame(), profile.RigId).Root;
                 }
                 catch (Exception error) when (error is JsonException or InvalidDataException)
                 {

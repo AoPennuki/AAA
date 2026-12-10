@@ -244,28 +244,6 @@ public sealed partial class TimelineController
         internal bool HasBinding => ActorResolver.IsLiveId(binding.GameObjectId) || ActorResolver.IsLiveId(binding.EntityId) ||
             !string.IsNullOrWhiteSpace(binding.ObjectKind);
 
-        internal ulong ReadSelectedNativeRoomTarget()
-        {
-            if (!ReferenceEquals(editor.LocalMirrorPlayerSource, actor) ||
-                editor.ReadNativeRoomActor(editor.actorBindingTargets?.Target) is not { } selected)
-                return 0;
-            return editor.actorGazeDriver.TryGetTargetId(selected.Binding, out var id) ? id : 0;
-        }
-
-        internal Quaternion? ReadRenderedGaze(ActorRenderedGazeJoint joint) =>
-            editor.boneDriver?.TryReadRenderedGaze(binding, joint, out _, out var rotation, out _) == true ? rotation : null;
-
-        internal bool TryReadGazePoint(ulong target, out Vector3 position)
-        {
-            if (editor.actorGazeDriver.TryGetTargetWorldPosition(target, out position)) return true;
-            var matches = editor.ActorWorkspaceEntries.Where(actor => actor.UsesLocalPresentation &&
-                editor.GazeTargetMatches(actor.Binding, target)).Take(2).ToArray();
-            if (matches.Length != 1 || !editor.TryReadModelBounds(matches[0], out _, out var foot, out float height, out _))
-                return false;
-            position = foot + Vector3.UnitY * (height * .85f);
-            return true;
-        }
-
         internal void ReleaseNativeVfx()
         {
             nativeVfx?.Dispose();
@@ -382,10 +360,7 @@ public sealed partial class TimelineController
                         values.Add(new ActorParameterKeyframe { Id = string.Empty, Channel = channel, Value = frame.Value });
             ActorWeaponVisibility? weapons = editor.appearanceDriver?.TryReadWeaponVisibility(binding, out var flags) == true
                 ? flags : null;
-            bool hasGaze = editor.actorGazeDriver is GposeActorGazeDriver nativeGaze
-                ? nativeGaze.TryReadForMirror(binding, out var liveGaze)
-                : editor.actorGazeDriver.TryRead(binding, out liveGaze);
-            ActorGazePose? gaze = hasGaze ? liveGaze : null;
+            ActorGazePose? gaze = editor.actorGazeDriver.TryRead(binding, out var liveGaze) ? liveGaze : null;
             var eyeFrame = ReadEyes();
             if (!Record(Readiness())) return false;
             var mount = editor.actorSpawnDriver?.ReadMountFrame(binding);
@@ -396,16 +371,25 @@ public sealed partial class TimelineController
             return true;
         }
 
+        private NativeEyeKeyframe? lastEyeOverride;
+        private long lastEyeReadAt;
+
         private NativeEyeKeyframe? ReadEyes()
         {
             eyes ??= editor.nativeEyeDriver.CreatePlaybackSibling();
             if (eyes == null) return null;
             eyes.SetBinding(binding);
-            return eyes.TryRead(out var observed) ? new NativeEyeKeyframe
+            long now = Environment.TickCount64;
+            if (eyes.TryRead(out var observed))
             {
-                Id = string.Empty, Tracking = observed.Tracking, TrackingIntensity = observed.TrackingIntensity,
-                ManualOpening = observed.ManualOpening, LeftOpening = observed.LeftOpening, RightOpening = observed.RightOpening
-            } : null;
+                lastEyeReadAt = now;
+                string key = NativeEyeDriver.PlaybackKey(binding);
+                bool authoredTracking = editor.nativeEyeDriver.OwnsTrackingOverride(key) ||
+                    editor.nativeEyePlaybackDrivers.TryGetValue(key, out var playback) && playback.OwnsTrackingOverride(key);
+                lastEyeOverride = observed.CopyLiveOverride(authoredTracking);
+            }
+            else if (now - lastEyeReadAt >= 500) lastEyeOverride = null;
+            return lastEyeOverride;
         }
 
         public void Dispose()

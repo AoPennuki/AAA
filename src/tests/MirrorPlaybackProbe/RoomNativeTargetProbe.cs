@@ -425,77 +425,31 @@ internal static class RoomNativeTargetProbe
                 VerifyRoomWorldPlayback();
                 var guestMirror = hostEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == guestPlayer.Name);
                 var hostMirror = guestEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == hostPlayer.Name);
-                a.Gazes[hostPlayer.GameObjectId] = Resolved(new(3, 4, 5), new(6, 7, 8));
-                b.Gazes[guestPlayer.GameObjectId] = Resolved(new(12, 13, 14), new(15, 16, 17));
+                a.AttachHeadRotationFixture(hostEditor);
+                b.AttachHeadRotationFixture(guestEditor);
+                a.LiveHeadRotations[hostPlayer.GameObjectId] = Quaternion.CreateFromYawPitchRoll(.55f, .1f, 0);
+                b.LiveHeadRotations[guestPlayer.GameObjectId] = Quaternion.CreateFromYawPitchRoll(-.62f, .05f, 0);
+                var hostPoint = new Vector3(3, 4, 5);
+                var guestPoint = new Vector3(12, 13, 14);
+                a.Gazes[hostPlayer.GameObjectId] = Parameters(hostPoint, hostPoint, hostPoint);
+                b.Gazes[guestPlayer.GameObjectId] = Parameters(guestPoint, guestPoint, guestPoint);
                 Wait(() => Matches(b, hostMirror.Binding.GameObjectId, a.Gazes[hostPlayer.GameObjectId]) &&
                     Matches(a, guestMirror.Binding.GameObjectId, b.Gazes[guestPlayer.GameObjectId]),
-                    "the host and guest both apply independent Head/Eyes values without a target role");
-                b.Gazes[guestPlayer.GameObjectId] = Resolved(new(21, 22, 23), new(15, 16, 17));
+                    "both peers receive all three linked actor parameters while bone head values are present");
+                b.Gazes[guestPlayer.GameObjectId] = Parameters(guestPoint, new(21, 22, 23), new(15, 16, 17));
                 Wait(() => Matches(a, guestMirror.Binding.GameObjectId, b.Gazes[guestPlayer.GameObjectId]),
-                    "a new guest Head result updates while the Eyes value stays unchanged");
-
-                a.AttachRenderedGazeFixture(hostEditor);
-                b.AttachRenderedGazeFixture(guestEditor);
-                var hostPose = SetGaze(a, hostPlayer.GameObjectId, .12f);
-                var guestPose = SetGaze(b, guestPlayer.GameObjectId, -.14f);
-                var hostTarget = LookingAt(0x200000000CA);
-                var guestTarget = LookingAt(0x200000000CB);
-                a.Gazes[hostPlayer.GameObjectId] = hostTarget;
-                b.Gazes[guestPlayer.GameObjectId] = guestTarget;
-                Wait(() => PoseMatches(b, hostMirror, hostPose) && PoseMatches(a, guestMirror, guestPose),
-                    "both mirrors receive rendered spine, head and independent eye rotations without resolving a target");
-                if (guestEditor.ReadRoomActorFrame(hostMirror) is not { SharedGaze.Count: 0 } ||
-                    hostEditor.ReadRoomActorFrame(guestMirror) is not { SharedGaze.Count: 0 })
-                    throw new InvalidOperationException("A rendered channel also dispatched a look-at command.");
-
+                    "an independent guest Head or Eyes edit does not displace the Torso parameter");
                 a.Gazes[hostPlayer.GameObjectId] = new ActorGazePose { Channels = 7 };
-                a.LiveGazeRotations[(hostPlayer.GameObjectId, ActorRenderedGazeJoint.Head)] = Quaternion.Identity;
-                hostPose[ActorRenderedGazeJoint.Head] = Quaternion.Identity;
-                Wait(() => PoseMatches(b, hostMirror, hostPose) && PoseMatches(a, guestMirror, guestPose),
-                    "clearing the source target lets the rendered head return while spine and eye values remain independent");
-
-                a.LiveGazeRotations.Remove((hostPlayer.GameObjectId, ActorRenderedGazeJoint.LeftEye));
-                hostPose.Remove(ActorRenderedGazeJoint.LeftEye);
-                hostPose.Remove(ActorRenderedGazeJoint.RightEye);
-                Wait(() => PoseMatches(b, hostMirror, hostPose) && PoseMatches(a, guestMirror, guestPose),
-                    "an unavailable eye releases only the eye pair and leaves the other channels and peer intact");
+                Wait(() => !b.Gazes.TryGetValue(hostMirror.Binding.GameObjectId, out var cleared) ||
+                    !cleared.TorsoEnabled && !cleared.HeadEnabled && !cleared.EyesEnabled,
+                    "clearing the host parameters releases the three channels");
+                if (a.ReceivedHeadPose.Length != 0 || b.ReceivedHeadPose.Length != 0 ||
+                    guestEditor.ReadRoomActorFrame(hostMirror)?.Bones.Count > 0 ||
+                    hostEditor.ReadRoomActorFrame(guestMirror)?.Bones.Count > 0)
+                    throw new InvalidOperationException("Live actor gaze sent or applied a bone-head rotation.");
                 party!.Join(host.Snapshot.Invitation!);
-                c.AttachRenderedGazeFixture(partyEditor);
-                var partyPose = SetGaze(c, partyPlayer.GameObjectId, .09f);
-                c.Gazes[partyPlayer.GameObjectId] = LookingAt(0x200000000CC);
-                Wait(() =>
-                    PoseMatches(a, guestMirror, guestPose) && PoseMatches(b, hostMirror, hostPose) &&
-                    PoseMatches(a, hostEditor.ActorWorkspaceEntries.FirstOrDefault(row => row.DisplayName == partyPlayer.Name), partyPose) &&
-                    PoseMatches(b, guestEditor.ActorWorkspaceEntries.FirstOrDefault(row => row.DisplayName == partyPlayer.Name), partyPose) &&
-                    PoseMatches(c, partyEditor.ActorWorkspaceEntries.FirstOrDefault(row => row.DisplayName == hostPlayer.Name), hostPose) &&
-                    PoseMatches(c, partyEditor.ActorWorkspaceEntries.FirstOrDefault(row => row.DisplayName == guestPlayer.Name), guestPose),
-                    "three room members all receive the correct rendered channels from each other");
-
-                a.Gazes[hostPlayer.GameObjectId] = LookingAt(guestMirror.Binding.GameObjectId);
-                b.Gazes[guestPlayer.GameObjectId] = LookingAt(hostMirror.Binding.GameObjectId);
-                Wait(() => LocalGazeMatches(b, hostMirror, guestPlayer.GameObjectId) &&
-                    LocalGazeMatches(a, guestMirror, hostPlayer.GameObjectId) &&
-                    guestEditor.ReadRoomActorFrame(hostMirror) is { HeadRotation: null, RenderedGaze.Count: 0 } linked &&
-                    linked.SharedGaze.Count == 3 && linked.SharedGaze.All(channel => channel.LocalRoomTarget),
-                    "room relationships bind the receiver's real avatar and omit per-frame gaze rotations");
+                Wait(() => partyEditor.ActorWorkspaceEntries.Count >= 2, "third member receives both room actors");
                 var thirdHost = partyEditor.ActorWorkspaceEntries.Single(row => row.DisplayName == hostPlayer.Name);
-                var thirdGuest = partyEditor.ActorWorkspaceEntries.Single(row => row.DisplayName == guestPlayer.Name);
-                Wait(() => LocalGazeMatches(c, thirdHost, thirdGuest.Binding.GameObjectId),
-                    "a third client evaluates the same relation against its own rendered replica");
-                b.Roots[guestPlayer.GameObjectId] = new(15, 1, 3);
-                for (int i = 0; i < 30; i++) { guest.Advance(guestLayout, _ => false); Thread.Sleep(8); }
-                if (!LocalGazeMatches(b, hostMirror, guestPlayer.GameObjectId))
-                    throw new InvalidOperationException("The destination lost its local look-at target while the sender was idle.");
-                a.Gazes[hostPlayer.GameObjectId] = new ActorGazePose { Channels = 7 };
-                b.Gazes[guestPlayer.GameObjectId] = guestTarget;
-                Wait(() => PoseMatches(b, hostMirror, hostPose) && !LocalGazeMatches(b, hostMirror, guestPlayer.GameObjectId) &&
-                    PoseMatches(a, guestMirror, guestPose),
-                    "releasing a room relation removes local gaze and resumes independent rendered channels");
-
-                a.LiveGazeRotations.Clear();
-                Wait(() => !b.ReceivedGazePose.Any(pose => pose.Actor.GameObjectId == hostMirror.Binding.GameObjectId) &&
-                    PoseMatches(b, guestEditor.ActorWorkspaceEntries.FirstOrDefault(row => row.DisplayName == partyPlayer.Name), partyPose),
-                    "stopping one source releases only its rendered controls in the three-member room");
                 var hostMember = host.Snapshot.MemberId;
                 var guestMember = guest.Snapshot.MemberId;
                 var thirdMember = party.Snapshot.MemberId;
@@ -527,45 +481,7 @@ internal static class RoomNativeTargetProbe
                 Wait(() => !guest.Snapshot.HasRoom, "guest releases the network room");
                 return;
 
-                static bool LocalGazeMatches(TestGame game, TimelineActorEntity actor, ulong target) =>
-                    game.Gazes.TryGetValue(actor.Binding.GameObjectId, out var gaze) &&
-                    gaze is { TorsoEnabled: true, TorsoNativeMode: 1, HeadEnabled: true, HeadNativeMode: 1,
-                        EyesEnabled: true, EyesNativeMode: 1 } &&
-                    gaze.TorsoNativeTargetId == target && gaze.HeadNativeTargetId == target && gaze.EyesNativeTargetId == target;
 
-                static Dictionary<ActorRenderedGazeJoint, Quaternion> SetGaze(TestGame game, ulong id, float turn)
-                {
-                    var result = new Dictionary<ActorRenderedGazeJoint, Quaternion>();
-                    foreach (var joint in Enum.GetValues<ActorRenderedGazeJoint>())
-                    {
-                        var rotation = Quaternion.CreateFromYawPitchRoll(turn * ((int)joint + 1), .04f, 0);
-                        game.LiveGazeRotations[(id, joint)] = result[joint] = rotation;
-                    }
-                    return result;
-                }
-
-                static bool PoseMatches(TestGame game, TimelineActorEntity? actor,
-                    Dictionary<ActorRenderedGazeJoint, Quaternion> expected)
-                {
-                    if (actor == null) return false;
-                    var received = game.ReceivedGazePose.Where(pose => pose.Actor.GameObjectId == actor.Binding.GameObjectId).ToArray();
-                    return received.Length == expected.Count && expected.All(item => received.Any(pose =>
-                        pose.Bone.Name == ActorRenderedGaze.BoneName(item.Key) &&
-                        pose.ModelSpaceRotation == (ActorRenderedGaze.ChannelFor(item.Key) != ActorGazeChannel.Eyes) &&
-                        pose.Value.Position == null && pose.Value.Scale == null && pose.Value.Rotation is { } rotation &&
-                        MathF.Abs(Quaternion.Dot(rotation, item.Value)) > .99999f));
-                }
-
-                static ActorGazePose Resolved(Vector3 head, Vector3 eyes) => new()
-                {
-                    Channels = 6, HeadEnabled = true, HeadNativeMode = 3, HeadTarget = head,
-                    EyesEnabled = true, EyesNativeMode = 3, EyesTarget = eyes
-                };
-                static bool Matches(TestGame game, ulong id, ActorGazePose expected) =>
-                    game.Gazes.TryGetValue(id, out var actual) &&
-                    actual is { HeadEnabled: true, HeadNativeMode: 3, HeadNativeTargetId: 0,
-                        EyesEnabled: true, EyesNativeMode: 3, EyesNativeTargetId: 0 } &&
-                    actual.HeadTarget == expected.HeadTarget && actual.EyesTarget == expected.EyesTarget;
             }
 
             for (int i = 0; i < 100; i++) { Tick(); Thread.Sleep(8); }
@@ -773,33 +689,33 @@ internal static class RoomNativeTargetProbe
                 throw new InvalidOperationException("Replica was not named from the source actor's native display name.");
             var peer = hostEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == guestPlayer.Name);
             hostEditor.SelectActorWorkspaceEntry(liveHostRow.Id);
-            if (!hostEditor.FollowGeneratedModel(liveHostRow.Id, peer.Id))
-                throw new InvalidOperationException("Couldn't set the guest as the live gaze target through the director.");
-            Wait(() => b.Gazes.TryGetValue(mirror.Binding.GameObjectId, out var applied) &&
-                       applied.HeadNativeTargetId == guestPlayer.GameObjectId && applied.HeadEnabled,
-                "remote head, eye and torso gaze resolves to the real local player with self mirror off");
-            var gaze = b.Gazes[mirror.Binding.GameObjectId];
-            if (gaze.EyesNativeTargetId != guestPlayer.GameObjectId || gaze.TorsoNativeTargetId != guestPlayer.GameObjectId)
-                throw new InvalidOperationException("Gaze dropped a linked channel.");
             var worldPoint = new Vector3(6, 2, -4);
+            var torsoPoint = new Vector3(7, 8, 9);
+            var eyesPoint = new Vector3(21, -3, 7);
             if (!hostEditor.TryApplyLiveGaze(new ActorGazePose
                 {
                     Channels = 7, TorsoEnabled = true, HeadEnabled = true, EyesEnabled = true,
                     TorsoNativeMode = 3, HeadNativeMode = 3, EyesNativeMode = 3,
-                    TorsoTarget = worldPoint, HeadTarget = worldPoint, EyesTarget = worldPoint
+                    TorsoTarget = torsoPoint, HeadTarget = worldPoint, EyesTarget = eyesPoint
                 })) throw new InvalidOperationException("Could not submit live gaze vectors.");
             Wait(() => b.Gazes.TryGetValue(mirror.Binding.GameObjectId, out var applied) &&
-                applied.HeadNativeMode == 3 && applied.HeadTarget == worldPoint && applied.EyesTarget == worldPoint &&
-                applied.TorsoTarget == worldPoint, "live head, eyes and torso coordinates reach the peer without timeline playback");
+                applied.HeadNativeMode == 3 && applied.HeadTarget == worldPoint && applied.EyesTarget == eyesPoint &&
+                applied.TorsoTarget == torsoPoint, "live head, eyes and torso coordinates reach the peer without timeline playback");
             guestEditor.SelectActorWorkspaceEntry(mirror.Id);
             if (!guestEditor.TryReadLiveGaze(out var displayed) || displayed.HeadTarget != worldPoint ||
-                displayed.EyesTarget != worldPoint || displayed.TorsoTarget != worldPoint)
+                displayed.EyesTarget != eyesPoint || displayed.TorsoTarget != torsoPoint)
                 throw new InvalidOperationException("Actor panel failed to read the received live pose for the selected mirror.");
             Console.WriteLine("PASS selected mirror's gaze panel reads all three received live channels");
-            a.Gazes[hostPlayer.GameObjectId] = LookingAt(monster.GameObjectId);
-            Wait(() => b.Gazes.TryGetValue(mirror.Binding.GameObjectId, out var applied) &&
-                       applied.HeadNativeTargetId == importedMonster.Binding.GameObjectId,
-                "gaze to a selected monster resolves to the recipient's corresponding mirror");
+            foreach (var (unit, name) in new[] { (thirdPlayer, "player"), (monster, "NPC"), (peer.Binding, "mirror") })
+            {
+                a.Gazes[hostPlayer.GameObjectId] = Parameters(torsoPoint, worldPoint, eyesPoint);
+                Wait(() => Matches(b, mirror.Binding.GameObjectId, a.Gazes[hostPlayer.GameObjectId]),
+                    $"three independent XYZ values are active before the {name} object request");
+                a.Gazes[hostPlayer.GameObjectId] = LookingAt(unit.GameObjectId);
+                Wait(() => !b.Gazes.TryGetValue(mirror.Binding.GameObjectId, out var gaze) ||
+                    !gaze.TorsoEnabled && !gaze.HeadEnabled && !gaze.EyesEnabled,
+                    $"a {name} object request does not drive the mirror");
+            }
 
             const string nativeEffect = "vfx/fixture/boss_independent.avfx";
             const string missingVfxResource = "vfx/fixture/uninstalled.avfx";
@@ -890,11 +806,10 @@ internal static class RoomNativeTargetProbe
                 guestEditor.ActorWorkspaceEntries.All(actor => actor.DisplayName != thirdPlayer.Name),
                 "leaving the duty releases automatic replicas despite keep-on-disconnect settings");
             var unshared = Native(a, 211, "Gaze only", "EventNpc");
-            a.Gazes[hostPlayer.GameObjectId] = LookingAt(unshared.GameObjectId);
-            Wait(() => b.Gazes.TryGetValue(mirror.Binding.GameObjectId, out var applied) &&
-                applied.HeadNativeMode == 3 && applied.HeadTarget == a.Roots[unshared.GameObjectId] &&
+            a.Gazes[hostPlayer.GameObjectId] = Parameters(torsoPoint, worldPoint, eyesPoint);
+            Wait(() => Matches(b, mirror.Binding.GameObjectId, a.Gazes[hostPlayer.GameObjectId]) &&
                 guest.Snapshot.Roster.Roles.All(role => role.Name != unshared.Name),
-                "gaze to an unshared NPC reaches the mirror as world coordinates");
+                "the receiver plays all three panel values without a corresponding object");
             if (dutyOnly)
             {
                 Wait(() => receivedEffects == null && receivedPhase == null,
@@ -1653,6 +1568,20 @@ internal static class RoomNativeTargetProbe
         return new() { ObjectIndex = id, GameObjectId = id, EntityId = entityId ?? id,
             DataId = baseId ?? id, Name = name, ObjectKind = kind };
     }
+
+    private static ActorGazePose Parameters(Vector3 torso, Vector3 head, Vector3 eyes) => new()
+    {
+        Channels = 7, TorsoEnabled = true, TorsoNativeMode = 3, TorsoTarget = torso,
+        HeadEnabled = true, HeadNativeMode = 3, HeadTarget = head,
+        EyesEnabled = true, EyesNativeMode = 3, EyesTarget = eyes
+    };
+    private static bool Matches(TestGame game, ulong id, ActorGazePose expected) =>
+        game.Gazes.TryGetValue(id, out var actual) &&
+        actual is { TorsoEnabled: true, TorsoNativeMode: 3, TorsoNativeTargetId: 0,
+            HeadEnabled: true, HeadNativeMode: 3, HeadNativeTargetId: 0,
+            EyesEnabled: true, EyesNativeMode: 3, EyesNativeTargetId: 0 } &&
+        actual.TorsoTarget == expected.TorsoTarget && actual.HeadTarget == expected.HeadTarget &&
+        actual.EyesTarget == expected.EyesTarget;
 
     private static ActorGazePose LookingAt(ulong id) => new()
     {

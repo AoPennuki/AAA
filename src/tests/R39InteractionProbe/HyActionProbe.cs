@@ -76,16 +76,10 @@ internal static class HyActionProbe
         var worldPoint = new Vector3(4, 6, -2);
         var look = new AaaGaze(ActorGazeChannel.Head, true, Vector3.Zero, 1, gazeRole, false)
             { FallbackPosition = worldPoint };
-        var bound = AaaMirrorPayloads.BindGaze([look], _ => 420)[0];
-        var fallback = AaaMirrorPayloads.BindGaze([look], _ => null)[0];
-        var moving = AaaMirrorPayloads.BindGaze([look with { FallbackPosition = worldPoint + Vector3.UnitX }], _ => null)[0];
-        Require(bound is { Enabled: true, NativeMode: 1, NativeTargetId: 420 } &&
-            fallback.Enabled && fallback.NativeMode == 3 && fallback.Target == worldPoint &&
-            moving.Target == worldPoint + Vector3.UnitX &&
-            !AaaMirrorPayloads.BindGaze([look with { Enabled = false }], _ => null)[0].Enabled &&
-            !AaaMirrorPayloads.BindGaze([look with { FallbackPosition = null }], _ => null)[0].Enabled,
-            "linked gaze prefers local targets, follows verified fallback coordinates and honors release");
-        Console.WriteLine("PASS shared gaze switches to verified coordinates when a room role is unavailable.");
+        var ignored = AaaMirrorPayloads.BindGaze([look])[0];
+        Require(ignored is { Enabled: false, NativeMode: 0, NativeTargetId: 0 } && ignored.Target == Vector3.Zero,
+            "legacy object gaze cannot drive a numeric panel channel");
+        Console.WriteLine("PASS legacy gaze releases the channel even when it includes a target-derived fallback.");
 
         using var game = new Lumina.GameData(sqpack, new()
         {
@@ -139,8 +133,8 @@ internal static class HyActionProbe
         Require(shape.EnumerateObject().Select(p => p.Name).ToHashSet().SetEquals(["Id", "Animation", "Speed"]),
             "the wire mount shape has no HY marker");
         var merged = ActorPacketPort.Apply(profile.RoleId, initialPacket, delta!);
-        var readBefore = AaaMirrorPayloads.ReadFrame(profile, before, "rig", _ => null);
-        var readAfter = AaaMirrorPayloads.ReadFrame(profile, MirrorActorPackets.ReadFrame(merged.Frame, profile), "rig", _ => null);
+        var readBefore = AaaMirrorPayloads.ReadFrame(profile, before, "rig");
+        var readAfter = AaaMirrorPayloads.ReadFrame(profile, MirrorActorPackets.ReadFrame(merged.Frame, profile), "rig");
         Require(readBefore.Mount == airborne && readAfter.Mount == landed &&
             readAfter.Root.Position == middle && readAfter.Animation.Single().ActionTimelineId == LocomotionData.FlyUp &&
             AaaMirrorFrameInterpolation.Sample(readBefore, readAfter, .5f).Mount == airborne &&

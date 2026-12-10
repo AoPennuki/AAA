@@ -32,6 +32,7 @@ internal sealed unsafe partial class LocalRoomEntityDriver(IClientState client, 
         internal bool RegistrationReported;
         internal bool RemotePresentation;
         internal bool RemoteVisible;
+        internal (long Revision, bool Visible)? PresentationReadback;
         internal bool RoomHostilityApplied;
         internal bool DutyHostile;
         internal bool OriginalHostility;
@@ -225,12 +226,6 @@ internal sealed unsafe partial class LocalRoomEntityDriver(IClientState client, 
             ? entry.Binding : null;
     }
 
-    internal bool OwnsNativeGazeTarget(ulong id, ActorBinding target) =>
-        owned.TryGetValue(target.ObjectIndex, out var entry) &&
-        entry.Identity.ObjectId == id && entry.Identity.Address == target.NativeAddress &&
-        (target.LocalEntityGeneration == 0 || target.LocalEntityGeneration == entry.Lease.Generation) &&
-        HasRemoteRegistration(entry);
-
     internal bool TracksRemotePresentation(ActorBinding binding)
     {
         if (FindTracked(binding) is not { RemotePresentation: true } entry) return false;
@@ -254,7 +249,9 @@ internal sealed unsafe partial class LocalRoomEntityDriver(IClientState client, 
         if (Find(binding) is not { RemotePresentation: true } entry || entry.RemoteVisible == visible) return;
         entry.RemoteVisible = visible;
         var actor = (Character*)entry.Allocation.Address;
-        SetRemoteVisibility(actor, entry.Ready && visible && HasRemoteRegistration(entry));
+        if (entry.Ready && HasRemoteRegistration(entry) && IsRemoteAppearanceRedrawing?.Invoke(binding) != true)
+            ApplyPlacedRemoteVisibility(entry, actor);
+        else SetRemoteVisibility(actor, false);
         if (!visible) targetRecovery.BeforeDelete(target => target.Address == entry.Allocation.Address);
     }
 
@@ -276,6 +273,35 @@ internal sealed unsafe partial class LocalRoomEntityDriver(IClientState client, 
         else gameObject->RenderFlags |= presentation;
         NativeMountTransition.SetRemoteVisibility(actor, visible);
     }
+
+    private void ApplyPlacedRemoteVisibility(Entry entry, Character* actor)
+    {
+        SetRemoteVisibility(actor, entry.RemoteVisible);
+        var gameObject = &actor->GameObject;
+        if (!HasPlacedModel(entry, gameObject)) return;
+        var draw = gameObject->DrawObject;
+        // The object flags and renderer visibility are independent after a redraw.
+        if (draw->IsVisible != entry.RemoteVisible)
+            draw->IsVisible = entry.RemoteVisible;
+        ObserveRemotePresentation(entry, gameObject);
+    }
+
+    private void ObserveRemotePresentation(Entry entry, GameObject* actor)
+    {
+        if (!entry.RemoteVisible)
+        {
+            entry.PresentationReadback = null;
+            return;
+        }
+        var draw = actor->DrawObject;
+        if (draw == null) return;
+        var readback = (entry.ModelRevision, draw->IsVisible);
+        if (entry.PresentationReadback == readback) return;
+        entry.PresentationReadback = readback;
+        log.Information("AAA mirror render readback. Slot={Slot}; Revision={Revision}; LoadState={LoadState}; RenderFlags={RenderFlags}; DrawVisible={DrawVisible}",
+            entry.Lease.Slot, entry.ModelRevision, draw->LoadState, actor->RenderFlags, draw->IsVisible);
+    }
+
     internal void SetRemoteName(ActorBinding binding, string name)
     {
         name = name.Trim();
@@ -385,7 +411,7 @@ internal sealed unsafe partial class LocalRoomEntityDriver(IClientState client, 
             {
                 if (entry.RemotePresentation)
                 {
-                    SetRemoteVisibility(actor, entry.RemoteVisible);
+                    ApplyPlacedRemoteVisibility(entry, actor);
                     PublishRemoteNameplate(entry);
                 }
                 else SetNativeTargetable(&actor->GameObject, remoteInteractions != null && actor->GameObject.DrawObject->IsVisible);
@@ -468,7 +494,7 @@ internal sealed unsafe partial class LocalRoomEntityDriver(IClientState client, 
                 }
                 entry.ModelNeedsRebind = false;
                 entry.RegistrationDeadline = 0;
-                SetRemoteVisibility(actor, entry.RemoteVisible);
+                ApplyPlacedRemoteVisibility(entry, actor);
                 PublishRemoteNameplate(entry);
             }
             else SetNativeTargetable(&actor->GameObject, remoteInteractions != null);

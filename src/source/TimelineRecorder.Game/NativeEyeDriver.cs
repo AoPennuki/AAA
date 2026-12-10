@@ -16,6 +16,7 @@ public sealed class NativeEyeDriver : IDisposable
     private readonly IObjectTable? objects;
     private readonly ITargetManager? targets;
     private readonly bool synchronizeConfig;
+    private bool mirrorPlayback;
     private readonly GposeNativeEyeBridge? nativeBridge;
     private string? nativeError;
     private bool captured, yielded;
@@ -29,13 +30,18 @@ public sealed class NativeEyeDriver : IDisposable
         this.client = client; this.config = config; this.scanner = scanner; this.log = log; this.objects = objects; this.targets = targets; this.synchronizeConfig = synchronizeConfig;
         if (scanner != null && log != null) { nativeBridge = new(scanner, log); if (objects != null && targets != null) nativeBridge.ConfigureResolver(objects, targets); }
     }
-    internal NativeEyeDriver? CreatePlaybackSibling(Func<ActorBinding, ICharacter?>? remoteResolver = null)
+    internal NativeEyeDriver? CreatePlaybackSibling(Func<ActorBinding, ICharacter?>? remoteResolver = null,
+        bool mirrorPlayback = false)
     {
         if (nativeBridge == null || scanner == null || log == null || objects == null || targets == null) return null;
-        var sibling = new NativeEyeDriver(client, config, scanner, log, objects, targets, synchronizeConfig: false);
+        var sibling = new NativeEyeDriver(client, config, scanner, log, objects, targets, synchronizeConfig: false)
+        { mirrorPlayback = mirrorPlayback };
         sibling.nativeBridge!.ResolveRemoteCarrier = remoteResolver;
         return sibling;
     }
+    internal bool OwnsTrackingOverride(string key) =>
+        bindingKey == key && captured && !yielded && last is { Tracking: true };
+
     internal static string PlaybackKey(ActorBinding binding) =>
         $"{binding.GameObjectId}:{binding.EntityId}:{binding.ObjectIndex}:{binding.DataId}:{binding.ObjectKind}:{binding.Name}";
     internal void ResetForBinding(ActorBinding binding, bool ownsConfig)
@@ -94,7 +100,7 @@ public sealed class NativeEyeDriver : IDisposable
         if (nativeBridge == null) { tracking = (uint)tracking; left = (uint)left; right = (uint)right; }
         var next = new NativeEyeKeyframe { Tracking = frame.Tracking, TrackingIntensity = tracking, ManualOpening = frame.ManualOpening,
             LeftOpening = left, RightOpening = right };
-        bool applied = nativeBridge?.TryApply(next) ?? true;
+        bool applied = nativeBridge?.TryApply(next, mirrorPlayback ? current : null) ?? true;
         if (!applied) { nativeError = nativeBridge!.Status; Status = "角色眼开度未更新：" + nativeError; return false; }
         bool configWritten = !synchronizeConfig || !client.IsGPosing || TryWriteConfig(next);
         if (!configWritten && nativeBridge == null) { Status = "无法写入 GPose 眼开度配置。"; return false; }
@@ -105,7 +111,7 @@ public sealed class NativeEyeDriver : IDisposable
     public void Reset()
     {
         if (captured && !yielded && original != null && TryRead(out var current) && captured && !yielded && last != null && Same(current, last))
-        { nativeBridge?.TryApply(original); if (synchronizeConfig && client.IsGPosing) TryWriteConfig(original); }
+        { nativeBridge?.TryApply(original, mirrorPlayback ? current : null); if (synchronizeConfig && client.IsGPosing) TryWriteConfig(original); }
         captured = yielded = false; capturedActor = 0; original = last = null;
     }
     private bool TryWriteConfig(NativeEyeKeyframe f)
@@ -120,8 +126,9 @@ public sealed class NativeEyeDriver : IDisposable
         }
         catch (Exception) { return false; }
     }
-    private static bool Same(NativeEyeKeyframe a, NativeEyeKeyframe b) => a.Tracking == b.Tracking
-        && Math.Abs((a.TrackingIntensity ?? 0) - (b.TrackingIntensity ?? 0)) < .001f && a.ManualOpening == b.ManualOpening
-        && Math.Abs(a.LeftOpening - b.LeftOpening) < .001f && Math.Abs(a.RightOpening - b.RightOpening) < .001f;
+    private bool Same(NativeEyeKeyframe a, NativeEyeKeyframe b) => mirrorPlayback ? a.SameLiveControls(b) :
+        a.Tracking == b.Tracking && Math.Abs((a.TrackingIntensity ?? 0) - (b.TrackingIntensity ?? 0)) < .001f &&
+        a.ManualOpening == b.ManualOpening && Math.Abs(a.LeftOpening - b.LeftOpening) < .001f &&
+        Math.Abs(a.RightOpening - b.RightOpening) < .001f;
     public void Dispose() => Reset();
 }

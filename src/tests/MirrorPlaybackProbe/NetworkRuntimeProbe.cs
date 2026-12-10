@@ -449,7 +449,7 @@ internal static class NetworkRuntimeProbe
         while (await sub.ReadNextAsync(ct) is { } read)
         {
             if (read.View.Actors.GetValueOrDefault(role)?.State is not { } state) continue;
-            var mapped = AaaMirrorPayloads.ReadFrame(profile, MirrorActorPackets.ReadFrame(state.Data, profile), "qa-rig", _ => null);
+            var mapped = AaaMirrorPayloads.ReadFrame(profile, MirrorActorPackets.ReadFrame(state.Data, profile), "qa-rig");
             if (mapped.Root.Position != new Vector3(2,3,4) || mapped.Root.Rotation != .4f ||
                 mapped.Animation.Single().ActionTimelineId != 42 || !mapped.PoseMode || mapped.Bones[bone] != change ||
                 mapped.Eyes is not { LeftOpening: 23, RightOpening: 67 } || mapped.FaceControls.Single() != face)

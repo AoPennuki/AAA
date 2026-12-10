@@ -95,16 +95,6 @@ public sealed partial class TimelineController
         return true;
     }
 
-    private void ReadDisplayedGazeCoordinates(ActorGazePose pose)
-    {
-        if (pose.TorsoEnabled && pose.TorsoNativeMode == 1 && actorGazeDriver.TryGetTargetWorldPosition(pose.TorsoNativeTargetId, out var torso))
-            pose.TorsoTarget = torso;
-        if (pose.HeadEnabled && pose.HeadNativeMode == 1 && actorGazeDriver.TryGetTargetWorldPosition(pose.HeadNativeTargetId, out var head))
-            pose.HeadTarget = head;
-        if (pose.EyesEnabled && pose.EyesNativeMode == 1 && actorGazeDriver.TryGetTargetWorldPosition(pose.EyesNativeTargetId, out var eyes))
-            pose.EyesTarget = eyes;
-    }
-
     internal unsafe bool TryReadModelBounds(TimelineActorEntity actor, out nint address, out Vector3 foot, out float height, out float radius)
     {
         address = 0; foot = default; height = radius = 0;

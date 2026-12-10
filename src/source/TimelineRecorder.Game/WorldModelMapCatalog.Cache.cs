@@ -14,7 +14,7 @@ namespace TimelineRecorder.Game;
 
 internal sealed partial class WorldModelMapCatalog
 {
-    private const int DirectoryContentRevision = 5;
+    private const int DirectoryContentRevision = 6;
     private bool canSaveDirectory = true;
     internal bool LoadedFromDisk { get; private set; }
     private sealed record CachedDirectory(string Identity, Dictionary<string, int[]> Maps, Dictionary<string, string[]> Names);

@@ -458,15 +458,9 @@ public sealed class AaaMirrorActorReceiver : IAsyncDisposable
         }
     }
 
-    internal Guid? ResolveBoundRole(ulong nativeId, bool forGaze = false)
+    internal Guid? ResolveBoundRole(ulong nativeId)
     {
-        // A selectable, registered target can be looked at while its VFX renderer is still becoming ready.
-        var renderBindings = forGaze
-            ? bindings.Where(pair => !pair.Value.Preview && !pair.Value.Paused && IsBindingCurrent(pair.Key, pair.Value))
-                .Select(pair => (Role: pair.Key, pair.Value.Actor))
-                .Concat(ReadSceneEffectActors(includeDirectorAliases: true))
-            : ReadSceneEffectActors(includeDirectorAliases: true);
-        var rendered = renderBindings
+        var rendered = ReadSceneEffectActors(includeDirectorAliases: true)
             .Where(entry => editor.MatchesMirrorActorTarget(entry.Actor.Binding, nativeId))
             .Select(entry => entry.Role);
         var native = View.Actors.Where(entry => !withdrawnRoles.Contains(entry.Key) &&

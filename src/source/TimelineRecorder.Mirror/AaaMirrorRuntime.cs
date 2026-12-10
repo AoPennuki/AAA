@@ -69,6 +69,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
         MirrorLayoutReadiness LayoutReadiness, string? WaitReason);
     private static readonly NetworkRoster Empty = new([], []);
     private readonly Uri? relay = fixtureRelay ?? ReadRelay();
+    internal string? DefaultRoomCode { get; } = ReadDefaultRoomCode();
     private readonly ConcurrentQueue<Action> commands = new();
     private readonly Dictionary<Guid, TimelineActorEntity> actors = [];
     private readonly HashSet<Guid> writing = [];
@@ -179,9 +180,13 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
     internal void Create() => commands.Enqueue(() => Start(null));
     internal static bool IsRoomCode(string text) => NetworkRoomCode.TryNormalize(text, out _) ||
         MirrorActorInvite.TryParse(text, out _);
+    internal static string EffectiveRoomCode(string input, string? defaultCode) =>
+        string.IsNullOrWhiteSpace(input) ? defaultCode ?? "" : input.Trim();
+
     internal void Join(string text) => commands.Enqueue(() =>
     {
-        if (IsRoomCode(text)) Start(text);
+        string code = EffectiveRoomCode(text, DefaultRoomCode);
+        if (IsRoomCode(code)) Start(code);
         else status = "房间码无效";
     });
 
@@ -779,6 +784,15 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
     {
         try { await (await task.ConfigureAwait(false)).Room.DisposeAsync().ConfigureAwait(false); }
         catch (OperationCanceledException) { }
+    }
+
+    private static string? ReadDefaultRoomCode()
+    {
+        using var embedded = typeof(AaaMirrorRuntime).Assembly.GetManifestResourceStream("AAA.QaDefaultRoomCode");
+        if (embedded == null) return null;
+        using var reader = new StreamReader(embedded);
+        var code = reader.ReadToEnd().Trim();
+        return NetworkRoomCode.TryNormalize(code, out var normalized) ? NetworkRoomCode.Display(normalized) : null;
     }
 
     private static Uri? ReadRelay()

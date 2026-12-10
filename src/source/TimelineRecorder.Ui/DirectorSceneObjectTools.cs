@@ -18,19 +18,7 @@ namespace TimelineRecorder.Ui;
 
 internal sealed class DirectorSceneObjectTools(TimelineController controller, PluginWindow window, DirectorConsoleState state)
 {
-    private enum WorldModelLoadMode { Single, SharedGroup, Layout }
-
-    private sealed record WorldModelLoadChoice(string ModelPath, WorldModelMapCatalog.NativeGroup[] Groups,
-        WorldModelMapCatalog.LayoutGroup[] Layers)
-    {
-        internal WorldModelLoadMode Mode { get; set; } =
-            SceneObjectPickerPreferences.WorldModelKind == SceneObjectKind.Furniture && Groups.Length != 0
-                ? WorldModelLoadMode.SharedGroup
-                : SceneObjectPickerPreferences.WorldLayout && Layers.Length != 0
-                    ? WorldModelLoadMode.Layout : WorldModelLoadMode.Single;
-        internal int SharedGroupIndex { get; set; }
-        internal int LayoutIndex { get; set; }
-    }
+    private sealed record WorldModelLoadChoice(string ModelPath, WorldModelMapCatalog.LayoutGroup[] Assemblies);
 
     private static readonly SceneObjectKind[] WorldKinds = [SceneObjectKind.Model, SceneObjectKind.Prop, SceneObjectKind.Furniture];
     private static readonly SceneObjectKind[] WorldWorkspaceKinds =
@@ -47,6 +35,7 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
     private string addScenePath = "";
     private bool addScenePathFromModelPicker;
     private string? pendingWorldModelPath;
+    private bool pendingAirshipAssembly;
     private WorldModelLoadChoice? worldModelLoadChoice;
     private string assemblyName = "";
     private string? addSceneDisplayName;
@@ -522,6 +511,7 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
         if (ImGui.SmallButton(vfx ? UiText.T("添加 VFX", "Add VFX", "VFXを追加") : UiText.T("添加物体", "Add Object", "オブジェクトを追加")))
         {
             pendingWorldModelPath = null;
+            pendingAirshipAssembly = false;
             worldModelLoadChoice = null;
             var vfxChoice = SceneObjectPickerPreferences.Vfx;
             automaticVfxPlacement = vfx && vfxChoice.Automatic;
@@ -540,6 +530,7 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
         if (addSceneKind == SceneObjectKind.Model) worldResourcePicker?.CancelAssemblyQueries();
         if (!VfxKinds.Contains(addSceneKind) || !VfxKinds.Contains(kind)) addScenePath = "";
         pendingWorldModelPath = null;
+        pendingAirshipAssembly = false;
         addSceneDisplayName = null;
         addScenePathFromModelPicker = false;
         addSceneKind = kind;
@@ -595,6 +586,7 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
             if (ImGui.InputText(UiText.T("资源路径", "Resource Path", "リソースパス"), ref addScenePath, 512))
             {
                 addSceneDisplayName = null;
+                pendingAirshipAssembly = false;
                 addScenePathFromModelPicker = false;
             }
             activate = addSceneKind switch
@@ -625,8 +617,7 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
             addSceneKind == SceneObjectKind.Prop ? "" : addScenePath,
             (ushort)propModel, (ushort)propType, (ushort)propVariant, addSceneDisplayName) is { } entry)
         {
-            if (!vfx) SceneObjectPickerPreferences.Remember(addSceneKind,
-                confirmedModelChoice: addSceneKind == SceneObjectKind.Furniture);
+            if (!vfx) SceneObjectPickerPreferences.Remember(addSceneKind);
             SelectSceneObject(entry.Id);
             ImGui.CloseCurrentPopup();
         }
@@ -634,24 +625,37 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
 
     private void DrawWorldModelLoadChoice(MapWorldModelSelector models, bool activate)
     {
+        if (pendingAirshipAssembly)
+        {
+            var ship = models.ReadAirshipAssembly(out bool waitingForShip);
+            if (waitingForShip)
+            {
+                ImGui.TextUnformatted(UiText.T("正在读取飞艇组合…", "Reading airship assembly…", "飛空艇セットを読み込み中…"));
+                ImGui.SameLine();
+                if (ImGui.SmallButton(UiText.T("取消", "Cancel", "キャンセル"))) pendingAirshipAssembly = false;
+                return;
+            }
+            pendingAirshipAssembly = false;
+            if (ship == null)
+                ImGui.TextUnformatted(UiText.T("找不到完整飞艇资源", "Complete airship resources unavailable", "完全な飛空艇のリソースが見つかりません"));
+            else FinishModelLoad(controller.AddSceneObject(SceneObjectKind.Model, WorldModelNames.ArkAirshipDeck,
+                displayName: models.AirshipDisplayName, modelParts: ship.Parts));
+            return;
+        }
+
         const string loadId = "###aaa_world_model_load_choice";
         string path = PathData.Normalize(addScenePath);
         bool valid = path.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase);
         var (groups, layers, loading) = models.ModelGroups(valid ? path : "");
+        int count = groups.Length + layers.Length;
         if (valid)
         {
-            string status = loading ? UiText.T("正在查找组合…", "Checking for assemblies…") :
-                (groups.Length, layers.Length) switch
-                {
-                    (0, 0) => UiText.T("未找到组合", "No assembly found"),
-                    (0, var count) => UiText.T($"原版布局组 {count}", $"Original layouts {count}"),
-                    (var count, 0) => UiText.T($"共享组 {count}", $"Shared groups {count}"),
-                    _ => UiText.T($"共享组 {groups.Length} · 原版布局组 {layers.Length}",
-                        $"Shared groups {groups.Length} · Original layouts {layers.Length}"),
-                };
+            string status = loading ? UiText.T("正在查找场景组合…", "Checking for scene assemblies…", "シーンセットを検索中…") :
+                count == 0 ? UiText.T("未找到场景组合", "No scene assembly found", "シーンセットが見つかりません") :
+                UiText.T($"场景组合 {count}", $"Scene assemblies {count}", $"シーンセット {count}");
             ImGui.TextUnformatted(status);
-            if (groups.Length + layers.Length != 0 && ImGui.IsItemHovered())
-                ImGui.SetTooltip(string.Join("\n", groups.Select(group => group.Name).Concat(layers.Select(layer => layer.Name)).Take(10)));
+            if (count != 0 && ImGui.IsItemHovered())
+                ImGui.SetTooltip(string.Join("\n", layers.Select(layer => layer.Name).Concat(groups.Select(group => group.Name)).Take(10)));
         }
         ImGui.BeginDisabled(!valid);
         bool choose = ImGui.Button(UiText.T("加载模型", "Load Model", "モデルを読み込む"));
@@ -663,69 +667,52 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
             if (loading)
             {
                 ImGui.SameLine();
-                if (ImGui.SmallButton(UiText.T("取消查询", "Cancel Search"))) pendingWorldModelPath = null;
+                if (ImGui.SmallButton(UiText.T("取消查询", "Cancel Search", "検索をキャンセル"))) pendingWorldModelPath = null;
             }
             else
             {
                 pendingWorldModelPath = null;
-                if (groups.Length + layers.Length == 0)
+                if (count == 0)
                 {
-                    if (controller.AddSceneObject(SceneObjectKind.Model, requestedPath, displayName: models.NamedModel(requestedPath)) is { } model)
-                    {
-                        SceneObjectPickerPreferences.Remember(SceneObjectKind.Model);
-                        SelectSceneObject(model.Id);
-                        ImGui.CloseCurrentPopup();
-                    }
+                    FinishModelLoad(controller.AddSceneObject(SceneObjectKind.Model, requestedPath, displayName: models.NamedModel(requestedPath)));
                     return;
                 }
-                worldModelLoadChoice = new(requestedPath, groups, layers);
+                worldModelLoadChoice = new(requestedPath, [.. layers, .. groups.Select(group =>
+                    new WorldModelMapCatalog.LayoutGroup(group.Name, group.Path, [UnplacedGroup(group.Path)])
+                    {
+                        SourceMap = group.SourceMaps.FirstOrDefault()
+                    })]);
                 assemblyName = "";
                 ImGui.OpenPopup(loadId);
             }
         }
 
-        string popup = UiText.T("加载世界物体", "Load World Object", "ワールドオブジェクトを読み込む") + loadId;
+        string popup = UiText.T("选择场景组合", "Choose Scene Assembly", "シーンセットを選択") + loadId;
         if (worldModelLoadChoice is not { } choice ||
             !ImGui.BeginPopupModal(popup, ImGuiWindowFlags.AlwaysAutoResize)) return;
-        ImGui.TextUnformatted(Path.GetFileName(choice.ModelPath));
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(choice.ModelPath);
-
-        if (ImGui.RadioButton(UiText.T("世界模型（单件）", "World Model (Single)"), choice.Mode == WorldModelLoadMode.Single))
-            choice.Mode = WorldModelLoadMode.Single;
-        if (choice.Groups.Length != 0 &&
-            ImGui.RadioButton(UiText.T("家具（原版共享组）", "Furniture (Original Group)"), choice.Mode == WorldModelLoadMode.SharedGroup))
-            choice.Mode = WorldModelLoadMode.SharedGroup;
-        if (choice.Layers.Length != 0 &&
-            ImGui.RadioButton(UiText.T("原版布局组", "Original Layout Group"), choice.Mode == WorldModelLoadMode.Layout))
-            choice.Mode = WorldModelLoadMode.Layout;
-        if (choice.Mode != WorldModelLoadMode.Single)
-        {
-            ImGui.SetNextItemWidth(320f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
-            ImGui.InputTextWithHint("###assembly_name", UiText.T("组合名称（可选）", "Group name (optional)"), ref assemblyName, 128);
-        }
-        if (choice.Mode == WorldModelLoadMode.SharedGroup) DrawSharedGroupChoice(choice);
-        if (choice.Mode == WorldModelLoadMode.Layout) DrawLayoutChoice(choice);
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("###assembly_name", UiText.T("组合名称（可选）", "Group name (optional)", "セット名（任意）"),
+            ref assemblyName, 128);
 
         SceneObjectEntry? added = null;
-        if (ImGui.Button(UiText.T("加载", "Load", "読み込む")))
+        int rows = Math.Clamp(choice.Assemblies.Length, 2, 8);
+        if (ImGui.BeginChild("##scene_assemblies", new(350 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale,
+            rows * ImGui.GetTextLineHeightWithSpacing() + ImGui.GetStyle().WindowPadding.Y * 2), true))
         {
-            string? customName = string.IsNullOrWhiteSpace(assemblyName) ? null : assemblyName.Trim();
-            switch (choice.Mode)
+            foreach (var layout in choice.Assemblies)
             {
-                case WorldModelLoadMode.SharedGroup:
-                    var group = choice.Groups[choice.SharedGroupIndex];
-                    added = controller.AddSceneObject(SceneObjectKind.Furniture, group.Path, displayName: customName ?? group.Name);
-                    break;
-                case WorldModelLoadMode.Layout:
-                    var layout = choice.Layers[choice.LayoutIndex];
+                string label = $"{layout.Name}###{layout.Source}";
+                if (ImGui.Selectable(label))
                     added = controller.AddSceneObject(SceneObjectKind.Model, choice.ModelPath,
-                        displayName: customName ?? layout.Name, modelParts: layout.Parts);
-                    break;
-                default:
-                    added = controller.AddSceneObject(SceneObjectKind.Model, choice.ModelPath, displayName: models.NamedModel(choice.ModelPath));
-                    break;
+                        displayName: string.IsNullOrWhiteSpace(assemblyName) ? layout.Name : assemblyName.Trim(),
+                        modelParts: layout.Parts);
+                if (ImGui.IsItemHovered()) DrawSceneAssemblyTooltip(layout);
             }
         }
+        ImGui.EndChild();
+
+        if (ImGui.Button(UiText.T("只加载当前模型", "Load Single Model", "単体モデルを読み込む")))
+            added = controller.AddSceneObject(SceneObjectKind.Model, choice.ModelPath, displayName: models.NamedModel(choice.ModelPath));
         ImGui.SameLine();
         if (ImGui.Button(UiText.T("取消", "Cancel", "キャンセル")) || added != null)
         {
@@ -733,64 +720,28 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
             ImGui.CloseCurrentPopup();
         }
         ImGui.EndPopup();
-        if (added != null)
-        {
-            SceneObjectPickerPreferences.Remember(added.Kind, confirmedModelChoice: true, worldLayout: choice.Mode == WorldModelLoadMode.Layout);
-            SelectSceneObject(added.Id);
-            ImGui.CloseCurrentPopup();
-        }
+        FinishModelLoad(added);
     }
 
-    private void DrawSharedGroupChoice(WorldModelLoadChoice choice)
+    private void FinishModelLoad(SceneObjectEntry? entry)
     {
-        ImGui.SetNextItemWidth(320f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
-        if (!ImGui.BeginCombo("###aaa_original_group", choice.Groups[choice.SharedGroupIndex].Name)) return;
-        for (int index = 0; index < choice.Groups.Length; index++)
-        {
-            var group = choice.Groups[index];
-            if (ImGui.Selectable($"{group.Name}###{group.Path}", choice.SharedGroupIndex == index)) choice.SharedGroupIndex = index;
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.BeginTooltip();
-                ImGui.TextUnformatted(group.Path);
-                if (group.SourceMaps.Length > 0)
-                    ImGui.TextWrapped(UiText.T($"来源地图（{group.SourceMaps.Length}） · {string.Join("、", group.SourceMaps.Take(5))}",
-                        $"Source maps ({group.SourceMaps.Length}) · {string.Join(", ", group.SourceMaps.Take(5))}"));
-                ImGui.TextDisabled(UiText.T($"包含 {group.DistinctModels} 种模型", $"{group.DistinctModels} distinct models"));
-                assemblyPreview.Draw(group.Path, token => WorldModelThumbnail.ReadAssemblyAsync(
-                    GameDataProvider.Instance, [UnplacedGroup(group.Path)], cancellation: token));
-                ImGui.EndTooltip();
-            }
-        }
-        ImGui.EndCombo();
+        if (entry == null) return;
+        SceneObjectPickerPreferences.Remember(SceneObjectKind.Model);
+        SelectSceneObject(entry.Id);
+        ImGui.CloseCurrentPopup();
     }
 
-    private void DrawLayoutChoice(WorldModelLoadChoice choice)
+    private void DrawSceneAssemblyTooltip(WorldModelMapCatalog.LayoutGroup layout)
     {
-        ImGui.SetNextItemWidth(320f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
-        if (!ImGui.BeginCombo("###aaa_map_layout", choice.Layers[choice.LayoutIndex].Name)) return;
-        for (int index = 0; index < choice.Layers.Length; index++)
-        {
-            var layer = choice.Layers[index];
-            string label = UiText.T($"{layer.Name}（{layer.Parts.Length} 件）", $"{layer.Name} ({layer.Parts.Length} parts)");
-            if (ImGui.Selectable($"{label}###{layer.Source}", choice.LayoutIndex == index)) choice.LayoutIndex = index;
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.BeginTooltip();
-                ImGui.TextUnformatted(layer.Source);
-                if (layer.SourceMap is { } sourceMap)
-                    ImGui.TextDisabled(UiText.T($"来源地图 · {sourceMap}", $"Source map · {sourceMap}"));
-                if (layer.IsWholeMap)
-                    ImGui.TextDisabled(UiText.T("整图静态组合，模型分批加载", "Whole-map static assembly, loaded in batches"));
-                else if (layer.HasExplicitDoorState && layer.Parts.Any(part => part.InitialDoorState == SceneModelDoorState.Open))
-                    ImGui.TextDisabled(UiText.T("加载后查看原版开门姿态", "Load to see the original open-door pose"));
-                else
-                    assemblyPreview.Draw(layer.Source, token => WorldModelThumbnail.ReadAssemblyAsync(
-                        GameDataProvider.Instance, layer.Parts, cancellation: token));
-                ImGui.EndTooltip();
-            }
-        }
-        ImGui.EndCombo();
+        ImGui.BeginTooltip();
+        ImGui.TextUnformatted(layout.Source);
+        if (layout.SourceMap is { } map) ImGui.TextDisabled(map);
+        if (layout.HasExplicitDoorState && layout.Parts.Any(part => part.InitialDoorState == SceneModelDoorState.Open))
+            ImGui.TextDisabled(UiText.T("加载后查看原版开门姿态", "Load to see the original open-door pose"));
+        else if (!layout.IsWholeMap)
+            assemblyPreview.Draw(layout.Source, token => WorldModelThumbnail.ReadAssemblyAsync(
+                GameDataProvider.Instance, layout.Parts, cancellation: token));
+        ImGui.EndTooltip();
     }
 
     private bool DrawPathPicker(GamePathSelector picker)
@@ -800,12 +751,20 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
         if (modelPicker?.ConsumeMapSelectionChange() == true)
         {
             pendingWorldModelPath = null;
+            pendingAirshipAssembly = false;
             worldModelLoadChoice = null;
             if (addScenePathFromModelPicker) addScenePath = "";
             addScenePathFromModelPicker = false;
         }
         if (picker.SoftSelectionChanged && picker.SoftSelected is { } item)
         {
+            pendingAirshipAssembly = modelPicker?.IsAirshipAssembly(item) == true;
+            if (pendingAirshipAssembly)
+            {
+                pendingWorldModelPath = null;
+                worldModelLoadChoice = null;
+                return false;
+            }
             addScenePath = item.Info.Path;
             addScenePathFromModelPicker = modelPicker != null;
         }
@@ -819,7 +778,8 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
         if (furnitureResourcePicker.SoftSelectionChanged && furnitureResourcePicker.SoftSelected is { } item)
         {
             addScenePath = item.GetPath();
-            addSceneDisplayName = item.Name;
+            addSceneDisplayName = SceneObjectPickerPreferences.FavoriteName(
+                SceneObjectPickerPreferences.FurnitureKey(item.ModelKey)) ?? item.Name;
         }
         return furnitureResourcePicker.SelectionChanged;
     }

@@ -12,20 +12,14 @@ internal static class WorldModelPickerProbe
         {
             var log = DispatchProxy.Create<IPluginLog, RootSourceProbe.NullProxy>();
             SceneObjectPickerPreferences.Initialize(directory, log);
-            Check(SceneObjectPickerPreferences.WorldKind == SceneObjectKind.Furniture &&
-                SceneObjectPickerPreferences.WorldModelKind == SceneObjectKind.Model, "Initial picker types");
-            SceneObjectPickerPreferences.Remember(SceneObjectKind.Furniture, confirmedModelChoice: true);
-            SceneObjectPickerPreferences.Initialize(directory, log);
-            Check(SceneObjectPickerPreferences.WorldKind == SceneObjectKind.Furniture &&
-                SceneObjectPickerPreferences.WorldModelKind == SceneObjectKind.Furniture, "Furniture confirmation after reopen");
+            Check(SceneObjectPickerPreferences.WorldKind == SceneObjectKind.Furniture, "Initial picker type");
             SceneObjectPickerPreferences.Remember(SceneObjectKind.Model);
-            Check(SceneObjectPickerPreferences.WorldKind == SceneObjectKind.Model &&
-                SceneObjectPickerPreferences.WorldModelKind == SceneObjectKind.Model, "The world model browser defaults to loading a world model");
-            SceneObjectPickerPreferences.Remember(SceneObjectKind.Model, confirmedModelChoice: true);
             SceneObjectPickerPreferences.Initialize(directory, log);
-            Check(SceneObjectPickerPreferences.WorldKind == SceneObjectKind.Model &&
-                SceneObjectPickerPreferences.WorldModelKind == SceneObjectKind.Model, "Model confirmation after reopen");
-            Console.WriteLine("PASS the picker remembers world models and furniture across sessions, and the model browser defaults to loading a world model");
+            Check(SceneObjectPickerPreferences.WorldKind == SceneObjectKind.Model, "World models remain selected after reopen");
+            SceneObjectPickerPreferences.Remember(SceneObjectKind.Furniture);
+            SceneObjectPickerPreferences.Initialize(directory, log);
+            Check(SceneObjectPickerPreferences.WorldKind == SceneObjectKind.Furniture, "Furniture remains selected after reopen");
+            Console.WriteLine("PASS the picker remembers world model and furniture categories across sessions");
         }
         finally
         {

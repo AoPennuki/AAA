@@ -183,6 +183,11 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
                     }
                 }
             }
+            if (!PrepareStandEventDeparture())
+            {
+                if (!continuing) isolation?.Release();
+                return;
+            }
             origin ??= entry;
             Enabled = true;
             departure = current;
@@ -308,7 +313,7 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
                     Status = "等待坐骑、飞行或当前演出结束后恢复原地图。";
                     return;
                 }
-                if (BlockReason(entering: false) != null) return;
+                if (BlockReason(entering: false) != null || !PrepareStandEventDeparture()) return;
                 Dispatch(saved.Layout.GameTerritory, saved.Layout.GameFilter);
                 returnSubmitted = true;
                 return;
@@ -380,11 +385,89 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
             current.GameObjectId != expectedId || !IsGrounded(current) ||
             !ValidPosition(current.Position) || !float.IsFinite(current.Rotation))
             return false;
-        return true;
+        return PrepareStandEventDeparture();
     }
 
     private void LogDutyFilter(uint raw, uint layer, bool restored) =>
         log.Information("AAA HY read back room stage: raw={Raw} layer={Layer} restored={Restored}", raw, layer, restored);
+
+    private bool PrepareStandEventDeparture()
+    {
+        var manager = StandObjectManager.Addresses.Instance.Value == 0 ? null : StandObjectManager.Instance();
+        var world = LayoutWorld.Instance();
+        if (native == null || manager == null || world == null ||
+            !HyNativeEntries.IsReadable((nint)manager, (nuint)sizeof(StandObjectManager)))
+        {
+            Status = "当前地图的原生场景对象管理器不可用。";
+            return false;
+        }
+
+        // Stand-event objects can be absent from Dalamud's object table. Retire
+        // their layout-backed attachments while the original layout is still alive.
+        var slots = manager->EventObjects;
+        Span<int> retiring = stackalloc int[slots.Length];
+        Span<nint> groups = stackalloc nint[slots.Length];
+        int count = 0;
+        for (int i = 0; i < slots.Length; ++i)
+        {
+            var entry = slots[i].Value;
+            if (entry == null) continue;
+            long offset = (nint)entry - (nint)manager->EventObjectMemory;
+            long stride = manager->EventObjectSize;
+            if (manager->EventObjectMemory == null || stride < sizeof(EventObject) ||
+                offset < 0 || offset % stride != 0 || offset / stride >= slots.Length ||
+                !HyNativeEntries.IsReadable((nint)entry, (nuint)sizeof(EventObject)))
+            {
+                Status = $"切图前无法核对原生场景对象槽 {i}。";
+                return false;
+            }
+            var actor = &entry->GameObject;
+            var group = actor->SharedGroupLayoutInstance;
+            if (group == null) continue;
+            if (!HyNativeEntries.IsReadable((nint)group, (nuint)sizeof(ILayoutInstance)) ||
+                !HyNativeEntries.IsReadable((nint)actor->VirtualTable, 61 * (nuint)sizeof(nint)) ||
+                !native.IsGameFunction((nint)actor->VirtualTable->Terminate))
+            {
+                Status = $"切图前无法确认场景对象槽 {i} 的共享组或清理入口。";
+                return false;
+            }
+            var groupTable = *(nint**)group;
+            if (!HyNativeEntries.IsReadable((nint)groupTable, 3 * (nuint)sizeof(nint)) ||
+                !native.IsGameFunction(groupTable[0]) || !native.IsGameFunction(groupTable[2]))
+            {
+                Status = $"切图前发现槽 {i} 的场景共享组已失效。";
+                return false;
+            }
+            var owner = group->Layout;
+            if (owner == null) continue;
+            if ((owner != world->ActiveLayout && owner != world->GlobalLayout) ||
+                !HyNativeEntries.IsReadable((nint)owner, (nuint)sizeof(LayoutManager)) || owner->InitState != 7 ||
+                groups[..count].Contains((nint)group))
+            {
+                Status = $"切图前无法确认槽 {i} 的共享组仍归属当前布局。";
+                return false;
+            }
+            groups[count] = (nint)group;
+            retiring[count++] = i;
+        }
+        if (count == 0) return true;
+        if (!native.TryResolveStandEventRetirement(out nint entryPoint))
+        {
+            Status = "当前客户端的原生场景对象退场入口无法确认。";
+            return false;
+        }
+
+        var retire = (delegate* unmanaged<StandObjectManager*, int, byte, void>)entryPoint;
+        foreach (int slot in retiring[..count])
+        {
+            retire(manager, manager->Characters.Length + slot, 0);
+            if (slots[slot].Value == null) continue;
+            Status = $"场景对象槽 {slot} 未完成退场，已暂停切图。";
+            return false;
+        }
+        log.Information("AAA HY retired {Count} stand events before releasing the outgoing layout.", count);
+        return true;
+    }
 
     private void Dispatch(uint id, uint filter)
     {

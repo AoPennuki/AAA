@@ -1,4 +1,5 @@
 using System.Numerics;
+using TimelineRecorder.Mirror.V3;
 using TimelineRecorder.Game;
 using TimelineRecorder.Mirror.Aaa;
 using TimelineRecorder.Timeline;
@@ -20,30 +21,23 @@ internal static class PoseInterpolationProbe
 
         var headOrientation = Quaternion.CreateFromYawPitchRoll(.7f, .14f, -.11f);
         var destinationNeck = Quaternion.CreateFromYawPitchRoll(-.35f, .24f, .15f);
-        Require(BrioActorBoneDriver.TryConvertModelRotation(headOrientation, destinationNeck, out var localHead) &&
+        Require(BrioActorBoneDriver.TryConvertHeadRotation(headOrientation, destinationNeck, out var localHead) &&
             MathF.Abs(Quaternion.Dot(destinationNeck * localHead, headOrientation)) > .99999f &&
-            !BrioActorBoneDriver.TryConvertModelRotation(headOrientation, default, out _),
+            !BrioActorBoneDriver.TryConvertHeadRotation(headOrientation, default, out _),
             "model-space head output accounts for the receiver's neck orientation and rejects an invalid parent");
-        var halfHead = AaaMirrorFrameInterpolation.Sample(before with { HeadRotation = Quaternion.Identity },
-            after with { HeadRotation = headOrientation }, .5f);
-        Require(halfHead.HeadRotation is { } blendedHead &&
-            MathF.Abs(Quaternion.Dot(Quaternion.Slerp(Quaternion.Identity, headOrientation, .5f), blendedHead)) > .99999f,
-            "head rotation interpolates independently of gaze targets and the pose rig");
-
-        var afterEyes = new ActorRenderedGaze[]
+        var profile = new MirrorActorProfile(Guid.NewGuid(), "fixture.lvb", "rig", [], default);
+        var packet = AaaMirrorPayloads.Frame(profile, new(), [], new(true, [], null, null,
+            [new(ActorGazeChannel.Head, true, new(3, 4, 5), 3, null, false)]));
+        var legacy = System.Text.Json.Nodes.JsonNode.Parse(packet.Effects.GetRawText())!.AsObject();
+        legacy["HeadRotation"] = System.Text.Json.Nodes.JsonNode.Parse("""{"X":0,"Y":0.6,"Z":0,"W":0.8}""");
+        var parsed = AaaMirrorPayloads.ReadFrame(profile, packet with
         {
-            new(ActorRenderedGazeJoint.LeftEye, headOrientation),
-            new(ActorRenderedGazeJoint.RightEye, destinationNeck),
-        };
-        var known = before with { RenderedGaze = afterEyes.Select(item => item with { Rotation = Quaternion.Identity }).ToArray() };
-        var next = after with { RenderedGaze = afterEyes };
-        var mixed = AaaMirrorFrameInterpolation.Sample(known, next, .5f);
-        Require(mixed.RenderedGaze.Count == 2 && mixed.RenderedGaze.Zip(afterEyes, (a, b) => a.Joint == b.Joint &&
-            MathF.Abs(Quaternion.Dot(a.Rotation, Quaternion.Slerp(Quaternion.Identity, b.Rotation, .5f))) > .99999f).All(same => same),
-            "both eyeballs interpolate independently in their face rig");
-        Require(AaaMirrorFrameInterpolation.Sample(next, after, .5f).RenderedGaze.Count == 2 &&
-            AaaMirrorFrameInterpolation.Sample(next, after, 1).RenderedGaze.Count == 0,
-            "a missing rendered channel releases at its source sample boundary");
+            Effects = System.Text.Json.JsonSerializer.SerializeToElement(legacy)
+        }, profile.RigId);
+        Require(parsed.Gaze.Single().Target == new Vector3(3, 4, 5) && parsed.Bones.Count == 0,
+            "legacy head rotation leaves the native gaze parameters and pose independent");
+
+        VerifyLiveEyes();
 
         var newSpace = after with { BoneOffsets = true };
         var justBefore = AaaMirrorFrameInterpolation.Sample(before, newSpace, .99f);
@@ -70,6 +64,34 @@ internal static class PoseInterpolationProbe
             {
                 [head] = new(new Vector3(t, 0, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, t / 2), new Vector3(1 + t))
             }, true, new Dictionary<ActorBoneId, Vector3> { [wrist] = new(t) });
+    }
+
+    private static void VerifyLiveEyes()
+    {
+        var profile = new MirrorActorProfile(Guid.NewGuid(), "fixture.lvb", "rig", [], default);
+        AaaMappedFrame Decode(NativeEyeKeyframe? eyes)
+        {
+            var frame = AaaMirrorPayloads.Frame(profile, new(), [], new AaaLiveEffects(true, [], null, eyes, []));
+            return AaaMirrorPayloads.ReadFrame(profile, frame, profile.RigId);
+        }
+        var ambient = new NativeEyeKeyframe { Tracking = true, TrackingIntensity = 100, LeftOpening = 11, RightOpening = 30 };
+        Require(ambient.CopyLiveOverride() == null && Decode(ambient).Eyes == null,
+            "neither new capture nor legacy ambient tracking takes ownership of mirrored eyelids");
+        var tracking = Decode(ambient.CopyLiveOverride(authoredTracking: true));
+        Require(tracking.Eyes is { LiveTrackingOverride: true, TrackingIntensity: 100, ManualOpening: false,
+            LeftOpening: 100, RightOpening: 100 }, "an authored tracking key sends its intensity without automatic eyelid samples");
+
+        var start = Decode(new NativeEyeKeyframe { ManualOpening = true, LeftOpening = 20, RightOpening = 40 });
+        var end = Decode(new NativeEyeKeyframe { ManualOpening = true, LeftOpening = 60, RightOpening = 80 });
+        var half = AaaMirrorFrameInterpolation.Sample(start, end, .5f);
+        Require(half.Eyes is { ManualOpening: true, LeftOpening: 40, RightOpening: 60 } eyes &&
+            eyes.SameLiveControls(new NativeEyeKeyframe { ManualOpening = true, LeftOpening = 40.1f, RightOpening = 60.1f }) &&
+            !eyes.SameLiveControls(new NativeEyeKeyframe { ManualOpening = true, LeftOpening = 42, RightOpening = 60 }),
+            "manual eyelids interpolate independently and ignore sub-threshold write noise");
+        var release = Decode(null);
+        Require(AaaMirrorFrameInterpolation.Sample(end, release, .99f).Eyes != null &&
+            AaaMirrorFrameInterpolation.Sample(end, release, 1f).Eyes == null,
+            "the room releases explicit eyelid control at the authored sample boundary");
     }
 
     private static void Require(bool condition, string label)

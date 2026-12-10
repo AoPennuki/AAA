@@ -14,17 +14,20 @@ Add this custom plugin repository in Dalamud, then search for **AAA-创意工坊
 https://raw.githubusercontent.com/AoPennuki/AAA/main/repo.json
 \`\`\`
 
-For a manual install, download and extract the [shared 7.58 / 7.59 package](https://github.com/AoPennuki/AAA/releases/download/v3.0.6.9/AAA-3.0.6.9.zip) and load the root \`AAA.dll\` as a development plugin. Enable one installation at a time.
+For a manual install, download and extract the [3.0.7.5 manual package](https://github.com/AoPennuki/AAA/releases/download/v3.0.7.5/AAA-3.0.7.5.zip) and load the root \`AAA.dll\` as a development plugin. Enable one installation at a time.
 
 - \`/AAA on\` opens the panel.
 - \`/AAA off\` closes it.
 
-[Release notes](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.9) · [Build instructions](BUILD.md) · [License](LICENSE) · [Third-party notices](src/THIRD_PARTY_NOTICES.md)
+[Release notes](delivery/3.0.7.5.md) · [Build instructions](BUILD.md) · [License](LICENSE) · [Third-party notices](src/THIRD_PARTY_NOTICES.md)
+
+Version 3.0.7.5 has the default room code `XX0A-19B5-1EC3`. Pressing **Join Room** with the field empty uses this code. Entering another code takes precedence.
 
 ## Previous releases
 
 | Version | Source | Download |
 | --- | --- | --- |
+| 3.0.6.9 | [Source](https://github.com/AoPennuki/AAA/tree/v3.0.6.9) | [Download](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.9) |
 | 3.0.6.8 | [Source](https://github.com/AoPennuki/AAA/tree/v3.0.6.8-R41) | [Download](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.8-R41) |
 | 3.0.6.7 | [Source](https://github.com/AoPennuki/AAA/tree/v3.0.6.7-R41) | [Download](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.7-R41) |
 | 3.0.6.4 | [Source](https://github.com/AoPennuki/AAA/tree/v3.0.6.4-R41) | [Download](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.4-R41) |

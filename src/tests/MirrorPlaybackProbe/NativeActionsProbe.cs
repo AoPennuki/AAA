@@ -646,7 +646,7 @@ internal static class NativeActionsProbe
         var profile = new MirrorActorProfile(role, Layout, "test-rig", [], JsonSerializer.SerializeToElement(new { }));
         var old = AaaMirrorPayloads.Frame(profile, new(), [new() { ActionTimelineId = 42, Speed = 1 }], new(true, [], null, null, []),
             animationPhases: [new(0, 42, .5f, false) { NativeStartedAtMs = 100 }]);
-        var anchor = AaaMirrorPayloads.ReadFrame(profile, old, profile.RigId, _ => null);
+        var anchor = AaaMirrorPayloads.ReadFrame(profile, old, profile.RigId);
         Require(anchor.AnimationPhases.Single() is { NativeStartedAtMs: null, SourceSeconds: .5f },
             "an unclocked authority baseline keeps animation phase after clearing the old occurrence");
     }

@@ -17,6 +17,9 @@ public class FurnitureSelector(string id) : Selector<FurnitureDatabase.Furniture
 
     protected override SelectorFlags Flags => SelectorFlags.AllowSearch | SelectorFlags.AdaptiveSizing;
 
+    protected override bool FavoritesEnabled => true;
+    protected override bool FavoriteNamesEnabled => true;
+
     protected override string FavoriteKey(FurnitureDatabase.FurnitureInfo item) =>
         SceneObjectPickerPreferences.FurnitureKey(item.ModelKey);
 
@@ -27,7 +30,7 @@ public class FurnitureSelector(string id) : Selector<FurnitureDatabase.Furniture
 
     protected override bool Filter(FurnitureDatabase.FurnitureInfo item, string search)
     {
-        string searchTerm = $"{item.Name} {item.Category} {item.GetPath()}";
+        string searchTerm = $"{SceneObjectPickerPreferences.FavoriteName(FavoriteKey(item))} {item.Name} {item.Category} {item.GetPath()}";
 
         if(searchTerm.Contains(search, StringComparison.InvariantCultureIgnoreCase))
             return true;
@@ -50,6 +53,7 @@ public class FurnitureSelector(string id) : Selector<FurnitureDatabase.Furniture
 
         ImGui.SameLine();
 
-        ImGui.Text($"{item.Name}\n{item.Category}\n{(item.Indoors ? "Indoor" : "Outdoor")}");
+        string name = SceneObjectPickerPreferences.FavoriteName(FavoriteKey(item)) ?? item.Name;
+        ImGui.TextUnformatted($"{name}\n{item.Category}\n{(item.Indoors ? "Indoor" : "Outdoor")}");
     }
 }

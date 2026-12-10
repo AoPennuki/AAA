@@ -22,7 +22,6 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
     private const int ImpactReadyTimeoutMs = 1500;
     private const int ImpactTargetTimeoutMs = 1500;
     private readonly record struct LinkedActorIdentity(ActorBindingIdentity Actor, nint Address, long Generation);
-    private readonly record struct GazeBinding(LinkedActorIdentity? Target, ulong? NativeId);
     private readonly record struct StartedVfx(AaaActiveVfx Effect, LinkedActorIdentity? Target,
         long? CasterModel, long? TargetModel, long ImpactReadyDeadline = 0, long? RunningSince = null,
         int? RecordedLengthMs = null, bool ReusesNativeEffect = false);
@@ -37,8 +36,6 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
     private Dictionary<string, AaaActiveVfx> desiredVfx = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StartedVfx> startedVfx = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StartedVfx> linkedVfxCues = new(StringComparer.Ordinal);
-    private IReadOnlyList<AaaGaze> sharedGaze = [];
-    private Dictionary<Guid, GazeBinding>? gazeBindings;
     private MirrorActorProfile? profile;
     private long profileRevision;
     private bool hasFrame;
@@ -73,7 +70,7 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
         if (!reuseAppearance)
         {
             if (!output.TryBeginProfile(AaaMirrorPayloads.ReadAppearance(incoming))) return false;
-            if (output.IsRemoteCarrier) ResetGazeFrames(preserveTargets: true);
+            if (output.IsRemoteCarrier) ResetGazeFrames();
             else ResetEffects();
         }
         if (output.IsRemoteCarrier)
@@ -174,7 +171,7 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
     private ActorBoneRigIdentity? cachedNativeRig;
     private ActorBoneRigIdentity? sourceNativeRig;
     private MirrorActorFrame? latestGazeFrame;
-    private IReadOnlyList<AaaGaze> latestGaze = [];
+    private IReadOnlyList<ActorGazeKeyframe> latestGaze = [];
 
     public void OfferLatestFrame(MirrorActorFrame frame)
     {
@@ -212,54 +209,22 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
             (localRig != profile.RigId || cachedNativeRig != sourceNativeRig) && remotePose.HasSource;
         string decodeRig = remapRemote ? profile.RigId : localRig;
         static bool NeedsRig(MirrorActorFrame sample) => sample.PoseMode && (sample.Bones.Count != 0 || sample.IkTargets.Count != 0);
-        Dictionary<Guid, GazeBinding>? frameBindings = null;
         var mapped = Decode(frame, ref cachedFrame, ref cachedMapped);
         if (following != null && amount > 0)
             mapped = AaaMirrorFrameInterpolation.Sample(mapped, Decode(following, ref cachedFollowing, ref cachedMappedFollowing), amount);
-        IReadOnlyList<AaaGaze> legacy = buffered && latestGazeFrame != null ? latestGaze : mapped.SharedGaze;
-        uint localTargetChannels = 0;
-        foreach (var channel in legacy)
-            if (channel.LocalRoomTarget) localTargetChannels |= 1u << (int)channel.Channel;
-        if (localTargetChannels != 0)
-            mapped = mapped with
-            {
-                HeadRotation = (localTargetChannels & (1u << (int)ActorGazeChannel.Head)) != 0 ? null : mapped.HeadRotation,
-                RenderedGaze = mapped.RenderedGaze.Where(item => (localTargetChannels & ActorRenderedGaze.ChannelMask(item.Joint)) == 0).ToArray(),
-                FaceControls = (localTargetChannels & (1u << (int)ActorGazeChannel.Eyes)) != 0
-                    ? mapped.FaceControls.Where(item => !ActorFaceControls.IsEyeball(item.Control)).ToArray()
-                    : mapped.FaceControls,
-            };
-        uint renderedChannels = mapped.RenderedGazeMask();
-        bool NeedsLegacyGaze(ActorGazeChannel channel) => (renderedChannels & (1u << (int)channel)) == 0;
-        if (mapped.Gaze.Any(channel => !NeedsLegacyGaze(channel.Channel)))
-            mapped = mapped with { Gaze = mapped.Gaze.Where(channel => NeedsLegacyGaze(channel.Channel)).ToArray() };
-        if (legacy.Any(channel => !NeedsLegacyGaze(channel.Channel)))
-            legacy = legacy.Where(channel => NeedsLegacyGaze(channel.Channel)).ToArray();
-        if (buffered && latestGazeFrame != null)
-        {
-            mapped = mapped with { Gaze = AaaMirrorPayloads.BindGaze(legacy, BindFrameGaze) };
-        }
-        else if (buffered && legacy.Any(channel => channel.TargetRole.HasValue))
-        {
-            var linked = AaaMirrorPayloads.BindGaze(legacy, BindFrameGaze);
-            var gaze = mapped.Gaze.Select(channel => legacy.Any(raw => raw.Channel == channel.Channel && raw.TargetRole.HasValue)
-                ? linked.FirstOrDefault(value => value.Channel == channel.Channel) ?? channel : channel).ToArray();
-            mapped = mapped with { Gaze = gaze };
-        }
-        mapped = mapped with { SharedGaze = legacy };
+        if (buffered && latestGazeFrame != null) mapped = mapped with { Gaze = latestGaze };
         AaaMappedFrame Decode(MirrorActorFrame raw, ref MirrorActorFrame? key, ref AaaMappedFrame? cached)
         {
-            if (!buffered) return AaaMirrorPayloads.ReadFrame(profile, raw, decodeRig, BindFrameGaze);
+            if (!buffered) return AaaMirrorPayloads.ReadFrame(profile, raw, decodeRig);
             if (ReferenceEquals(key, raw) && cached != null) return cached;
             key = raw;
-            return cached = AaaMirrorPayloads.ReadFrame(profile, raw, decodeRig, _ => null);
+            return cached = AaaMirrorPayloads.ReadFrame(profile, raw, decodeRig);
         }
         DecodedRoot = mapped.Root;
         long before = output.LastRootWrite.Count;
         bool applied = output.TryApplyState(mapped.Root, mapped.Animation, mapped.Visible, mapped.Parameters, mapped.Weapons,
             mapped.Eyes, mapped.Gaze, mapped.AnimationPhases, buffered ? 0 : sequence, allowPartial: buffered,
-            mount: mapped.Mount ?? (mapped.MountId is { } id ? new ActorMountFrame(id, 0, 1) : null),
-            rebindGaze: HasNewGazeTargets(frameBindings));
+            mount: mapped.Mount ?? (mapped.MountId is { } id ? new ActorMountFrame(id, 0, 1) : null));
         wroteRootInFrame = output.LastRootWrite.Count != before;
         if (!applied) return false;
         if (remoteWithPose)
@@ -274,14 +239,12 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
                 if (remotePose.HasSource) sourceNativeRig ??= cachedNativeRig;
             }
         }
-        bool poseReady = AaaMirrorPayloads.TryApplyPose(editor, actor, mapped, output.LocalGazeChannels);
+        bool poseReady = AaaMirrorPayloads.TryApplyPose(editor, actor, mapped);
         if (!poseReady && !buffered) return false;
         lastRemoteSnapshot = !buffered && output.ReadRemoteModelRevision() is { } model ? (frame, sequence, model) : null;
         editor.SetRoomActorFrame(actor, mapped with { Root = WrittenRoot ?? mapped.Root });
         if (actor.Binding.LocalEntityGeneration != 0)
             editor.LocalRoomEntities?.SetRemotePresentationVisibility(actor.Binding, mapped.Visible);
-        sharedGaze = mapped.SharedGaze;
-        gazeBindings = frameBindings;
         hasFrame = true;
         if (!DutyProjectionLayout.IsProjection(profile.LayoutId) && mapped.ActiveVfx is { } active && sequence >= vfxCueSequence && sequence > vfxFrameSequence)
         {
@@ -292,14 +255,6 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
         return true;
 
         RemoteBoneRest? ReadBoneRest(ActorBoneId bone) => editor.ReadRemoteBoneRest(actor, bone);
-
-        ulong? BindFrameGaze(Guid role)
-        {
-            frameBindings ??= [];
-            if (!frameBindings.TryGetValue(role, out var result))
-                frameBindings[role] = result = ResolveGaze(role);
-            return result.NativeId;
-        }
     }
 
     public void ResetTransientRecovery(long? completedThrough)
@@ -375,7 +330,6 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
         if (!wroteRootInFrame) output.AdvanceRoot();
         wroteRootInFrame = false;
         output.AdvanceAnimationPhases();
-        AdvanceLinkedGaze();
         long now = ReadClockMs();
         foreach (var (id, started) in startedVfx.ToArray())
         {
@@ -457,34 +411,6 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
         casterModel is { } caster && effect.CasterModel is { } previousCaster && caster != previousCaster ||
         ReadTargetModel(target) is { } model && effect.TargetModel is { } previousTarget && model != previousTarget;
 
-    private void AdvanceLinkedGaze()
-    {
-        if (gazeBindings == null) return;
-        Dictionary<Guid, GazeBinding>? updated = null;
-        foreach (var (role, previous) in gazeBindings)
-        {
-            var current = ResolveGaze(role);
-            if (current != previous) (updated ??= new(gazeBindings))[role] = current;
-        }
-        if (updated == null) return;
-        var gaze = AaaMirrorPayloads.BindGaze(sharedGaze, role => updated[role].NativeId);
-        if (!output.TryUpdateGaze(gaze, rebindTargets: HasNewGazeTargets(updated))) return;
-        gazeBindings = updated;
-        if (editor.ReadRoomActorFrame(actor) is { } frame) editor.SetRoomActorFrame(actor, frame with { Gaze = gaze });
-    }
-
-    private GazeBinding ResolveGaze(Guid role)
-    {
-        var target = resolveRole(role);
-        var identity = Identity(target);
-        return new(identity, target == null ? null : output.ResolveGazeTarget(target));
-    }
-
-    private bool HasNewGazeTargets(Dictionary<Guid, GazeBinding>? current) =>
-        current != null && gazeBindings != null && current.Any(pair =>
-            pair.Value.Target is { Generation: not 0 } target && pair.Value.NativeId.HasValue &&
-            gazeBindings.GetValueOrDefault(pair.Key).Target != target);
-
     private static LinkedActorIdentity? Identity(ActorBinding? binding)
     {
         if (binding == null) return null;
@@ -495,7 +421,7 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
 
     private ActorBinding? ResolveVfxTarget(AaaActiveVfx effect) =>
         effect.TargetRole is { } role && resolveRole(role) is { } binding &&
-        output.ResolveGazeTarget(binding).HasValue ? binding : null;
+        output.ResolveLinkedEffectTargetId(binding).HasValue ? binding : null;
 
     private bool TryApplyLegacyVfx(AaaActiveVfx effect, bool start)
     {
@@ -540,12 +466,10 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
         transientRecoveryFloor = null;
     }
 
-    private void ResetGazeFrames(bool preserveTargets = false)
+    private void ResetGazeFrames()
     {
         latestGazeFrame = null;
         latestGaze = [];
-        sharedGaze = [];
-        if (!preserveTargets) gazeBindings = null;
         hasFrame = false;
     }
 

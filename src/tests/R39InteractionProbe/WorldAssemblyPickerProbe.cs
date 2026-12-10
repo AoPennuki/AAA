@@ -72,18 +72,39 @@ internal static partial class TrajectoryProbe
         using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         const string ark = "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_deta5.mdl";
         var arkLayouts = catalog.FindAssembliesAsync(ark, stop.Token).GetAwaiter().GetResult().Layouts;
-        Check(arkLayouts.FirstOrDefault() is { Name: "影之国飞艇", IsVerified: true, Parts.Length: 141 } complete &&
-            complete.Parts.All(part => data.FileExists(part.Path)),
-            "the complete original 141-part Void Ark is the first original-layout choice");
+        const int hullParts = 141, railParts = 96;
+        var complete = arkLayouts.First();
+        var hull = arkLayouts.Single(layout => layout.Name == WorldModelNames.ArkAirshipName + "（仅船体）");
+        Check(complete is { Name: WorldModelNames.ArkAirshipFullName, IsVerified: true, PreferOnLoad: true } &&
+            complete.Parts.Length == hullParts + railParts && complete.Parts.All(part => data.FileExists(part.Path)),
+            "the first Dun Scaith airship layout has the complete structure and static deck railings");
+        Check(hull.Parts.Length == hullParts && complete.Parts.Take(hullParts).SequenceEqual(hull.Parts),
+            "every original hull placement retains its original scale, rotation and offset");
+        var shipLayer = game.GetFile<LgbFile>(WorldModelNames.ArkAirshipLayer)!.Layers
+            .Single(layer => layer.LayerId == WorldModelNames.ArkAirshipLayerId);
+        var pivotOfHull = shipLayer.InstanceObjects.Select(Position).Aggregate(Vector3.Zero, (sum, position) => sum + position) / hullParts;
+        var rails = complete.Parts.Skip(hullParts).ToArray();
+        Check(rails.All(part => part.Path.EndsWith("_pol01.mdl") || part.Path.EndsWith("_pol02.mdl")) &&
+            rails.Select(part => part.Position).Distinct().Count() == railParts &&
+            rails.Count(part => (part.Position + pivotOfHull).Z < 409.63f) == 48 &&
+            rails.Count(part => (part.Position + pivotOfHull).Z > 409.63f) == 48 &&
+            rails.All(part => (part.Position + pivotOfHull).X is > 267 and < 332),
+            "the original shared group contributes distinct static railing models along both edges of the long deck");
         var gration = catalog.FindAssembliesAsync(WorldModelNames.GrationModel, stop.Token).GetAwaiter().GetResult().Groups;
         Check(gration.FirstOrDefault()?.Path == WorldModelNames.GrationWithEffects &&
             data.FileExists(WorldModelNames.GrationWithEffects),
             "the full Gration map group is the first shared-group choice");
 
         var deck = catalog.FindAssembliesAsync(WorldModelNames.ArkAirshipDeck, stop.Token).GetAwaiter().GetResult().Layouts;
-        Check(deck.FirstOrDefault() is { Name: "影之国飞艇", Parts.Length: 141 } longDeck &&
+        Check(deck.FirstOrDefault() is { Name: WorldModelNames.ArkAirshipFullName, PreferOnLoad: true } longDeck &&
+            longDeck.Parts.SequenceEqual(complete.Parts) &&
             longDeck.Parts.Any(part => part.Path == WorldModelNames.ArkAirshipDeck),
-            "the Ark long deck selects the full original 141-placement airship");
+            "the long deck selects the complete Dun Scaith airship at the original scale");
+        var selectedMap = catalog.Maps.Single(map => map.Code == "z2r3");
+        var selected = catalog.ReadReferencesAsync(selectedMap, stop.Token).GetAwaiter().GetResult();
+        Check(selected.LayersByModel?[WorldModelNames.ArkAirshipDeck].FirstOrDefault() is
+            { Name: WorldModelNames.ArkAirshipFullName, PreferOnLoad: true },
+            "the complete ship stays first in the dedicated Dun Scaith map catalog");
 
         var cloud = catalog.FindAssembliesAsync(WorldModelNames.CloudAirshipModel, stop.Token).GetAwaiter().GetResult();
         var mooring = cloud.Layouts.Single(layout => layout.Name == WorldModelNames.CloudAirshipMooring);
@@ -121,23 +142,20 @@ internal static partial class TrajectoryProbe
     {
         var directory = Directory.CreateTempSubdirectory("aaa-world-model-modal-");
         var log = DispatchProxy.Create<Dalamud.Plugin.Services.IPluginLog, RootSourceProbe.NullProxy>();
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        const string nativeGroup = "bg/ffxiv/test/wall.sgb";
         try
         {
             SceneObjectPickerPreferences.Initialize(directory.FullName, log);
-            const string modelPath = "bg/ffxiv/test/wall.mdl";
-            const BindingFlags instanceFields = BindingFlags.Instance | BindingFlags.NonPublic;
-            foreach (var (hasGroup, hasLayout, preferredKind, preferLayout, expectedMode) in
-                new (bool, bool, SceneObjectKind, bool, string?)[]
-                {
-                    (false, false, SceneObjectKind.Furniture, false, null),
-                    (true, true, SceneObjectKind.Model, false, "Single"),
-                    (true, true, SceneObjectKind.Furniture, false, "SharedGroup"),
-                    (true, true, SceneObjectKind.Model, true, "Layout"),
-                    (true, false, SceneObjectKind.Model, true, "Single"),
-                    (false, true, SceneObjectKind.Furniture, false, "Single"),
-                })
+            foreach (var (groupsAvailable, layoutAvailable, directAirship, choiceIndex) in new[]
             {
-                SceneObjectPickerPreferences.Remember(preferredKind, confirmedModelChoice: true, worldLayout: preferLayout);
+                (false, false, false, 0), (true, false, false, 0),
+                (false, true, false, 0), (true, true, false, 1),
+                (false, true, true, 0),
+            })
+            {
+                string modelPath = directAirship ? WorldModelNames.ArkAirshipDeck : "bg/ffxiv/test/wall.mdl";
+                SceneObjectPickerPreferences.Remember(SceneObjectKind.Furniture);
                 using var controller = ActorToolkitProbe.Create();
                 var driver = new SceneDriver();
                 controller.AttachSceneObjectDriver(driver);
@@ -145,42 +163,63 @@ internal static partial class TrajectoryProbe
                 var pickerType = typeof(MapWorldModelSelector);
                 var picker = (MapWorldModelSelector)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(pickerType);
                 var catalog = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(WorldModelMapCatalog));
-                var map = new WorldModelMapCatalog.Map("bg/ffxiv/test", "test", "Test Map", [], []);
+                var map = new WorldModelMapCatalog.Map("bg/ffxiv/test", directAirship ? "z2r3" : "test", "Test Map", [], []);
+                var first = new SceneModelPart(modelPath, Vector3.Zero, Quaternion.Identity, Vector3.One);
+                var models = Enumerable.Range(0, directAirship ? 237 : 2).Select(i => first with { Position = Vector3.UnitX * i }).ToArray();
+                var layout = new WorldModelMapCatalog.LayoutGroup(directAirship ? WorldModelNames.ArkAirshipFullName : "Wall layout",
+                    "bg/ffxiv/test/level/bg.lgb", models) { PreferOnLoad = directAirship };
                 var groups = new Dictionary<string, WorldModelMapCatalog.NativeGroup[]>();
-                if (hasGroup) groups[modelPath] = [new("bg/ffxiv/test/wall.sgb", 2)];
+                if (groupsAvailable) groups[modelPath] = [new(nativeGroup, 2)];
                 var layouts = new Dictionary<string, WorldModelMapCatalog.LayoutGroup[]>();
-                if (hasLayout)
-                {
-                    var first = new SceneModelPart(modelPath, Vector3.Zero, Quaternion.Identity, Vector3.One);
-                    layouts[modelPath] = [new("Wall layout", "bg/ffxiv/test/level/bg.lgb", [first, first with { Position = Vector3.UnitX }])];
-                }
+                if (layoutAvailable) layouts[modelPath] = [layout];
                 var references = new WorldModelMapCatalog.References([modelPath], groups, [], layouts);
                 var selection = Activator.CreateInstance(pickerType.GetNestedType("Selection", BindingFlags.NonPublic)!,
-                    instanceFields | BindingFlags.Public, null, [map, references], null);
-                pickerType.GetField("catalog", instanceFields)!.SetValue(picker, catalog);
-                pickerType.GetField("selection", instanceFields)!.SetValue(picker, selection);
-                pickerType.GetField("preview", instanceFields)!.SetValue(picker, new WorldModelHoverPreview());
-                typeof(WorldModelMapCatalog).GetField("owners", instanceFields)!
-                    .SetValue(catalog, new ConcurrentDictionary<string, WorldModelMapCatalog.Map?> { [modelPath] = map });
-                var item = (GamePathEntry)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(GamePathEntry));
-                var file = PathIndex.ParsePath(modelPath);
-                typeof(GamePathEntry).GetField("<Info>k__BackingField", instanceFields)!.SetValue(item, file);
-                typeof(GamePathEntry).GetField("<DisplayLabel>k__BackingField", instanceFields)!.SetValue(item, file.DisplayName);
-                typeof(Selector<GamePathEntry>).GetField("_id", instanceFields)!.SetValue(picker, "part_catalog");
-                typeof(Selector<GamePathEntry>).GetField("_search", instanceFields)!.SetValue(picker, "");
-                typeof(Selector<GamePathEntry>).GetField("_items", instanceFields)!.SetValue(picker, new List<GamePathEntry> { item });
-                var pickerUpdates = typeof(Selector<GamePathEntry>).GetField("_taskQueue", instanceFields)!;
-                pickerUpdates.SetValue(picker, Task.CompletedTask);
-                typeof(Selector<GamePathEntry>).GetField("_filteredAndSortedItems", instanceFields)!.SetValue(picker, new List<GamePathEntry> { item });
-                typeof(GamePathSelector).GetField("<MinimumListSize>k__BackingField", instanceFields)!.SetValue(picker, new Vector2(300, 300));
+                    fields | BindingFlags.Public, null, [map, references], null);
+                pickerType.GetField("catalog", fields)!.SetValue(picker, catalog);
+                pickerType.GetField("selection", fields)!.SetValue(picker, selection);
+                pickerType.GetField("preview", fields)!.SetValue(picker, new WorldModelHoverPreview());
+                typeof(WorldModelMapCatalog).GetField("owners", fields)!.SetValue(catalog,
+                    new ConcurrentDictionary<string, WorldModelMapCatalog.Map?> { [modelPath] = map });
+
+                var item = FakeItem(PathIndex.ParsePath(modelPath));
+                string alias = "收藏的影之国飞艇";
+                if (directAirship)
+                {
+                    pickerType.GetField("airshipAssembly", fields)!.SetValue(picker, item);
+                    SceneObjectPickerPreferences.ToggleFavorite("assembly:dun-scaith-airship");
+                    SceneObjectPickerPreferences.RenameFavorite("assembly:dun-scaith-airship", alias);
+                }
+                var selectorType = typeof(Selector<GamePathEntry>);
+                selectorType.GetField("_id", fields)!.SetValue(picker, "part_catalog");
+                selectorType.GetField("_search", fields)!.SetValue(picker, "");
+                var rows = new List<GamePathEntry> { item };
+                if (directAirship) rows.Insert(0, FakeItem(PathIndex.ParsePath(modelPath) with { DisplayName = "Deck" }));
+                selectorType.GetField("_items", fields)!.SetValue(picker, rows);
+                var task = selectorType.GetField("_taskQueue", fields)!;
+                task.SetValue(picker, Task.CompletedTask);
+                selectorType.GetField("_filteredAndSortedItems", fields)!.SetValue(picker, rows);
+                typeof(GamePathSelector).GetField("<MinimumListSize>k__BackingField", fields)!.SetValue(picker, new Vector2(300, 300));
                 foreach (string name in new[] { "_selectedExpansions", "_selectedSubtypes", "_selectedAssets" })
-                    typeof(WorldObjectSelector).GetField(name, instanceFields)!.SetValue(picker, new HashSet<string>());
+                    typeof(WorldObjectSelector).GetField(name, fields)!.SetValue(picker, new HashSet<string>());
                 foreach (string name in new[] { "_expansionOptions", "_subtypeOptions", "_assetOptions" })
-                    typeof(WorldObjectSelector).GetField(name, instanceFields)!.SetValue(picker, new List<string>());
+                    typeof(WorldObjectSelector).GetField(name, fields)!.SetValue(picker, new List<string>());
+                if (directAirship)
+                {
+                    var update = selectorType.GetMethod("UpdateList", fields)!;
+                    update.Invoke(picker, [false]);
+                    ((Task)task.GetValue(picker)!).GetAwaiter().GetResult();
+                    var filtered = (List<GamePathEntry>)selectorType.GetField("_filteredAndSortedItems", fields)!.GetValue(picker)!;
+                    Check(filtered.Count == 2 && ReferenceEquals(filtered[0], item), "the favorited entire airship precedes the deck part");
+                    selectorType.GetField("_search", fields)!.SetValue(picker, alias);
+                    update.Invoke(picker, [false]);
+                    ((Task)task.GetValue(picker)!).GetAwaiter().GetResult();
+                    filtered = (List<GamePathEntry>)selectorType.GetField("_filteredAndSortedItems", fields)!.GetValue(picker)!;
+                    Check(filtered.Count == 1 && ReferenceEquals(filtered[0], item), "the complete assembly is searchable by its saved favorite name");
+                }
                 var toolsType = typeof(DirectorSceneObjectTools);
-                var selectedPath = toolsType.GetField("addScenePath", instanceFields)!;
-                var drawPicker = toolsType.GetMethod("DrawPathPicker", instanceFields)!;
-                var draw = toolsType.GetMethod("DrawWorldModelLoadChoice", instanceFields)!;
+                var selectedPath = toolsType.GetField("addScenePath", fields)!;
+                var drawPicker = toolsType.GetMethod("DrawPathPicker", fields)!;
+                var draw = toolsType.GetMethod("DrawWorldModelLoadChoice", fields)!;
                 var context = ImGui.CreateContext();
                 try
                 {
@@ -189,95 +228,38 @@ internal static partial class TrajectoryProbe
                     io.DisplaySize = new(1000, 700);
                     io.Fonts.AddFontDefault();
                     io.Fonts.Build();
+                    Vector2 row = default, choiceRow = default;
                     bool childPopup = false;
-                    Vector2 row = default, confirm = default, cancel = default, firstMode = default;
                     Frame(Vector2.Zero, open: true);
                     Frame(Vector2.Zero);
                     Frame(Vector2.Zero);
                     Click(row);
-                    var matches = picker.ModelGroups(modelPath);
-                    Check((string?)selectedPath.GetValue(tools) == modelPath && !childPopup && controller.SceneObjects.Count == 0 &&
-                        matches.Groups.Length == (hasGroup ? 1 : 0) &&
-                        matches.Layers.Length == (hasLayout ? 1 : 0),
-                        "single-click on a catalog row selects its path and resolves the correct assembly availability");
+                    if (directAirship)
+                    {
+                        Check(!childPopup && driver.Creates.Count == 1 &&
+                            controller.SceneObjects is [{ Kind: SceneObjectKind.Model, ModelParts.Length: 237 }] &&
+                            controller.SceneObjects[0].Name == alias,
+                            "one click on the favorited airship loads all 237 parts with its favorite name and no modal");
+                        continue;
+                    }
+
+                    Check((string?)selectedPath.GetValue(tools) == modelPath && !childPopup && controller.SceneObjects.Count == 0,
+                        "one click on an ordinary model still selects the path without spawning");
                     Click(row);
                     Frame(Vector2.Zero);
-                    if (expectedMode == null)
+                    if (!groupsAvailable && !layoutAvailable)
                     {
-                        Check(!childPopup && controller.SceneObjects is [{ Kind: SceneObjectKind.Model, Path: modelPath }] &&
-                            driver.Creates.Count == 1, "double-click on a standalone world model creates it directly without a modal");
+                        Check(!childPopup && controller.SceneObjects is [{ Kind: SceneObjectKind.Model, ModelParts: null }],
+                            "double-clicking a standalone model creates it directly");
+                        continue;
                     }
-                    else
-                    {
-                        var choice = toolsType.GetField("worldModelLoadChoice", instanceFields)!.GetValue(tools);
-                        string? actualMode = choice?.GetType().GetProperty("Mode", instanceFields)!.GetValue(choice)?.ToString();
-                        Check(childPopup && controller.SceneObjects.Count == 0 && driver.Creates.Count == 0 && actualMode == expectedMode,
-                            $"double-click opens group choices before creation and selects {expectedMode} for {preferredKind}/{preferLayout}");
-                        if (hasGroup && hasLayout)
-                        {
-                            var preferenceBefore = (SceneObjectPickerPreferences.WorldModelKind, SceneObjectPickerPreferences.WorldLayout);
-                            int changedMode = expectedMode switch { "Single" => 1, "SharedGroup" => 2, _ => 0 };
-                            Click(firstMode + Vector2.UnitY * ImGui.GetFrameHeightWithSpacing() * changedMode);
-                            Click(cancel);
-                            Check(controller.SceneObjects.Count == 0 && toolsType.GetField("worldModelLoadChoice", instanceFields)!.GetValue(tools) == null &&
-                                preferenceBefore == (SceneObjectPickerPreferences.WorldModelKind, SceneObjectPickerPreferences.WorldLayout),
-                                "clicking Cancel closes the choice without spawning a model or changing preferences");
-                            Frame(Vector2.Zero, open: true);
-                            Frame(Vector2.Zero);
-                            Frame(Vector2.Zero);
-                            Click(row);
-                            Click(row);
-                            Frame(Vector2.Zero);
-                            Click(firstMode + Vector2.UnitY * ImGui.GetFrameHeightWithSpacing() * changedMode);
-                            Click(confirm);
-                            var added = controller.SceneObjects.SingleOrDefault();
-                            var confirmedKind = changedMode == 1 ? SceneObjectKind.Furniture : SceneObjectKind.Model;
-                            bool confirmedLayout = changedMode == 2;
-                            Check(added?.Kind == confirmedKind &&
-                                (confirmedLayout ? added?.ModelParts?.Length == 2 : added?.ModelParts == null) &&
-                                driver.Creates.Count == 1, $"clicking Load creates exactly one entry in the changed mode {changedMode}");
-                            SceneObjectPickerPreferences.Initialize(directory.FullName, log);
-                            Check(SceneObjectPickerPreferences.WorldKind == confirmedKind &&
-                                SceneObjectPickerPreferences.WorldModelKind == confirmedKind &&
-                                SceneObjectPickerPreferences.WorldLayout == confirmedLayout,
-                                "confirming the changed radio choice persists its picker and load modes");
-                            if (expectedMode == "SharedGroup") VerifyMapSwitchDoesNotLoadPreviousRow();
-                        }
-                    }
-
-                    void VerifyMapSwitchDoesNotLoadPreviousRow()
-                    {
-                        Frame(Vector2.Zero, open: true);
-                        Frame(Vector2.Zero);
-                        Frame(Vector2.Zero);
-                        Click(row);
-                        var pendingPath = toolsType.GetField("pendingWorldModelPath", instanceFields)!;
-                        pendingPath.SetValue(tools, modelPath);
-                        int before = controller.SceneObjects.Count;
-                        var other = new WorldModelMapCatalog.Map("bg/ffxiv/other", "other", "Other Map", [], []);
-                        var empty = new WorldModelMapCatalog.References([], new(), [], new());
-                        var newScope = Activator.CreateInstance(pickerType.GetNestedType("Selection", BindingFlags.NonPublic)!,
-                            instanceFields | BindingFlags.Public, null, [other, empty], null);
-                        SwitchScope(other, newScope);
-                        Check(controller.SceneObjects.Count == before && pendingPath.GetValue(tools) == null &&
-                            picker.SoftSelected == null && string.IsNullOrEmpty((string?)selectedPath.GetValue(tools)),
-                            "switching maps cancels the pending load and clears the previous catalogue selection");
-
-                        selectedPath.SetValue(tools, modelPath);
-                        pendingPath.SetValue(tools, modelPath);
-                        SwitchScope(map, selection);
-                        Check(controller.SceneObjects.Count == before && pendingPath.GetValue(tools) == null &&
-                            (string?)selectedPath.GetValue(tools) == modelPath,
-                            "switching maps keeps an explicitly entered resource path without reusing its pending load");
-
-                        void SwitchScope(WorldModelMapCatalog.Map target, object? readySelection)
-                        {
-                            pickerType.GetMethod("SelectMap", instanceFields)!.Invoke(picker, [target]);
-                            pickerType.GetField("selection", instanceFields)!.SetValue(picker, readySelection);
-                            ((Task)pickerUpdates.GetValue(picker)!).GetAwaiter().GetResult();
-                            Frame(Vector2.Zero);
-                        }
-                    }
+                    Check(childPopup && controller.SceneObjects.Count == 0, "double-clicking a model with assemblies opens the scene choices");
+                    Click(choiceRow);
+                    var entry = controller.SceneObjects.Single();
+                    bool choseNativeGroup = groupsAvailable && (!layoutAvailable || choiceIndex == 1);
+                    Check(entry.Kind == SceneObjectKind.Model && entry.Path == modelPath && driver.Creates.Count == 1 &&
+                        (choseNativeGroup ? (entry.ModelParts is [{ Path: nativeGroup }]) : entry.ModelParts!.SequenceEqual(models)),
+                        "clicking either scene choice creates one editable scene assembly using its original resources");
 
                     void Click(Vector2 point)
                     {
@@ -297,7 +279,7 @@ internal static partial class TrajectoryProbe
                         if (ImGui.IsPopupOpen("fixture_catalog"))
                         {
                             ImGui.SetNextWindowPos(new(80, 80), ImGuiCond.Always);
-                            ImGui.SetNextWindowSize(new(325, 470), ImGuiCond.Always);
+                            ImGui.SetNextWindowSize(new(370, 500), ImGuiCond.Always);
                         }
                         if (ImGui.BeginPopup("fixture_catalog"))
                         {
@@ -310,14 +292,10 @@ internal static partial class TrajectoryProbe
                             if (popups.Size == 2 && popups[1].Window != null)
                             {
                                 childPopup = true;
-                                Vector2 end = popups[1].Window->DC.CursorPosPrevLine;
-                                float cancelWidth = ImGui.CalcTextSize(UiText.T("取消", "Cancel", "キャンセル")).X + ImGui.GetStyle().FramePadding.X * 2;
-                                float confirmWidth = ImGui.CalcTextSize(UiText.T("加载", "Load", "読み込む")).X + ImGui.GetStyle().FramePadding.X * 2;
-                                float middleY = end.Y + ImGui.GetFrameHeight() * .5f;
-                                cancel = new(end.X - cancelWidth * .5f, middleY);
-                                confirm = new(end.X - cancelWidth - ImGui.GetStyle().ItemSpacing.X - confirmWidth * .5f, middleY);
-                                firstMode = popups[1].Window->DC.CursorStartPos +
-                                    new Vector2(8, ImGui.GetTextLineHeightWithSpacing() + ImGui.GetFrameHeight() * .5f);
+                                var choices = popups[1].Window->DC.ChildWindows;
+                                if (choices.Size != 0)
+                                    choiceRow = choices[0].DC.CursorStartPos + new Vector2(40,
+                                        (choiceIndex + .5f) * ImGui.GetTextLineHeightWithSpacing());
                             }
                             ImGui.EndPopup();
                         }
@@ -332,6 +310,14 @@ internal static partial class TrajectoryProbe
         {
             File.Delete(Path.Combine(directory.FullName, "SceneObjectPicker.json"));
             directory.Delete();
+        }
+
+        static GamePathEntry FakeItem(GamePathInfo info)
+        {
+            var entry = (GamePathEntry)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(GamePathEntry));
+            typeof(GamePathEntry).GetField("<Info>k__BackingField", fields)!.SetValue(entry, info);
+            typeof(GamePathEntry).GetField("<DisplayLabel>k__BackingField", fields)!.SetValue(entry, info.DisplayName);
+            return entry;
         }
     }
 
@@ -425,27 +411,19 @@ internal static partial class TrajectoryProbe
             Check(defaults && modelRestored && SceneObjectPickerPreferences.WorldKind == SceneObjectKind.Furniture &&
                 SceneObjectPickerPreferences.Vfx == (SceneObjectKind.ActorVfx, false),
                 "world model and furniture categories persist across reopening with independent VFX preferences");
-            SceneObjectPickerPreferences.Remember(SceneObjectKind.Furniture, confirmedModelChoice: true);
+            const string model = "bg/ffxiv/test/wall.mdl";
+            string furniture = SceneObjectPickerPreferences.FurnitureKey(123);
+            SceneObjectPickerPreferences.ToggleFavorite(model);
+            SceneObjectPickerPreferences.ToggleFavorite(furniture);
+            SceneObjectPickerPreferences.RenameFavorite(model, " 桥边的墙 ");
+            SceneObjectPickerPreferences.RenameFavorite(furniture, "工作室椅子");
             SceneObjectPickerPreferences.Initialize(directory.FullName, log);
-            Check(SceneObjectPickerPreferences.WorldModelKind == SceneObjectKind.Furniture &&
-                !SceneObjectPickerPreferences.WorldLayout, "confirming an original shared group restores its load mode");
-            SceneObjectPickerPreferences.Remember(SceneObjectKind.Model);
-            SceneObjectPickerPreferences.Initialize(directory.FullName, log);
-            Check(SceneObjectPickerPreferences.WorldKind == SceneObjectKind.Model &&
-                SceneObjectPickerPreferences.WorldModelKind == SceneObjectKind.Model,
-                "choosing the model category after furniture also changes the next group dialog");
-            SceneObjectPickerPreferences.Remember(SceneObjectKind.Model, confirmedModelChoice: true, worldLayout: true);
-            SceneObjectPickerPreferences.Remember(SceneObjectKind.Furniture);
-            SceneObjectPickerPreferences.Initialize(directory.FullName, log);
-            Check(SceneObjectPickerPreferences.WorldKind == SceneObjectKind.Furniture &&
-                SceneObjectPickerPreferences.WorldModelKind == SceneObjectKind.Model &&
-                SceneObjectPickerPreferences.WorldLayout &&
-                SceneObjectPickerPreferences.Vfx == (SceneObjectKind.ActorVfx, false),
-                "confirmed layouts survive reopening independently of both picker categories");
-            SceneObjectPickerPreferences.Remember(SceneObjectKind.Model, confirmedModelChoice: true);
-            SceneObjectPickerPreferences.Initialize(directory.FullName, log);
-            Check(SceneObjectPickerPreferences.WorldModelKind == SceneObjectKind.Model &&
-                !SceneObjectPickerPreferences.WorldLayout, "confirming a single model clears the saved layout choice");
+            Check(SceneObjectPickerPreferences.FavoriteName(model) == "桥边的墙" &&
+                SceneObjectPickerPreferences.FavoriteName(furniture) == "工作室椅子",
+                "world model and furniture favorite names are saved separately and restored on reopen");
+            SceneObjectPickerPreferences.RenameFavorite(furniture, "");
+            Check(SceneObjectPickerPreferences.FavoriteName(furniture) == null && SceneObjectPickerPreferences.IsFavorite(furniture),
+                "clearing a favorite name keeps the entry pinned with its original name");
         }
         finally
         {

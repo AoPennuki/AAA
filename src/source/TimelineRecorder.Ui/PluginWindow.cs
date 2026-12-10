@@ -29,6 +29,7 @@ public sealed class PluginWindow
 
 	internal void OpenHyWorld()
 	{
+		if (directorConsolePanel.MultiplayerWindowOpen) return;
 		if (visible && studioMode) HyWorld?.OpenDocked();
 		else HyWorld?.Toggle();
 	}
@@ -198,11 +199,19 @@ public sealed class PluginWindow
 		{
 			visible = false;
 			directorMiniWindow.Visible = false;
+			directorConsolePanel.CloseMultiplayerWindow();
 			filePicker = null;
 		}
 	}
 
 	internal void ToggleNativeTests() => directorConsolePanel.ToggleNativeTests();
+
+	internal void DrawWorldTransition()
+	{
+		if (!visible && directorConsolePanel.MultiplayerWindowOpen)
+			directorConsolePanel.DrawMultiplayerWindow();
+		else HyWorld?.Draw();
+	}
 
 	internal bool HyTextInputActive => !hostUiHidden && (hyTextInput || filePicker != null);
 	private bool hyTextInput;
@@ -216,11 +225,11 @@ public sealed class PluginWindow
 		directorConsolePanel.HandleUndoRedoShortcuts();
 		bool environmentHovered = false;
 		environmentHovered = directorConsolePanel.DrawNativeTestsWindow();
-		environmentHovered |= HyWorld?.Draw(allowFloating: !visible || !studioMode) == true;
 		if (!visible)
 		{
 			directorMiniWindow.Draw();
-			environmentHovered |= directorConsolePanel.DrawMultiplayerWindow(directorMiniWindow.Visible);
+			environmentHovered |= directorConsolePanel.DrawMultiplayerWindow();
+			if (!directorConsolePanel.MultiplayerWindowOpen) environmentHovered |= HyWorld?.Draw() == true;
 			bool owns = false;
 			if (directorMiniWindow.Visible && !environmentHovered)
 				owns = directorConsolePanel.DrawMiniRootSceneOverlay();
@@ -232,7 +241,7 @@ public sealed class PluginWindow
 			RouteFreeCameraInput(overlayOwnsPointer: environmentHovered || owns);
 			return;
 		}
-		directorConsolePanel.DrawMultiplayerWindow(miniVisible: false);
+		environmentHovered |= HyWorld?.Draw(allowFloating: !studioMode) == true;
 		if (studioMode)
 		{
 			UiLayout.Current.StartupMode="studio";
@@ -383,8 +392,8 @@ public sealed class PluginWindow
 			ImGui.SameLine();
 			if (ImGui.Button(UiText.T("联机##mini_multiplayer", "Multiplayer##mini_multiplayer")))
 			{
-				Vector2 anchor = new(ImGui.GetItemRectMin().X, ImGui.GetItemRectMax().Y + ImGui.GetStyle().ItemSpacing.Y);
-				directorConsolePanel.ToggleMultiplayerWindow(anchor);
+				Vector2 anchor = ImGui.GetWindowPos() + new Vector2(ImGui.GetWindowSize().X, 0);
+				if (directorConsolePanel.ToggleMultiplayerWindow(anchor)) directorMiniWindow.CollapseOnNextDraw();
 			}
 		}
 	}

@@ -1,6 +1,7 @@
 param(
     [string]$OutputPath = (Join-Path $PSScriptRoot 'validation/build'),
     [string]$QaRelayEndpoint,
+    [string]$QaDefaultRoomCode,
     [switch]$DalamudInstall
 )
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,14 @@ if ($PSBoundParameters.ContainsKey('QaRelayEndpoint')) {
         throw 'Use a new output directory for the isolated QA build.'
     }
 }
+if ($PSBoundParameters.ContainsKey('QaDefaultRoomCode')) {
+    if (!$PSBoundParameters.ContainsKey('OutputPath') -or $DalamudInstall -or (Test-Path -LiteralPath $entryPath)) {
+        throw 'Use a new dedicated manual build directory for the temporary QA room code.'
+    }
+    if ($QaDefaultRoomCode -notmatch '^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){2}$') {
+        throw 'The temporary QA room code must be a short room code.'
+    }
+}
 $configPath = Join-Path $PSScriptRoot 'relay-endpoint.txt'
 if (!$qaRelay -and (Get-FileHash -LiteralPath $configPath).Hash -ne '1A0DD96A7A47D327ED560F5DA3424C70E09FDA1F8D3D126FB0A6B7D1A0181E07') {
     throw 'The default public relay configuration differs from the validated product endpoint.'
@@ -34,17 +43,25 @@ if ((Get-FileHash -LiteralPath $native).Hash -ne '3BBD04F5AF9059DED21DD7E0A76237
 }
 $project = Join-Path $PSScriptRoot 'src/source/TimelineRecorder.csproj'
 $qaEndpointFile = $null
+$qaRoomCodeFile = $null
 try {
     if ($qaRelay) {
         $qaEndpointFile = New-TemporaryFile
         Set-Content -LiteralPath $qaEndpointFile.FullName -Value $qaRelay.AbsoluteUri -Encoding ascii -NoNewline
         $configPath = $qaEndpointFile.FullName
     }
-    & dotnet build $project -c Release -m:1 "-p:AaaRootDll=$rootDll" "-p:MirrorRelayConfig=$configPath" -o $OutputPath --nologo -clp:ErrorsOnly
+    $buildProperties = @("-p:AaaRootDll=$rootDll", "-p:MirrorRelayConfig=$configPath")
+    if ($QaDefaultRoomCode) {
+        $qaRoomCodeFile = New-TemporaryFile
+        Set-Content -LiteralPath $qaRoomCodeFile.FullName -Value $QaDefaultRoomCode -Encoding ascii -NoNewline
+        $buildProperties += "-p:AaaDefaultRoomCodeFile=$($qaRoomCodeFile.FullName)"
+    }
+    & dotnet build $project -c Release -m:1 @buildProperties -o $OutputPath --nologo -clp:ErrorsOnly
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 finally {
     if ($qaEndpointFile) { Remove-Item -LiteralPath $qaEndpointFile.FullName }
+    if ($qaRoomCodeFile) { Remove-Item -LiteralPath $qaRoomCodeFile.FullName }
 }
 foreach ($file in 'src/LICENSE','src/THIRD_PARTY_NOTICES.md','src/THIRD_PARTY_DELTA.md') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $OutputPath -Force

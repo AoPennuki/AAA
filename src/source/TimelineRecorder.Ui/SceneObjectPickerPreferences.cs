@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Dalamud.Plugin.Services;
 using TimelineRecorder.Timeline;
@@ -14,12 +15,11 @@ internal static class SceneObjectPickerPreferences
     private sealed record State
     {
         public SceneObjectKind WorldKind { get; init; } = SceneObjectKind.Furniture;
-        public SceneObjectKind WorldModelKind { get; init; } = SceneObjectKind.Model;
-        public bool WorldLayout { get; init; }
         public SceneObjectKind VfxKind { get; init; } = SceneObjectKind.StaticVfx;
         public bool AutomaticVfx { get; init; } = true;
         public bool NpcAppearanceForPlayer { get; init; } = true;
         public HashSet<string> Favorites { get; init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string>? FavoriteNames { get; init; }
     }
 
     private static State current = new();
@@ -35,8 +35,6 @@ internal static class SceneObjectPickerPreferences
         {
             if (File.Exists(path))
                 current = JsonSerializer.Deserialize<State>(File.ReadAllText(path)) ?? new();
-            if (current.WorldKind == SceneObjectKind.Model && current.WorldModelKind == SceneObjectKind.Furniture)
-                current = current with { WorldModelKind = SceneObjectKind.Model, WorldLayout = false };
         }
         catch (Exception error)
         {
@@ -51,11 +49,6 @@ internal static class SceneObjectPickerPreferences
     // Anamnesis-style "NPC hack": let a player unit render through the NPC appearance path.
     internal static bool NpcAppearanceForPlayer => current.NpcAppearanceForPlayer;
     internal static void SetNpcAppearanceForPlayer(bool enabled) => Save(current with { NpcAppearanceForPlayer = enabled });
-
-    internal static SceneObjectKind WorldModelKind =>
-        current.WorldModelKind == SceneObjectKind.Furniture ? SceneObjectKind.Furniture : SceneObjectKind.Model;
-
-    internal static bool WorldLayout => WorldModelKind == SceneObjectKind.Model && current.WorldLayout;
 
     internal static (SceneObjectKind Kind, bool Automatic) Vfx =>
         (current.VfxKind == SceneObjectKind.ActorVfx ? SceneObjectKind.ActorVfx : SceneObjectKind.StaticVfx,
@@ -75,18 +68,30 @@ internal static class SceneObjectPickerPreferences
         Save(current with { Favorites = favorites });
     }
 
-    internal static void Remember(SceneObjectKind kind, bool confirmedModelChoice = false,
-        bool automaticVfx = false, bool worldLayout = false)
+    internal static string? FavoriteName(string key)
     {
-        var next = kind is SceneObjectKind.StaticVfx or SceneObjectKind.ActorVfx
-            ? current with { VfxKind = kind, AutomaticVfx = automaticVfx }
-            : confirmedModelChoice
-                ? current with { WorldKind = kind, WorldModelKind = kind, WorldLayout = kind == SceneObjectKind.Model && worldLayout }
-                : kind == SceneObjectKind.Model && current.WorldModelKind == SceneObjectKind.Furniture
-                    ? current with { WorldKind = kind, WorldModelKind = kind, WorldLayout = false }
-                : current with { WorldKind = kind };
-        Save(next);
+        var snapshot = current;
+        return snapshot.Favorites?.Contains(key) == true &&
+            snapshot.FavoriteNames?.TryGetValue(key, out var name) == true && !string.IsNullOrWhiteSpace(name)
+                ? name : null;
     }
+
+    internal static void RenameFavorite(string key, string name)
+    {
+        if (!IsFavorite(key)) return;
+        name = name.Trim();
+        if (name.Length > 128 || name.Any(char.IsControl)) return;
+        Dictionary<string, string> names = current.FavoriteNames == null ? new(StringComparer.Ordinal)
+            : new(current.FavoriteNames, StringComparer.Ordinal);
+        if (name.Length == 0) names.Remove(key);
+        else names[key] = name;
+        Save(current with { FavoriteNames = names });
+    }
+
+    internal static void Remember(SceneObjectKind kind, bool automaticVfx = false) =>
+        Save(kind is SceneObjectKind.StaticVfx or SceneObjectKind.ActorVfx
+            ? current with { VfxKind = kind, AutomaticVfx = automaticVfx }
+            : current with { WorldKind = kind });
 
     private static void Save(State next)
     {

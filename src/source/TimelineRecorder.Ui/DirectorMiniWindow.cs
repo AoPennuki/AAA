@@ -14,6 +14,7 @@ internal sealed partial class DirectorMiniWindow(TimelineController controller, 
 	private sealed record MiniTrack(string Label, float Offset, IEnumerable<MiniKey> Keys, Vector4 Color);
 
 	private bool applyCompactSize = true;
+	private bool collapseNextDraw;
 	private float minimumContentHeight;
 
 	private bool visible;
@@ -36,6 +37,8 @@ internal sealed partial class DirectorMiniWindow(TimelineController controller, 
 		visible = !visible;
 	}
 
+	internal void CollapseOnNextDraw() => collapseNextDraw = true;
+
 	public void Draw()
 	{
 		if (!visible) return;
@@ -56,6 +59,11 @@ internal sealed partial class DirectorMiniWindow(TimelineController controller, 
             float width = UiLayout.Current.Windows.TryGetValue("mini", out var saved) && saved.IsValid ? saved.Width : 620 * uiScale;
             ImGui.SetNextWindowSize(new Vector2(Math.Max(minimumWidth, width), minimumHeight), ImGuiCond.Always);
         }
+		if (collapseNextDraw)
+		{
+			ImGui.SetNextWindowCollapsed(true, ImGuiCond.Always);
+			collapseNextDraw = false;
+		}
 		string title = $"{Plugin.ProductName} · {UiText.T("简易录制", "Recorder")}";
 		bool open = ImGui.Begin(title + "###aaa_mini_window", ref visible,
 			ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);

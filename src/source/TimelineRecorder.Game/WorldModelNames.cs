@@ -14,6 +14,10 @@ internal static partial class WorldModelNames
     internal const string GrationWithEffects = "bg/ex1/03_abr_a2/shared/for_bg/sgbg_a2f2_q2_airship2.sgb";
     internal const string CloudAirshipModel = "bg/ex1/03_abr_a2/fld/a2f1/bgparts/a2f1_i2_air01.mdl";
     internal const string CloudAirshipGroup = "bg/ex1/03_abr_a2/shared/for_bg/sgbg_a2f1_i2_air01.sgb";
+    internal const string ArkAirshipLayer = "bg/ex1/05_zon_z2/rad/z2r3/level/bg.lgb";
+    internal const uint ArkAirshipLayerId = 128051;
+    internal const string ArkAirshipName = "影之国飞艇";
+    internal const string ArkAirshipFullName = "影之国飞艇（完整）";
     internal const string ArkAirshipDeck = "bg/ex1/05_zon_z2/rad/z2r3/bgparts/z2r3_i2_body1.mdl";
     internal const string CloudAirshipMooring = "阿巴拉提亚云海飞艇（船体与停泊锚索）";
     private const string KuganeTower = "黄金港高塔";
@@ -45,7 +49,7 @@ internal static partial class WorldModelNames
 
     internal static AssemblyLayout[] VerifiedLayouts(string source, uint layerId) => (source, layerId) switch
     {
-        ("bg/ex1/05_zon_z2/rad/z2r3/level/bg.lgb", 128051) => [new("影之国飞艇", 0, 0, 141)],
+        (ArkAirshipLayer, ArkAirshipLayerId) => [new(ArkAirshipName, 0, 0, 141)],
         (AzysLla, 109344) => [new("魔大陆阿济兹拉中央塔", 5389046, 30, 80)],
         (AzysLla, 109610) => [new("阿济兹拉环壁浮岛", 5707965, 25, 131)],
         (AzysLla, 110170) => [new("阿济兹拉尖塔浮岛", 5698589, 1, 45)],
@@ -417,7 +421,7 @@ internal static partial class WorldModelNames
             "魔大陆阿济兹拉", "bg.lgb · a2f2_q1_1 · sgbg_a2f2_q2_airship2"),
         [CloudAirshipModel] = new("阿巴拉提亚云海飞艇", "飞艇 飞空艇 锚索 停泊 Airship",
             "阿巴拉提亚云海", "bg.lgb · a2f1_i2_airship"),
-        [ArkAirshipDeck] = new("影之国飞艇长甲板", "飞艇 飞空艇 长甲板 影之国 Void Ark Airship",
+        [ArkAirshipDeck] = new("影之国飞艇长甲板", "飞艇 飞空艇 长甲板 影之国 Dun Scaith Lady Radlia Airship",
             "影之国", "bg.lgb · z2r3_bos01"),
         [GridaniaParts + "f1t0_b0_caf00.mdl"] = new(GridaniaCanopy, "咖啡馆 旅馆 酒馆 冒险者行会 Canopy",
             "格里达尼亚新街", "bg.lgb · f1t0_a1_airtifact · f1t0_ia1_group"),

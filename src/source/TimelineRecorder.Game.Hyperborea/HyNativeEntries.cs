@@ -2,11 +2,13 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using System.Linq;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
 namespace TimelineRecorder.Game.Hyperborea;
 
@@ -16,7 +18,10 @@ internal sealed unsafe class HyNativeEntries
     private readonly record struct MapEntries(int Load, int Territory, int ContentCall, int Content, int Finish);
     private static readonly MapEntries Entries758 = new(0x603DA0, 0xB81280, 0xB3F55B, 0xB80E40, 0xB80E70);
     private static readonly MapEntries Entries759 = new(0x602FF0, 0xB80490, 0xB3E6CB, 0xB80050, 0xB80080);
+    private const string RetireStandEventSignature =
+        "40 53 55 56 48 83 EC 20 8B DA 41 0F B6 E8 48 8B F1 83 FA 78 73 12 48 8D 43 02";
     private readonly nint image;
+    private int? standEventRetirement;
     private readonly MapEntries entries;
     private readonly int textRva, textSize;
 
@@ -100,6 +105,47 @@ internal sealed unsafe class HyNativeEntries
         }
         return match;
     }
+
+    private static int ResolveStandEventRetirement(ReadOnlySpan<byte> text, int firstRva)
+    {
+        int offset = FindUnique(text, RetireStandEventSignature);
+        if (offset < 0) return -1;
+        int rva = firstRva + offset;
+        return MatchStandEventRetirement(text, firstRva, rva) ? rva : -1;
+    }
+
+    private static bool MatchStandEventRetirement(ReadOnlySpan<byte> text, int firstRva, int rva) =>
+        Match(text, firstRva, rva, [0x40, 0x53, 0x55, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0xDA,
+            0x41, 0x0F, 0xB6, 0xE8, 0x48, 0x8B, 0xF1, 0x83, 0xFA, 0x78, 0x73, 0x12, 0x48, 0x8D, 0x43, 0x02]) &&
+        Match(text, firstRva, rva + 0x9A, [0x48, 0x8B, 0xBC, 0xF9, 0xD8, 0x03, 0, 0]) &&
+        Match(text, firstRva, rva + 0x15E, [0x8D, 0x43, 0x88, 0x4C, 0x89, 0xBC, 0xC6, 0x98, 0x07, 0, 0]);
+
+    internal bool TryResolveStandEventRetirement(out nint address)
+    {
+        standEventRetirement ??= ResolveStandEventRetirement(LiveCode, textRva);
+        int rva = standEventRetirement.Value;
+        if (rva >= 0 && MatchStandEventRetirement(LiveCode, textRva, rva))
+        {
+            address = image + rva;
+            return true;
+        }
+        address = 0;
+        return false;
+    }
+
+    internal static bool VerifyStandEventRetirementImage(Stream stream)
+    {
+        stream.Position = 0;
+        using var pe = new PEReader(stream, PEStreamOptions.LeaveOpen);
+        var section = pe.PEHeaders.SectionHeaders.First(s => s.Name == ".text");
+        return ResolveStandEventRetirement(pe.GetSectionData(section.VirtualAddress).GetContent().AsSpan(),
+            section.VirtualAddress) >= 0;
+    }
+
+    internal bool IsGameFunction(nint address) => address >= image + textRva && address - (image + textRva) < textSize;
+
+    internal static bool IsReadable(nint address, nuint size) =>
+        QueryProtection(address, size) is 0x02 or 0x04 or 0x08 or 0x20 or 0x40 or 0x80;
 
     private ReadOnlySpan<byte> LiveCode => new((void*)(image + textRva), textSize);
 

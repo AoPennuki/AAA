@@ -14,22 +14,16 @@ public sealed partial class TimelineController
         IReadOnlyList<ActorFaceOverride> FaceControls)
     {
         public FaceDraft? Face { get; set; }
-        internal ActorBonePreview[] RenderedGaze { get; init; } = [];
     }
     private readonly Dictionary<TimelineActorEntity, ReceivedMirrorPose> receivedMirrorPoses = new();
 
     // Call on the controller thread for the workspace actor dedicated to this mirror role.
     public bool TryApplyReceivedMirrorPose(TimelineActorEntity actor,
         IReadOnlyDictionary<ActorBoneId, ActorBoneAdjustment> bones, IReadOnlyDictionary<ActorBoneId, Vector3> positions,
-        bool boneOffsets = false, IReadOnlyList<ActorFaceOverride>? faceControls = null) =>
-        TryApplyReceivedMirrorPose(actor, bones, positions, boneOffsets, faceControls, []);
-
-    internal bool TryApplyReceivedMirrorPose(TimelineActorEntity actor,
-        IReadOnlyDictionary<ActorBoneId, ActorBoneAdjustment> bones, IReadOnlyDictionary<ActorBoneId, Vector3> positions,
-        bool boneOffsets, IReadOnlyList<ActorFaceOverride>? faceControls, IReadOnlyList<ActorRenderedGaze> renderedGaze)
+        bool boneOffsets = false, IReadOnlyList<ActorFaceOverride>? faceControls = null)
     {
         faceControls ??= [];
-        if (bones.Count == 0 && positions.Count == 0 && faceControls.Count == 0 && renderedGaze.Count == 0)
+        if (bones.Count == 0 && positions.Count == 0 && faceControls.Count == 0)
         {
             ClearReceivedMirrorPose(actor);
             return true;
@@ -42,7 +36,7 @@ public sealed partial class TimelineController
             return false;
         if (!remoteCarrier && !IsBoneEditInGPose && !AllowWorldBonePreview)
         {
-            if (faceControls.Count == 0 && renderedGaze.Count == 0)
+            if (faceControls.Count == 0)
             {
                 ClearReceivedMirrorPose(actor);
                 return bones.Count == 0 && positions.Count == 0;
@@ -97,31 +91,9 @@ public sealed partial class TimelineController
             }
         }
 
-        var receivedGaze = new List<ActorBonePreview>(renderedGaze.Count);
-        bool leftEye = false, rightEye = false;
-        foreach (var sample in renderedGaze.OrderBy(value => value.Joint))
-        {
-            if (!ActorRootKeyframe.IsValidRotation(sample.Rotation) ||
-                !boneDriver.TryReadRenderedGaze(binding, sample.Joint, out var bone, out _, out var rig) ||
-                authored.ContainsKey(bone)) continue;
-            var channel = new ActorBoneAdjustment(null, Quaternion.Normalize(sample.Rotation), null);
-            receivedGaze.Add(new ActorBonePreview(binding, bone, channel, rig, RenderedChannels: channel)
-            {
-                ModelSpaceRotation = ActorRenderedGaze.ChannelFor(sample.Joint) != ActorGazeChannel.Eyes,
-            });
-            leftEye |= sample.Joint == ActorRenderedGazeJoint.LeftEye;
-            rightEye |= sample.Joint == ActorRenderedGazeJoint.RightEye;
-        }
-        // The rendered eye pair already includes the sender's eyeball controls.
-        if (leftEye && rightEye)
-            faceControls = faceControls.Where(item => !ActorFaceControls.IsEyeball(item.Control)).ToArray();
-        else if (leftEye || rightEye)
-            receivedGaze.RemoveAll(item => ActorFaceControls.IsEyeballBone(item.Bone));
-
         var prior = receivedMirrorPoses.GetValueOrDefault(actor);
         receivedMirrorPoses[actor] = new(binding, authored.Values.ToArray(), faceControls.ToArray())
         {
-            RenderedGaze = receivedGaze.ToArray(),
             Face = prior != null && SameSceneBinding(prior.Binding, binding) && prior.FaceControls.SequenceEqual(faceControls)
                 ? prior.Face : null
         };
@@ -183,8 +155,6 @@ public sealed partial class TimelineController
                 return;
             }
         }
-        if (IsActorTrackEnabled(actor.Id, "gaze"))
-            preview.AddRange(mirror.RenderedGaze);
         var face = CurrentReceivedMirrorFace(actor, mirror);
         if (mirror.Channels.Length == 0)
         {
@@ -242,11 +212,6 @@ public sealed partial class TimelineController
                 continue;
             }
             if (!SameSceneBinding(actor.Binding, mirror.Binding) || !OwnsMirrorVirtualActor(actor)) continue;
-            if (mirror.RenderedGaze.Length != 0 && IsActorTrackEnabled(actor.Id, "gaze"))
-            {
-                preview.AddRange(mirror.RenderedGaze);
-                hasRemotePose = true;
-            }
             if (CurrentReceivedMirrorFace(actor, mirror) is { } face)
                 AppendMirrorFace(preview, mirror.Binding, face);
         }

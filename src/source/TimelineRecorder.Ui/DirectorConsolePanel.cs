@@ -58,8 +58,10 @@ internal sealed class DirectorConsolePanel
 	private WorkspaceSnapshot? cameraReturnWorkspace;
 	private const float ResizeHandleSize = 8f;
 
-	internal void ToggleMultiplayerWindow(Vector2 anchor) => properties.ToggleMultiplayerWindow(anchor);
-	internal bool DrawMultiplayerWindow(bool miniVisible) => properties.DrawMultiplayerWindow(miniVisible);
+	internal bool MultiplayerWindowOpen => properties.MultiplayerWindowOpen;
+	internal bool ToggleMultiplayerWindow(Vector2 anchor) => properties.ToggleMultiplayerWindow(anchor);
+	internal bool DrawMultiplayerWindow() => properties.DrawMultiplayerWindow();
+	internal void CloseMultiplayerWindow() => properties.CloseMultiplayerWindow();
 	internal void ToggleNativeTests() => properties.ToggleNativeTests();
 	internal bool DrawNativeTestsWindow() => properties.DrawNativeTestsWindow();
 

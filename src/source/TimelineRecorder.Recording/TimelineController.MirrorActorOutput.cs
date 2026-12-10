@@ -22,6 +22,9 @@ public sealed partial class TimelineController
     internal bool IsMirrorActorPinned(TimelineActorEntity actor) =>
         mirrorTargetReservations.TryGetValue(actor, out var mirror) && mirror.BindingIsCurrent;
 
+    internal bool HasActiveMirrorGazeEditor(TimelineActorEntity actor) =>
+        activeMirrorOutputs.TryGetValue(actor, out var output) && output.BindingIsCurrent && IsActorTrackEnabled(actor.Id, "gaze");
+
     private bool IsMirrorBindingReserved(ActorBinding? binding) => binding != null &&
         mirrorTargetReservations.Any(pair => SameSceneBinding(pair.Key.Binding, binding) && pair.Value.BindingIsCurrent);
 
@@ -261,7 +264,7 @@ public sealed partial class TimelineController
             return !appearance.IsRedrawing(binding) && appearance.IsModelAvailable(binding);
         }
 
-        public ulong? ResolveGazeTarget(ActorBinding target)
+        public ulong? ResolveLinkedEffectTargetId(ActorBinding target)
         {
             if (IsRemoteCarrier && target.LocalEntityGeneration != 0 &&
                 editor.LocalRoomEntities?.IsReadyLinkedTarget(target) != true) return null;
@@ -277,7 +280,7 @@ public sealed partial class TimelineController
         internal bool TryApplyState(ActorRootKeyframe root, IReadOnlyList<ActorAnimationKeyframe> clips,
             bool visible, IReadOnlyList<ActorParameterKeyframe> values, ActorWeaponVisibility? weapons,
             NativeEyeKeyframe? eyeFrame, IReadOnlyList<ActorGazeKeyframe> gaze, IReadOnlyList<ActorAnimationPhase>? phases,
-            long frameSequence, bool allowPartial, ActorMountFrame? mount = null, bool rebindGaze = false)
+            long frameSequence, bool allowPartial, ActorMountFrame? mount = null)
         {
             if (!IsModelReady()) return false;
             if (ReadRemoteModelRevision() is { } model && appliedRemoteModel != model)
@@ -291,7 +294,7 @@ public sealed partial class TimelineController
             if (ready && !holdBase) RefreshAnimationPhases(phases);
             ready &= ApplyParameters(values);
             ready &= ApplyVisibility(visible, weapons);
-            ready &= ApplyGaze(gaze, rebindGaze);
+            ready &= ApplyGaze(gaze);
             // A temporarily unsupported optional channel must not stop a live
             // frame, including its separate action and VFX events.
             ready &= ApplyEyes(eyeFrame);
@@ -688,7 +691,7 @@ public sealed partial class TimelineController
             return appliedVisible == visible && appliedWeapons == weapons && (weapons == null || !refreshRemoteWeapons);
         }
 
-        private bool ApplyGaze(IReadOnlyList<ActorGazeKeyframe> gaze, bool rebindTargets = false)
+        private bool ApplyGaze(IReadOnlyList<ActorGazeKeyframe> gaze)
         {
             var pose = new ActorGazePose { Channels = 0 };
             foreach (var channel in gaze)
@@ -705,7 +708,7 @@ public sealed partial class TimelineController
             {
                 // Some channels may already be applied when another target is unresolved.
                 gazeApplied = true;
-                return native.TryApplyRemote(binding, pose, resolveRemoteCarrier, rebindTargets);
+                return native.TryApplyRemote(binding, pose, resolveRemoteCarrier, rebindTargets: false);
             }
             bool applied = editor.actorGazeDriver.TryApply(binding, pose);
             gazeApplied |= applied;
@@ -713,7 +716,6 @@ public sealed partial class TimelineController
         }
 
         private uint localGazeChannels;
-        internal uint LocalGazeChannels => localGazeChannels;
 
         private static uint GazeChannelMask(ActorGazeChannel channel) => channel switch
         {
@@ -757,8 +759,8 @@ public sealed partial class TimelineController
             if (editor.ReadRoomActorFrame(actor) is { } frame) TryUpdateGaze(frame.Gaze);
         }
 
-        public bool TryUpdateGaze(IReadOnlyList<ActorGazeKeyframe> gaze, bool rebindTargets = false) =>
-            IsModelReady() && ApplyGaze(gaze, rebindTargets);
+        public bool TryUpdateGaze(IReadOnlyList<ActorGazeKeyframe> gaze) =>
+            IsModelReady() && ApplyGaze(gaze);
 
         private bool ApplyEyes(NativeEyeKeyframe? frame)
         {
@@ -768,8 +770,8 @@ public sealed partial class TimelineController
                 lastEyes = null;
                 return true;
             }
-            if (lastEyes != null && SameEyeParameters(lastEyes, frame)) return true;
-            eyes ??= editor.nativeEyeDriver.CreatePlaybackSibling(resolveRemoteCarrier);
+            if (lastEyes?.SameLiveControls(frame) == true) return true;
+            eyes ??= editor.nativeEyeDriver.CreatePlaybackSibling(resolveRemoteCarrier, mirrorPlayback: true);
             if (eyes == null) return false;
             eyes.SetBinding(binding);
             if (!eyes.TryApply(frame)) return false;

@@ -68,7 +68,15 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
     private void DrawLiveActor(TimelineActorEntity actor)
     {
         ImGui.TextUnformatted(actor.DisplayName);
-        if (controller.ReadRoomActorFrame(actor) == null)
+        var frame = controller.ReadRoomActorFrame(actor);
+        DrawMirrorGazeParameters(frame?.Gaze);
+        if (controller.HasActiveMirrorGazeEditor(actor))
+        {
+            ImGui.PushID("room_local_gaze");
+            DrawGposePoseEditors(liveOnly: true);
+            ImGui.PopID();
+        }
+        if (frame == null)
         {
             ImGui.TextDisabled("等待同步数据和模型");
             return;
@@ -94,6 +102,43 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
                 controller.RequestLocalRoomTargetVfxPreview(actor,
                     new ActorVfxEventKeyframe { ResourcePath = path, TargetMode = ActorVfxTargetMode.CurrentTarget });
             if (controller.LocalTargetPreviewStatus is { } status) ImGui.TextWrapped(status);
+        }
+    }
+
+    private static void DrawMirrorGazeParameters(IReadOnlyList<ActorGazeKeyframe>? channels)
+    {
+        ImGui.TextUnformatted(UiText.T("联机接收参数（只读）", "Received gaze parameters (read-only)", "受信した視線パラメーター"));
+        if (!ImGui.BeginTable("##mirror_gaze_xyz", 5, ImGuiTableFlags.SizingStretchProp)) return;
+        ImGui.TableSetupColumn(UiText.T("通道", "Channel", "チャンネル"));
+        ImGui.TableSetupColumn("X");
+        ImGui.TableSetupColumn("Y");
+        ImGui.TableSetupColumn("Z");
+        ImGui.TableSetupColumn(UiText.T("状态", "State", "状態"));
+        ImGui.TableHeadersRow();
+        DrawRow(ActorGazeChannel.Torso, UiText.T("上身", "Torso", "上半身"));
+        DrawRow(ActorGazeChannel.Head, UiText.T("头部", "Head", "頭部"));
+        DrawRow(ActorGazeChannel.Eyes, UiText.T("眼神", "Eyes", "視線"));
+        ImGui.EndTable();
+
+        void DrawRow(ActorGazeChannel channel, string label)
+        {
+            var sample = channels?.FirstOrDefault(value => value.Channel == channel);
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(label);
+            DrawValue(sample?.Target.X);
+            DrawValue(sample?.Target.Y);
+            DrawValue(sample?.Target.Z);
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(sample == null ? "—" : sample.Enabled
+                ? UiText.T("启用", "On", "オン")
+                : UiText.T("关闭", "Off", "オフ"));
+        }
+
+        static void DrawValue(float? value)
+        {
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(value?.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) ?? "—");
         }
     }
 
@@ -984,7 +1029,7 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 		}
 	}
 
-	private void DrawGposePoseEditors()
+	private void DrawGposePoseEditors(bool liveOnly = false)
 	{
 		SetActorFoldDefault(false);
 		if (!UiLayout.Header(UiText.T("上身 / 头部 / 眼神参数", "Torso / Head / Gaze Parameters", "上半身・頭・視線の設定"), workspaceToolsSeparated ? ImGuiTreeNodeFlags.None : ImGuiTreeNodeFlags.DefaultOpen)) return;
@@ -1018,7 +1063,7 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 			ImGui.SameLine();
 		}
 		ImGui.BeginDisabled(!gazeReadable);
-		if (ImGui.Button((workspaceToolsSeparated ? UiText.T("添加关键帧", "Add Keyframe", "キーフレームを追加") : UiText.T("记录关键帧", "Record Keyframe")) + "##gaze_record")) controller.AddLiveGazeKeyframes(liveGaze);
+		if (!liveOnly && ImGui.Button((workspaceToolsSeparated ? UiText.T("添加关键帧", "Add Keyframe", "キーフレームを追加") : UiText.T("记录关键帧", "Record Keyframe")) + "##gaze_record")) controller.AddLiveGazeKeyframes(liveGaze);
 		ImGui.EndDisabled();
 		if (workspaceToolsSeparated)
 		{
@@ -1029,11 +1074,11 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 		bool syncEyelids = controller.SyncEyelidsWithGaze;
 		if (ImGui.Checkbox(UiText.T("同步记录眼睑", "Record Eyelids Together"), ref syncEyelids)) controller.SyncEyelidsWithGaze = syncEyelids;
 		ImGui.EndDisabled();
-		if (gazeReadable)
 		{
 			bool poseBlocked = controller.IsActorGazePoseBlocked;
+			if (!gazeReadable) ImGui.TextDisabled("等待角色原生注视参数；控件保留。");
 			if (poseBlocked) ImGui.TextDisabled(UiText.T("Ktisis 姿态模式中可读取和记录参数，退出姿态模式后可控制注视。", "Parameters can be read and captured while Ktisis is posing; exit pose mode to control gaze."));
-			ImGui.BeginDisabled(poseBlocked);
+			ImGui.BeginDisabled(poseBlocked || !gazeReadable);
 			ImGui.Checkbox(UiText.T("联动上身 / 头部 / 眼神", "Link torso / head / eyes"), ref linkedGaze);
 			if (linkedGaze)
 			{
@@ -1071,6 +1116,7 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
  			}
 			ImGui.EndDisabled();
 		}
+		if (liveOnly) return;
 		ActorGazeKeyframe manualActorGazeFrame = controller.ManualActorGazeFrame;
 		float v = controller.ActorGazeState.CurrentTime;
 		if (ImGui.DragFloat(UiText.T("注视时间", "Gaze Time"), ref v, 0.01f, 0f, Math.Max(9999f, controller.DirectorDuration), "%.3fs"))
@@ -1161,7 +1207,7 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 		ImGui.BeginDisabled(!eyeReadable);
 		var nativeEye = controller.ManualNativeEye;
 		float tracking = nativeEye.TrackingIntensity ?? (nativeEye.Tracking ? 1f : 0f);
-		if (ImGui.SliderFloat(UiText.T("眼睑跟踪强度", "Eyelid Tracking Intensity"), ref tracking, 0, 100, "%.0f")) { nativeEye.TrackingIntensity = tracking; nativeEye.Tracking = true; controller.ApplyNativeEye(); }
+		if (ImGui.SliderFloat(UiText.T("眼睑跟踪强度", "Eyelid Tracking Intensity"), ref tracking, 0, 100, "%.0f")) { nativeEye.TrackingIntensity = tracking; nativeEye.Tracking = tracking > 0f; controller.ApplyNativeEye(); }
 		bool manualOpening = nativeEye.ManualOpening;
 		if (ImGui.Checkbox(UiText.T("调整眼睛开闭程度", "Manual Eye Opening"), ref manualOpening)) { nativeEye.ManualOpening = manualOpening; controller.ApplyNativeEye(); }
 		float leftOpening = nativeEye.LeftOpening;
@@ -1172,7 +1218,7 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 		ImGui.SameLine();
 		if (workspaceToolsSeparated)
 		{
-			if (ImGui.Button(UiText.T("重置", "Reset", "リセット") + "##eyelid_reset")) controller.ReleaseNativeEye();
+			if (ImGui.Button(UiText.T("重置", "Reset", "リセット") + "##eyelid_reset")) controller.ResetNativeEyeTracking();
 			ImGui.SameLine();
 			if (ImGui.Button(UiText.T("读取当前眼开度", "Read Current Eye Opening"))) controller.ReadNativeEye();
 		}
@@ -1180,7 +1226,7 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 		{
 			if (ImGui.Button(UiText.T("读取当前眼开度", "Read Current Eye Opening"))) controller.ReadNativeEye();
 			ImGui.SameLine();
-			if (ImGui.Button(UiText.T("重置", "Reset", "リセット") + "##eyelid_reset")) controller.ReleaseNativeEye();
+			if (ImGui.Button(UiText.T("重置", "Reset", "リセット") + "##eyelid_reset")) controller.ResetNativeEyeTracking();
 		}
 		ImGui.EndDisabled();
 		ImGui.Separator();

@@ -49,6 +49,7 @@ internal sealed partial class WorldModelMapCatalog
         internal bool HasExplicitDoorState { get; } = Parts.Any(part => part.InitialDoorState != SceneModelDoorState.Automatic);
         internal string? SourceMap { get; init; }
         internal bool IsWholeMap { get; init; }
+        internal bool PreferOnLoad { get; init; }
     }
     private readonly record struct PlacedAsset(LayerCommon.InstanceObject Instance, string Path);
     private readonly record struct LayerAsset(LayerCommon.Layer Layer, PlacedAsset Asset);
@@ -201,7 +202,8 @@ internal sealed partial class WorldModelMapCatalog
         cancellation.ThrowIfCancellationRequested();
         var result = new CompletedQuery(path,
             groups.Values.OrderBy(group => group.Path != WorldModelNames.GrationWithEffects).ToArray(),
-            layouts.Values.OrderByDescending(layout => layout.IsVerified).ToArray(),
+            layouts.Values.OrderByDescending(layout => layout.PreferOnLoad)
+                .ThenByDescending(layout => layout.IsVerified).ToArray(),
             layouts.Values.Sum(layout => (long)layout.Parts.Length));
         RetainCompletedQuery(result);
         return (result.Groups, result.Layouts);
@@ -345,7 +347,18 @@ internal sealed partial class WorldModelMapCatalog
                             if (target != null && WorldModelNames.VerifiedLayouts(path, layer.LayerId).Length == 0 &&
                                 !layer.InstanceObjects.Any(item => item.Object is LayerCommon.BGInstanceObject bg &&
                                     string.Equals(bg.AssetPath, target, StringComparison.OrdinalIgnoreCase))) continue;
-                            foreach (var assembly in CreateLayoutGroups(map, layer, path)) IndexLayout(assembly);
+                            foreach (var assembly in CreateLayoutGroups(map, layer, path))
+                            {
+                                if (path == WorldModelNames.ArkAirshipLayer && layer.LayerId == WorldModelNames.ArkAirshipLayerId &&
+                                    assembly.IsVerified && assembly.Name == WorldModelNames.ArkAirshipName &&
+                                    await CompleteArkAirshipAsync(layerFile.Layers, layer, assembly, cancellation).ConfigureAwait(false)
+                                        is { } completeAirship)
+                                {
+                                    IndexLayout(completeAirship);
+                                    IndexLayout(assembly with { Name = WorldModelNames.ArkAirshipName + "（仅船体）" });
+                                }
+                                else IndexLayout(assembly);
+                            }
                         }
                         break;
                     case ".sgb":
@@ -445,7 +458,8 @@ internal sealed partial class WorldModelMapCatalog
                 .ThenBy(group => group.DistinctModels).ThenBy(group => group.Path, StringComparer.Ordinal).ToArray(),
             StringComparer.OrdinalIgnoreCase), unreadable.ToArray(),
             layoutsByModel.Where(pair => pair.Value.Count != 0)
-                .ToDictionary(pair => pair.Key, pair => pair.Value.OrderByDescending(layout => layout.IsVerified)
+                .ToDictionary(pair => pair.Key, pair => pair.Value.OrderByDescending(layout => layout.PreferOnLoad)
+                .ThenByDescending(layout => layout.IsVerified)
                 .ThenByDescending(layout => layout.Parts.Any(part => part.IsSharedGroup))
                 .ThenByDescending(layout => layout.IsPlacement).ToArray(),
                 StringComparer.OrdinalIgnoreCase),

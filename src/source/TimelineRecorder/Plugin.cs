@@ -1,5 +1,6 @@
 extern alias AaaKtisis;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Aaa.MapStageP1;
 using Aaa.MapStageRebuild;
@@ -47,15 +48,14 @@ public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandMana
 
 internal sealed class PluginRuntime
 {
-	internal const string BuildVersion = "3.0.6.9";
+	internal const string BuildVersion = "3.0.7.5";
 	internal const string ProductName = "AAA-创意工坊";
 	internal const string DisplayVersion = BuildVersion;
 
 	internal static bool BoneEditingVisible => true;
 
-	private const string CommandName = "/tlrec";
 	private const string VisibilityCommand = "/AAA";
-	private const string LowercaseVisibilityCommand = "/aaa";
+	private readonly List<string> registeredCommands = [];
 
 	private readonly IDalamudPluginInterface pluginInterface;
 
@@ -78,9 +78,7 @@ internal sealed class PluginRuntime
 	private bool roomShutdownStarted;
 	private readonly MirrorLoadedLayout mirrorLayout = new();
 	private readonly MapStageRuntime mapStage;
-	private const string HyWorldCommand = "/aaaworld";
-	private const string SpawnStressCommand = "/aaaspawnstress";
-	private const string WorldPresetCommand = "/aaaworldpreset";
+	private readonly GposeActorGazeDriver actorGazeDriver;
 	private readonly Game.Hyperborea.HyLocalActorAccess hyAccess;
 	private readonly Game.Hyperborea.HyWorldRuntime hyWorld;
 	private readonly Game.Hyperborea.HyMotion hyMotion;
@@ -130,9 +128,12 @@ internal sealed class PluginRuntime
 			}
 		}
 		bool IsKtisisPoseActive() => ktisis?.IsPosing == true;
-		GposeActorGazeDriver actorGazeDriver = new GposeActorGazeDriver(sigScanner, clientState, targetManager, objectTable, log, gameInteropProvider,
+		actorGazeDriver = new GposeActorGazeDriver(sigScanner, clientState, targetManager, objectTable, log, gameInteropProvider,
             () => nativeCameraBackend.TryGetHeldPosition(out var position) ? position : ReadKtisisGazeCameraPosition(),
-            IsKtisisPoseActive);
+            IsKtisisPoseActive)
+		{
+			IsSceneAvailable = () => !condition[ConditionFlag.BetweenAreas] && !condition[ConditionFlag.BetweenAreas51]
+		};
 
 		GposeCameraDofDriver cameraDofDriver = new GposeCameraDofDriver(clientState, log, scanner: sigScanner, interop: gameInteropProvider);
         var sceneObjectDriver=new BrioSceneObjectDriver(clientState,objectTable,sigScanner,gameInteropProvider,log);
@@ -152,7 +153,6 @@ internal sealed class PluginRuntime
 		nativeRoomEntities.AttachRemoteNameplates(namePlateGui);
 		nativeRoomEntities.ReleaseRemoteEffects = actorVfxDriver.ReleaseRemotePresentationEffects;
 		actorGazeDriver.ReadReadyRemoteTarget = nativeRoomEntities.ReadReadyRemoteTarget;
-		actorGazeDriver.OwnsNativeGazeTarget = nativeRoomEntities.OwnsNativeGazeTarget;
 		var appearance = new BrioActorAppearanceDriver(clientState, objectTable, log, framework: framework,
 			glamourer: new BrioGlamourerCompatibility(pluginInterface, log), scanner: sigScanner, interop: gameInteropProvider)
 		{
@@ -269,31 +269,28 @@ internal sealed class PluginRuntime
 		this.pluginInterface.UiBuilder.HideUi += window.OnHostUiHidden;
 		this.pluginInterface.UiBuilder.OpenMainUi += window.Toggle;
 		this.pluginInterface.UiBuilder.OpenConfigUi += window.Toggle;
-		this.commandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
-		{
-			ShowInHelp = false
-		});
-		this.commandManager.AddHandler(VisibilityCommand, new CommandInfo(OnVisibilityCommand)
+		RegisterCommand(VisibilityCommand, new CommandInfo(OnVisibilityCommand)
 		{
 			HelpMessage = UiText.T("/AAA on 打开面板，/AAA off 关闭面板。", "/AAA on opens the panel. /AAA off hides it.", "/AAA on でパネルを開く。/AAA off でパネルを閉じる。"),
 			ShowInHelp = true
 		});
-		this.commandManager.AddHandler(LowercaseVisibilityCommand, new CommandInfo(OnVisibilityCommand) { ShowInHelp = false });
-		this.commandManager.AddHandler("/aaaktisis", new CommandInfo((_, arguments) =>
+#if DEBUG
+		RegisterCommand("/tlrec", new CommandInfo(OnCommand) { ShowInHelp = false });
+		RegisterCommand("/aaaktisis", new CommandInfo((_, arguments) =>
 		{
 			if (!OpenKtisis(environment: false, close: arguments.Trim().Equals("off", StringComparison.OrdinalIgnoreCase)))
 				notifications.AddNotification(new() { Content = "Ktisis 工作区暂不可用，请确认地图已加载。", Type = NotificationType.Warning });
 		}) { ShowInHelp = false });
-		this.commandManager.AddHandler("/aaanative", new CommandInfo((_, _) => window.ToggleNativeTests())
+		RegisterCommand("/aaanative", new CommandInfo((_, _) => window.ToggleNativeTests())
 		{
 			ShowInHelp = false
 		});
-		this.commandManager.AddHandler(HyWorldCommand, new CommandInfo((_, _) => window.OpenHyWorld())
+		RegisterCommand("/aaaworld", new CommandInfo((_, _) => window.OpenHyWorld())
 		{
 			HelpMessage = "打开自由世界地图面板。",
 			ShowInHelp = false
 		});
-		this.commandManager.AddHandler(SpawnStressCommand, new CommandInfo((_, arguments) =>
+		RegisterCommand("/aaaspawnstress", new CommandInfo((_, arguments) =>
 		{
 			int total = 240, step = 16;
 			var parts = arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -303,7 +300,7 @@ internal sealed class PluginRuntime
 			log.Info(report);
 			notifications.AddNotification(new() { Content = "原生角色生成压力测试完成，结果已写入日志。", Type = NotificationType.Info });
 		}) { HelpMessage = "生成/删除原生角色压力测试。/aaaspawnstress 240 16", ShowInHelp = false });
-		this.commandManager.AddHandler(WorldPresetCommand, new CommandInfo((_, arguments) =>
+		RegisterCommand("/aaaworldpreset", new CommandInfo((_, arguments) =>
 		{
 			var path = arguments.Trim().Trim('"');
 			if (path.Length == 0)
@@ -319,7 +316,13 @@ internal sealed class PluginRuntime
 			log.Info(message);
 			notifications.AddNotification(new() { Content = message, Type = NotificationType.Info });
 		}) { HelpMessage = "导出无头房主世界预设。/aaaworldpreset D:\\preset.json", ShowInHelp = false });
+#endif
 		Brio.Resources.GameDataProvider.Instance.StartWorldIndex();
+	}
+
+	private void RegisterCommand(string command, CommandInfo info)
+	{
+		if (commandManager.AddHandler(command, info)) registeredCommands.Add(command);
 	}
 
 	// Ktisis GameCameraEx.GetActive / Position (offset 0x60), used for gaze
@@ -335,14 +338,8 @@ internal sealed class PluginRuntime
 	private void DetachCallbacks()
 	{
 		Brio.Resources.GameDataProvider.Instance.StopWorldIndex();
-		commandManager.RemoveHandler("/aaaktisis");
-		commandManager.RemoveHandler("/aaanative");
-		commandManager.RemoveHandler(LowercaseVisibilityCommand);
-		commandManager.RemoveHandler(VisibilityCommand);
-		commandManager.RemoveHandler(CommandName);
-		commandManager.RemoveHandler(HyWorldCommand);
-		commandManager.RemoveHandler(SpawnStressCommand);
-		commandManager.RemoveHandler(WorldPresetCommand);
+		foreach (string command in registeredCommands) commandManager.RemoveHandler(command);
+		registeredCommands.Clear();
 		pluginInterface.UiBuilder.OpenConfigUi -= window.Toggle;
 		pluginInterface.UiBuilder.OpenMainUi -= window.Toggle;
 		pluginInterface.UiBuilder.Draw -= OnDraw;
@@ -403,6 +400,7 @@ internal sealed class PluginRuntime
 		{
 			void ReleaseAll()
 			{
+				if (!framework.IsInFrameworkUpdateThread) actorGazeDriver.ForgetScene();
 				try { ReleaseRuntime(); }
 				finally { controller.Dispose(); }
 			}
@@ -443,6 +441,7 @@ internal sealed class PluginRuntime
 
 	private void OnTerritoryChanged(uint territory)
 	{
+		actorGazeDriver.ForgetScene();
 		controller.LocalRoomEntities?.InvalidateScene();
 		hyMotion.Stop();
 		hyMounts.Forget();
@@ -451,6 +450,7 @@ internal sealed class PluginRuntime
 
 	private void OnLogout(int type, int code)
 	{
+		actorGazeDriver.ForgetScene();
 		controller.LocalRoomEntities?.InvalidateScene();
 		hyWorld.Clear();
 		hyWorld.ReleaseAfterLogout();
@@ -507,6 +507,7 @@ internal sealed class PluginRuntime
 			window.SetInterfaceVisible(false);
 	}
 
+#if DEBUG
 	private void OnCommand(string command, string arguments)
 	{
 		if (arguments.Trim().Equals("camtrace", StringComparison.OrdinalIgnoreCase))
@@ -539,11 +540,13 @@ internal sealed class PluginRuntime
 		window.Toggle();
 	}
 
+#endif
+
 	private void OnDraw()
 	{
 		if (hyWorld.Busy || nativeMapStages.IsTransitioning)
 		{
-			window.HyWorld?.Draw();
+			window.DrawWorldTransition();
 			return;
 		}
 		if (!AaaCameraTrace.Enabled)

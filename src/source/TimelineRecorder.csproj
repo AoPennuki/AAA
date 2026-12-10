@@ -41,6 +41,8 @@
     <EmbeddedResource Include="Brio.Upstream/Data/WorldObjectPaths.json.gz" LogicalName="Brio.Data.WorldObjectPaths.json.gz" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="$(AaaDefaultRoomCodeFile)" LogicalName="AAA.QaDefaultRoomCode"
+      Condition="'$(AaaDefaultRoomCodeFile)' != ''" />
     <EmbeddedResource Include="$(MirrorRelayConfig)" LogicalName="AAA.MirrorRelayEndpoint" Condition="'$(MirrorRelayConfig)' != ''" />
     <EmbeddedResource Include="../../relay-endpoint.txt" LogicalName="AAA.MirrorRelayEndpoint" Condition="'$(MirrorRelayConfig)' == ''" />
     <EmbeddedResource Include="$(MirrorRoomSignalConfig)" LogicalName="AAA.MirrorRoomSignalEndpoint"

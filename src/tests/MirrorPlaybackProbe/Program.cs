@@ -239,6 +239,18 @@ if (args is ["--room-default-duty" or "--room-current-area", var defaultDutyRela
     return;
 }
 
+if (args is ["--room-window-independence"])
+{
+    RoomUiProbe.VerifyRecorderRoomIndependence();
+    return;
+}
+
+if (args is ["--qa-room-code", var expectedDefaultCode])
+{
+    RoomUiProbe.VerifyDefaultRoomCode(expectedDefaultCode);
+    return;
+}
+
 if (args is ["--room-native-targets" or "--room-duty-scene" or "--room-environment-gaze", var targetRelay])
 {
     RoomNativeTargetProbe.Run(targetRelay == "public" ? null : new Uri(targetRelay), dutyOnly: args[0] == "--room-duty-scene",
@@ -640,26 +652,23 @@ internal sealed class TestGame
         }) : null),
         actorSpawnDriver: spawn ?? Stub<IActorSpawnDriver>(Spawn), appearanceDriver: appearance ?? Stub<IActorAppearanceDriver>(Appearance));
 
-    internal readonly Dictionary<(ulong Actor, ActorRenderedGazeJoint Joint), Quaternion> LiveGazeRotations = new();
-    internal ActorBonePreview[] ReceivedGazePose = [];
+    internal readonly Dictionary<ulong, Quaternion> LiveHeadRotations = new();
+    internal ActorBonePreview[] ReceivedHeadPose = [];
 
-    internal void AttachRenderedGazeFixture(TimelineController editor) => editor.AttachActorBoneDriver(
+    internal void AttachHeadRotationFixture(TimelineController editor) => editor.AttachActorBoneDriver(
         Stub<IActorBoneDriver>((method, args) =>
         {
             switch (method.Name)
             {
-                case nameof(IActorBoneDriver.TryReadRenderedGaze):
-                    var joint = (ActorRenderedGazeJoint)args[1]!;
-                    if (!LiveGazeRotations.TryGetValue((Id(args), joint), out var rotation) && !owned.Contains(Id(args)))
+                case nameof(IActorBoneDriver.TryReadHeadRotation):
+                    if (!LiveHeadRotations.TryGetValue(Id(args), out var rotation) && !owned.Contains(Id(args)))
                         return false;
-                    int partial = ActorRenderedGaze.ChannelFor(joint) == ActorGazeChannel.Eyes ? 1 : 0;
-                    args[2] = new ActorBoneId(ActorRenderedGaze.BoneName(joint), partial, ActorBoneSlot.Character);
-                    args[3] = rotation == default ? Quaternion.Identity : rotation;
-                    args[4] = new ActorBoneRigIdentity((nint)100, (nint)(101 + partial)) { Instance = 1 };
+                    args[1] = rotation == default ? Quaternion.Identity : rotation;
+                    args[2] = new ActorBoneRigIdentity((nint)100, (nint)101) { Instance = 1 };
                     return true;
                 case nameof(IActorBoneDriver.PublishWorldRemotePose):
                 case nameof(IActorBoneDriver.Publish):
-                    ReceivedGazePose = (ActorBonePreview[])args[0]!;
+                    ReceivedHeadPose = (ActorBonePreview[])args[0]!;
                     return null;
                 default:
                     return Default(method.ReturnType);

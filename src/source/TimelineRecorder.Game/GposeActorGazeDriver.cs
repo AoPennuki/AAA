@@ -9,6 +9,8 @@ using Dalamud.Hooking;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Animation;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using TimelineRecorder.Timeline;
 using Ktisis.Structs.Actors;
 
@@ -78,7 +80,9 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 
 	public bool IsAvailable => EnsureInitialized();
 	internal Func<ulong, ActorBinding?>? ReadReadyRemoteTarget { private get; set; }
-	internal Func<ulong, ActorBinding, bool>? OwnsNativeGazeTarget { private get; set; }
+	internal Func<bool>? IsSceneAvailable { private get; set; }
+
+	private bool CanAccessScene => IsSceneAvailable?.Invoke() != false;
 
 	public GposeActorGazeDriver(ISigScanner scanner, IClientState clientState, ITargetManager targetManager, IObjectTable objectTable, IPluginLog log, IGameInteropProvider interop, Func<Vector3?> cameraPosition, Func<bool>? isExternalPoseActive = null, Func<nint,bool>? modelReadyFixture = null)
 	{
@@ -106,13 +110,10 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 		return float.IsFinite(target.X) && float.IsFinite(target.Y) && float.IsFinite(target.Z);
 	}
 
-	public bool TryRead(ActorBinding binding, out ActorGazePose pose) => TryRead(binding, forMirror: false, out pose);
-
-	internal bool TryReadForMirror(ActorBinding binding, out ActorGazePose pose) => TryRead(binding, forMirror: true, out pose);
-
-	private unsafe bool TryRead(ActorBinding binding, bool forMirror, out ActorGazePose pose)
+	public unsafe bool TryRead(ActorBinding binding, out ActorGazePose pose)
 	{
 		pose = new ActorGazePose();
+		if (!CanAccessScene) return false;
 		IGameObject gameObject = ResolveActor(binding);
 		if (!(gameObject is ICharacter) || gameObject.Address == IntPtr.Zero)
 		{
@@ -141,30 +142,27 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 				control.Channels &= active.Owned;
 				control.ControlledChannels = control.Channels;
 				// The game's selection may change its solver output after our write.
-				// Retain the authored target for the editor and ordinary room gaze.
+				// Keep the authored target for both the editor and room capture.
 				pose = WithOtherChannels(control, pose);
-				if (forMirror && active.DrawAddress == (nint)((Character*)gameObject.Address)->GameObject.DrawObject)
-				{
-					// Retain the authored object relation before replacing the preview output with a point.
-					pose.RoomObjectTargets = ObservedObjectTargets(pose);
-					if (!pose.HeadFollowCamera && TryReadAppliedNativeTarget(active, HeadChannel, pose.HeadNativeMode,
-						pose.HeadNativeTargetId, out var headResult))
-					{
-						pose.HeadTarget = headResult.Pos;
-						pose.HeadNativeMode = (uint)headResult.Mode;
-						pose.HeadNativeTargetId = 0;
-					}
-					if (!pose.EyesFollowCamera && TryReadAppliedNativeTarget(active, EyesChannel, pose.EyesNativeMode,
-						pose.EyesNativeTargetId, out var eyesResult))
-					{
-						pose.EyesTarget = eyesResult.Pos;
-						pose.EyesNativeMode = (uint)eyesResult.Mode;
-						pose.EyesNativeTargetId = 0;
-					}
-				}
 			}
-			if (forMirror && pose.RoomObjectTargets == default)
-				pose.RoomObjectTargets = ObservedObjectTargets(pose);
+			if (pose.TorsoEnabled && pose.TorsoNativeMode == 1 &&
+				TryReadEffectiveObjectPoint((Character*)gameObject.Address, 0, out var torsoPoint))
+			{
+				pose.TorsoTarget = torsoPoint;
+				pose.ResolvedObjectChannels |= 1u;
+			}
+			if (pose.HeadEnabled && pose.HeadNativeMode == 1 &&
+				TryReadEffectiveObjectPoint((Character*)gameObject.Address, 1, out var headPoint))
+			{
+				pose.HeadTarget = headPoint;
+				pose.ResolvedObjectChannels |= 2u;
+			}
+			if (pose.EyesEnabled && pose.EyesNativeMode == 1 &&
+				TryReadEffectiveObjectPoint((Character*)gameObject.Address, 2, out var eyesPoint))
+			{
+				pose.EyesTarget = eyesPoint;
+				pose.ResolvedObjectChannels |= 4u;
+			}
 			Status = initializationError ?? (yieldedActors.Contains(BindingKey(binding)) ? "注视已让给其他控制，请先释放后重新启用。" : $"已读取 {gameObject.Name}（对象索引 {gameObject.ObjectIndex}）的上身、头部与眼神目标" + (IsGPosing ? "。" : "（普通场景）。"));
 			return pose.Channels != 0;
 		}
@@ -174,23 +172,6 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 			log.Warning(ex, "Failed to read GPose gaze state.");
 			return false;
 		}
-	}
-
-	private static (ulong Torso, ulong Head, ulong Eyes) ObservedObjectTargets(ActorGazePose pose) =>
-		(pose.TorsoEnabled && pose.TorsoNativeMode == 1 && !pose.TorsoFollowCamera ? pose.TorsoNativeTargetId : 0,
-		 pose.HeadEnabled && pose.HeadNativeMode == 1 && !pose.HeadFollowCamera ? pose.HeadNativeTargetId : 0,
-		 pose.EyesEnabled && pose.EyesNativeMode == 1 && !pose.EyesFollowCamera ? pose.EyesNativeTargetId : 0);
-
-	private bool TryReadAppliedNativeTarget(ActiveGaze active, int channel, uint? mode, ulong id, out Gaze result)
-	{
-		result = active.Last[channel];
-		// Read the channel accepted by the native setter. Its point or rotation
-		// already represents the source actor's look-at for this frame.
-		return mode == 1 && (active.Owned & (1u << channel)) != 0 &&
-			result.Mode is GazeMode.Target or GazeMode.Rotate &&
-			float.IsFinite(result.Pos.X) && float.IsFinite(result.Pos.Y) && float.IsFinite(result.Pos.Z) &&
-			active.Targets.TryGetValue(id, out var target) &&
-			OwnsNativeGazeTarget?.Invoke(id, target.Binding) == true;
 	}
 
 	public bool TryApplyLive(ActorBinding binding, ActorGazePose pose) => ApplyLive(binding, pose, null);
@@ -297,7 +278,7 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 		Func<ActorBinding, ICharacter?>? remoteResolver = null)
 	{
 		submitted = null;
-		if (SuspendForExternalPose()) return false;
+		if (!CanAccessScene || SuspendForExternalPose()) return false;
 		string key = BindingKey(binding);
 		activeGazes.TryGetValue(key, out var active);
 		remoteResolver ??= active?.RemoteResolver;
@@ -339,6 +320,7 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 
 	public void Update()
 	{
+		if (!CanAccessScene) return;
 		ObserveGposeTransition();
 		if (SuspendForExternalPose()) return;
 		if (activeGazes.Count == 0 || !EnsureInitialized()) return;
@@ -382,15 +364,25 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 	public void ResetAll()
 	{
 		foreach (var active in new List<ActiveGaze>(activeGazes.Values)) Release(active);
-		activeGazes.Clear(); yieldedActors.Clear();
+		ForgetScene();
 		Status = "上身、头部与眼神覆盖已释放。";
+	}
+
+	internal void ForgetScene()
+	{
+		activeGazes.Clear();
+		yieldedActors.Clear();
 	}
 
 	public void Dispose()
 	{
-		ResetAll();
-		controlGazeHook?.Dispose(); controlGazeHook = null;
-		applyLookAt = null;
+		try { ResetAll(); }
+		finally
+		{
+			controlGazeHook?.Dispose();
+			controlGazeHook = null;
+			applyLookAt = null;
+		}
 	}
 
 	private bool EnsureInitialized()
@@ -442,6 +434,7 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 	{
 		try
 		{
+			if (!CanAccessScene) return;
 			// The client invokes this solver for unrelated visible actors too.
 			// Match the owned LookAt address before resolving objects or allocating.
 			var match = FindActiveGaze(lookAt);
@@ -467,7 +460,7 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 
 	private unsafe void Release(ActiveGaze active)
 	{
-		if (active.Owned == 0 || applyLookAt == null) return;
+		if (active.Owned == 0 || applyLookAt == null || !CanAccessScene) return;
 		var actor = ResolveActor(active.Binding);
 		if (actor is not ICharacter || actor.Address != active.ActorAddress || actor.Address == 0
 			|| (nint)((Character*)actor.Address)->GameObject.DrawObject != active.DrawAddress) return;
@@ -495,6 +488,7 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 
 	private unsafe bool ApplyNow(ActorBinding binding, ActorGazePose pose)
 	{
+		if (!CanAccessScene) return false;
 		IGameObject gameObject = ResolveActor(binding);
 		ApplyLookAtDelegate applyLookAtDelegate = applyLookAt;
 		if (!(gameObject is ICharacter) || gameObject.Address == IntPtr.Zero || applyLookAtDelegate == null)
@@ -611,6 +605,41 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
 		}
 	}
 
+	private unsafe bool TryReadEffectiveObjectPoint(Character* actor, int channel, out Vector3 point)
+	{
+		point = default;
+		if (actor == null || (uint)channel >= 3 || !IsModelReady((nint)actor)) return false;
+		var controller = &actor->LookAt.Controller;
+		if (controller->ParamCount <= channel) return false;
+		var current = ReadNative(controller, channel);
+		if (current.Mode == GazeMode.Target)
+		{
+			// The existing driver already submitted an absolute point for this channel.
+			point = current.Pos;
+			return FinitePoint(point);
+		}
+		var draw = actor->GameObject.DrawObject;
+		if (current.Mode != GazeMode.Object || draw == null || draw->LoadState != 3 ||
+			controller->ParamCount <= channel || !IsModelReady((nint)actor)) return false;
+		var skeleton = ((CharacterBase*)draw)->Skeleton;
+		var module = skeleton == null ? null : skeleton->LookAtIkModule;
+		if (module == null || module->Skeleton != skeleton || module->Groups == null ||
+			module->GroupCount > 64 || module->PartialSkeletonCount == 0) return false;
+
+		// The CN native look-at controller passes this signed group index to its point setter.
+		const int groupIndexOffset = 0x1BC;
+		ref var param = ref controller->Params[channel];
+		int groupIndex = ((sbyte*)Unsafe.AsPointer(ref param))[groupIndexOffset];
+		if ((uint)groupIndex >= module->GroupCount) return false;
+		var group = module->Groups[groupIndex];
+		if (group == null || (group->Flags & LookAtIkModule.GroupFlags.IsEnabled) == 0) return false;
+		point = group->TargetPosition;
+		return FinitePoint(point);
+	}
+
+	private static bool FinitePoint(Vector3 point) =>
+		float.IsFinite(point.X) && float.IsFinite(point.Y) && float.IsFinite(point.Z);
+
 	private unsafe bool ReadChannel(CharacterLookAtController* controller, int channel, out bool enabled, out Vector3 target, out uint mode, out ulong objectId)
 	{
 		// An object target stores its ID in the same union as Pos.
@@ -640,8 +669,7 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
         position=default;worldPoint=false;var actor=ResolveObjectId(id);
         if(id==0||actor==null||actor.Address==0)return false;
         var nativeId=(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId)id;
-        worldPoint=nativeId.Type==2||actor.ObjectIndex>=200||
-            OwnsNativeGazeTarget?.Invoke(id, ActorResolver.Snapshot(actor)) == true;
+        worldPoint=nativeId.Type==2||actor.ObjectIndex>=200;
         if(!worldPoint)return true;
         if(active.Targets.TryGetValue(id,out var saved))
         {
@@ -667,10 +695,23 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
         return CreateTarget(enabled,target,mode,id);
     }
 
+	internal bool TryReadAppliedMirrorTargetPoint(ActorBinding binding, ActorGazeChannel channel, ulong targetId,
+		out Vector3 point)
+	{
+		point = default;
+		int index = (int)channel;
+		if (!CanAccessScene || targetId == 0 || (uint)index >= 3 ||
+			!activeGazes.TryGetValue(BindingKey(binding), out var active) ||
+			(active.Owned & (1u << index)) == 0 || active.Last[index].Mode != GazeMode.Target ||
+			ReadReadyRemoteTarget?.Invoke(targetId) == null) return false;
+		point = active.Last[index].Pos;
+		return true;
+	}
+
 	public unsafe bool TryGetTargetWorldPosition(ulong id, out Vector3 target)
 	{
 		target = default;
-		if (id == 0 || ResolveObjectId(id) is not ICharacter actor || actor.Address == 0) return false;
+		if (!CanAccessScene || id == 0 || ResolveObjectId(id) is not ICharacter actor || actor.Address == 0) return false;
 		var native = &((Character*)actor.Address)->GameObject;
 		float height = native->Height;
 		bool localCarrier = ((FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId)id).Type == 2 ||
@@ -692,6 +733,7 @@ public sealed class GposeActorGazeDriver : IActorGazeDriver, IActorGazePlaybackD
     public unsafe bool TryGetTargetId(ActorBinding binding,out ulong id)
     {
         id=0;
+        if (!CanAccessScene) return false;
         var actor=NativeRoomObjectIdentity.ResolveSlot(objectTable,binding);
         if (actor == null || !NativeRoomObjectIdentity.TryReadRegistered(
             (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor.Address, out var registered)) return false;

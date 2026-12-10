@@ -32,12 +32,23 @@ internal sealed class MapWorldModelSelector(string id) : WorldObjectSelector(id)
     private bool mapSelectionChanged;
     private string mapSearch = "";
     private readonly WorldModelHoverPreview preview = new();
+    private GamePathEntry? airshipAssembly;
+    private const string AirshipFavoriteKey = "assembly:dun-scaith-airship";
 
     protected override SelectorFlags Flags => base.Flags & ~SelectorFlags.AdaptiveSizing;
     protected override string SearchHint => UiText.T("搜索物体、地图或资源路径", "Search objects, maps, or paths", "物体・マップ・パスを検索");
     protected override string MetadataOnlyLabel => UiText.T("只显示有名称的物体", "Only show named objects");
-    protected override string FavoriteKey(GamePathEntry item) => item.Info.Path;
-    protected override bool HasMetadata(GamePathEntry item) => Describe(item.Info, selection, item.Metadata?.Name) != null;
+    protected override bool FavoriteNamesEnabled => true;
+    protected override string FavoriteKey(GamePathEntry item) =>
+        IsAirshipAssembly(item) ? AirshipFavoriteKey : item.Info.Path;
+    protected override bool ActivateOnSingleClick(GamePathEntry item) => IsAirshipAssembly(item);
+
+    internal bool IsAirshipAssembly(GamePathEntry item) => ReferenceEquals(item, airshipAssembly);
+    internal string AirshipDisplayName =>
+        SceneObjectPickerPreferences.FavoriteName(AirshipFavoriteKey) ?? WorldModelNames.ArkAirshipFullName;
+    protected override bool HasMetadata(GamePathEntry item) =>
+        SceneObjectPickerPreferences.FavoriteName(FavoriteKey(item)) != null ||
+        Describe(item.Info, selection, item.Metadata?.Name) != null;
 
     protected override void PopulateList()
     {
@@ -51,6 +62,12 @@ internal sealed class MapWorldModelSelector(string id) : WorldObjectSelector(id)
             SceneObjectLog.Debug($"World model map catalog: {error.Message}");
         }
         base.PopulateList();
+        if (catalog?.Owner(WorldModelNames.ArkAirshipDeck) is { Code: "z2r3" } &&
+            GameDataProvider.Instance.FileExists(WorldModelNames.ArkAirshipDeck))
+        {
+            airshipAssembly = new(PathIndex.ParsePath(WorldModelNames.ArkAirshipDeck) with { DisplayName = WorldModelNames.ArkAirshipFullName });
+            AddItem(airshipAssembly);
+        }
     }
 
     protected override bool IsItemSelected(GamePathEntry item) => false;
@@ -59,19 +76,21 @@ internal sealed class MapWorldModelSelector(string id) : WorldObjectSelector(id)
     {
         var owner = catalog?.Owner(item.Info.Path);
         var filter = selection;
+        if (filter != null && IsAirshipAssembly(item) && filter.Map.Code != "z2r3") return false;
         if (filter != null && filter.Map != owner &&
             filter.References?.Paths.Contains(item.Info.Path) != true)
             return false;
         if (!base.Filter(item, "")) return false;
         if (string.IsNullOrWhiteSpace(search)) return true;
         var title = Describe(item.Info, filter, item.Metadata?.Name);
+        var favoriteName = SceneObjectPickerPreferences.FavoriteName(FavoriteKey(item));
         var verified = WorldModelNames.FindVerified(item.Info.Path);
         var context = MapContext(item.Info.Path, filter);
         var query = search.AsSpan().Trim();
         foreach (var range in query.Split(' '))
         {
             var term = query[range];
-            if (term.IsEmpty || Contains(title, term) || Contains(item.Info.Path, term) ||
+            if (term.IsEmpty || Contains(favoriteName, term) || Contains(title, term) || Contains(item.Info.Path, term) ||
                 Contains(item.DisplayLabel, term) || owner?.Matches(term) == true || filter?.Map.Matches(term) == true ||
                 Contains(verified?.SearchTerms, term) || Contains(verified?.Map, term) ||
                 MatchesLayout(context, term) || MatchesAssembly(filter?.References, item.Info.Path, term) ||
@@ -100,6 +119,8 @@ internal sealed class MapWorldModelSelector(string id) : WorldObjectSelector(id)
 
     protected override int CompareForSearch(GamePathEntry left, GamePathEntry right, string search)
     {
+        int assembly = IsAirshipAssembly(right).CompareTo(IsAirshipAssembly(left));
+        if (assembly != 0) return assembly;
         var query = search.AsSpan().Trim();
         if (!query.IsEmpty)
         {
@@ -122,8 +143,14 @@ internal sealed class MapWorldModelSelector(string id) : WorldObjectSelector(id)
 
     protected override void DrawItem(GamePathEntry item, bool selected)
     {
+        if (IsAirshipAssembly(item))
+        {
+            ImGui.TextUnformatted(AirshipDisplayName);
+            ImGui.TextDisabled(UiText.T("场景组合 · 单击加载", "Scene assembly · Click to load", "シーンセット · クリックで読み込む"));
+            return;
+        }
         string name = ShortName(item.Info.Path, catalog?.Owner(item.Info.Path)?.Code);
-        string title = Describe(item.Info, selection, item.Metadata?.Name) ?? UiText.T("场景模型", "Scenery model");
+        string title = SceneObjectPickerPreferences.FavoriteName(FavoriteKey(item)) ?? Describe(item.Info, selection, item.Metadata?.Name) ?? UiText.T("场景模型", "Scenery model");
         ImGui.TextUnformatted($"{title} · {name}");
         string label = GroupLabel(item);
         string path = item.Info.Path;
@@ -142,6 +169,7 @@ internal sealed class MapWorldModelSelector(string id) : WorldObjectSelector(id)
 
     internal string? NamedModel(string path)
     {
+        if (SceneObjectPickerPreferences.FavoriteName(path) is { } favorite) return favorite;
         if (WorldModelNames.FindVerified(path) is { } verified) return verified.Name;
         var current = selection;
         var item = SoftSelected;
@@ -154,6 +182,14 @@ internal sealed class MapWorldModelSelector(string id) : WorldObjectSelector(id)
     {
         string path = item.Info.Path;
         ImGui.BeginTooltip();
+        if (IsAirshipAssembly(item))
+        {
+            if (ReadAirshipAssembly(out _) is { } ship)
+                preview.Draw(ship.Source, token => WorldModelThumbnail.ReadAssemblyAsync(
+                    GameDataProvider.Instance, ship.Parts, cancellation: token), AirshipDisplayName);
+            ImGui.EndTooltip();
+            return;
+        }
         if (Describe(item.Info, selection, item.Metadata?.Name) is { } title)
             ImGui.TextUnformatted(title);
         ImGui.TextUnformatted(path);
@@ -259,6 +295,17 @@ internal sealed class MapWorldModelSelector(string id) : WorldObjectSelector(id)
             return failed;
         }
         return null;
+    }
+
+    internal WorldModelMapCatalog.LayoutGroup? ReadAirshipAssembly(out bool loading)
+    {
+        loading = false;
+        if (catalog is not { } available ||
+            available.Owner(WorldModelNames.ArkAirshipDeck) is not { Code: "z2r3" } map) return null;
+        var references = selection is { Map.Code: "z2r3", References: { } selected } ? selected : ReadMap(available, map);
+        loading = references == null;
+        return references?.LayersByModel?.GetValueOrDefault(WorldModelNames.ArkAirshipDeck)
+            ?.FirstOrDefault(layout => layout.PreferOnLoad);
     }
 
     internal (WorldModelMapCatalog.NativeGroup[] Groups, WorldModelMapCatalog.LayoutGroup[] Layers, bool Loading) ModelGroups(string modelPath)

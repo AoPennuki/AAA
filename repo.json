@@ -4,20 +4,28 @@
     "Name": "AAA-创意工坊",
     "Punchline": "自由创作动画吧！",
     "Description": "自由创作动画吧！",
-    "Changelog": "精简联机面板，加入自由世界快捷入口、个人镜像显示名和双向红名。天气与时间在本地播放，注视按房间角色在各端计算。",
+    "Changelog": "联机注视使用角色的上身、头部和眼神参数。自由世界在切图前清理旧布局的原生场景对象。",
     "InternalName": "TimelineRecorder",
-    "AssemblyVersion": "3.0.6.9",
+    "AssemblyVersion": "3.0.7.5",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "EffectiveApiLevel": 15,
-    "Tags": ["相机", "时间轴", "关键帧", "动画", "导演", "CN", "EN"],
+    "Tags": [
+      "相机",
+      "时间轴",
+      "关键帧",
+      "动画",
+      "导演",
+      "CN",
+      "EN"
+    ],
     "RepoUrl": "https://github.com/AoPennuki/AAA",
     "_cn": true,
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1796806801,
-    "DownloadLinkInstall": "https://github.com/AoPennuki/AAA/releases/download/v3.0.6.9/AAA-3.0.6.9-DALAMUD.zip",
-    "DownloadLinkUpdate": "https://github.com/AoPennuki/AAA/releases/download/v3.0.6.9/AAA-3.0.6.9-DALAMUD.zip",
-    "IconUrl": "https://raw.githubusercontent.com/AoPennuki/AAA/v3.0.6.9/src/source/images/icon.png"
+    "LastUpdate": 1796882410,
+    "DownloadLinkInstall": "https://github.com/AoPennuki/AAA/releases/download/v3.0.7.5/AAA-3.0.7.5-DALAMUD.zip",
+    "DownloadLinkUpdate": "https://github.com/AoPennuki/AAA/releases/download/v3.0.7.5/AAA-3.0.7.5-DALAMUD.zip",
+    "IconUrl": "https://raw.githubusercontent.com/AoPennuki/AAA/v3.0.7.5/src/source/images/icon.png"
   }
 ]
