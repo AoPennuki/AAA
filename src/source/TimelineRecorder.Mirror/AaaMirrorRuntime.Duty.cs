@@ -26,25 +26,39 @@ internal sealed partial class AaaMirrorRuntime
 
     internal RoomAreaOffer? ReadRoomAreaOffer()
     {
-        if (room is not { Host: null } guest || guest.Receiver.Completion.IsCompleted ||
-            guest.Receiver.RoomId is not { } id ||
-            roster.Members.Any(member => member.Id == Guid.Empty && !member.Online)) return null;
+        if (room is not { Host: null } || roster.Members.Any(member => member.Id == Guid.Empty && !member.Online))
+            return null;
         RoomAreaOffer? offer = null;
-        foreach (var (role, actor) in guest.Receiver.View.Actors)
+        foreach (var (role, actor) in room.Receiver.View.Actors)
         {
-            var profile = actor.Profile;
-            if (profile.OwnerId != Guid.Empty || profile.Data.ValueKind != JsonValueKind.Object ||
-                !profile.Data.TryGetProperty("localPlayer", out var player) || player.ValueKind != JsonValueKind.True ||
-                profile.Data.TryGetProperty("deleted", out var deleted) && deleted.ValueKind == JsonValueKind.True ||
-                !profile.Data.TryGetProperty("layoutId", out var value) || value.ValueKind != JsonValueKind.String ||
-                value.GetString() is not { } layout || !MirrorDutyLayout.ReadFields(layout, out ulong key, out _, out _, out _) ||
-                (uint)key is 0 or > ushort.MaxValue ||
-                actor.State is not { ReceivedAtMs: double received } frame || frame.ProfileRevision != profile.Revision ||
-                MirrorMotionBuffer.MonotonicMilliseconds() - received > 6_000) continue;
-            if (offer != null) return null;
-            offer = new(id, role, (uint)key, (uint)(key >> 32), ReadRoomAreaPosition(frame.Data, role)) { Layout = layout };
+            if (actor.Profile.OwnerId != Guid.Empty || actor.Profile.Data.ValueKind != JsonValueKind.Object ||
+                !actor.Profile.Data.TryGetProperty("localPlayer", out var player) || player.ValueKind != JsonValueKind.True ||
+                ReadRoomActorArea(role) is not { } area) continue;
+            if (offer.HasValue) return null;
+            offer = area;
         }
         return offer;
+    }
+
+    internal RoomAreaOffer? ReadRoomActorArea(Guid role)
+    {
+        if (room is not { } active || active.Receiver.Completion.IsCompleted ||
+            active.Receiver.RoomId is not { } id || localRoleIds.Contains(role) || writing.Contains(role) ||
+            !active.Receiver.View.Actors.TryGetValue(role, out var actor)) return null;
+
+        var profile = actor.Profile;
+        if (profile.OwnerId is not { } owner ||
+            !roster.Members.Any(member => member.Id == owner && member.Online) ||
+            profile.Data.ValueKind != JsonValueKind.Object ||
+            profile.Data.TryGetProperty("deleted", out var deleted) && deleted.ValueKind == JsonValueKind.True ||
+            !profile.Data.TryGetProperty("layoutId", out var value) || value.ValueKind != JsonValueKind.String ||
+            value.GetString() is not { } layout || !MirrorDutyLayout.ReadFields(layout, out ulong key, out _, out _, out _) ||
+            (uint)key is 0 or > ushort.MaxValue) return null;
+
+        Vector3? position = actor.State is { ReceivedAtMs: double received } frame &&
+            frame.ProfileRevision == profile.Revision && MirrorMotionBuffer.MonotonicMilliseconds() - received <= 6_000
+            ? ReadRoomAreaPosition(frame.Data, role) : null;
+        return new(id, role, (uint)key, (uint)(key >> 32), position) { Layout = layout };
     }
 
     private static Vector3? ReadRoomAreaPosition(JsonElement data, Guid role)
@@ -125,9 +139,15 @@ internal sealed partial class AaaMirrorRuntime
             (viewing != previousDutyViewingLayout || playbackLayout != previousDutyPlaybackLayout))
         {
             // An isolated view must not retain transient performers from the previous layout.
-            foreach (var role in actors.Keys.Where(role => !writing.Contains(role)).ToArray()) RemoveRemoteActor(role);
-            nextImport.Clear();
-            lastImportNotice.Clear();
+            foreach (var role in actors.Keys.Where(role => !writing.Contains(role) &&
+                room!.Receiver.View.Actors.TryGetValue(role, out var stream) &&
+                (AaaMirrorActorReceiver.IsDutyProjection(stream.Profile) ||
+                    AaaMirrorActorReceiver.ReadDutyIdentity(stream.Profile.Data) is { Environment: true })).ToArray())
+            {
+                RemoveRemoteActor(role);
+                nextImport.Remove(role);
+                lastImportNotice.Remove(role);
+            }
         }
         previousDutyViewingLayout = viewing;
         previousDutyPlaybackLayout = viewing != null ? playbackLayout : null;

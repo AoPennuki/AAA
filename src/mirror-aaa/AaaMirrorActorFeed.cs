@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json;
+using TimelineRecorder.Game;
 using TimelineRecorder.Mirror.V3;
 using TimelineRecorder.Recording;
 using TimelineRecorder.Timeline;
@@ -47,6 +48,7 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
     private bool seedVfx = true;
     private bool hasVfxSnapshot;
     private long profileReadAt;
+    private ActorModelReadback? profileModel;
     private long? lastAttempt;
     private Task? sending;
     private MirrorWriteResult? lastWrite;
@@ -299,14 +301,27 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
             lastAttempt = now;
         }
 
-        if (profile?.LayoutId != loadedLayout || refreshProfile || clock.GetElapsedTime(profileReadAt, now) >= TimeSpan.FromSeconds(1))
+        var model = source.ReadReadyModel();
+        if (!model.HasValue) profileModel = null;
+        if (profile?.LayoutId != loadedLayout || refreshProfile || model != profileModel ||
+            clock.GetElapsedTime(profileReadAt, now) >= TimeSpan.FromSeconds(1))
         {
             Progress = MirrorSourceProgress.Appearance;
-            if (!source.TryCaptureProfile(RoleId, loadedLayout, rig.Id, rig.Bones, out var refreshed)) return false;
-            if (profile != null && !JsonElement.DeepEquals(profile.Appearance, refreshed.Appearance)) ClearCues();
-            profile = refreshed with { EditableRoot = EditableRoot, RootEditAcks = RootEditAcks };
-            refreshProfile = false;
-            profileReadAt = now;
+            if (source.TryCaptureProfile(RoleId, loadedLayout, rig.Id, rig.Bones, out var refreshed))
+            {
+                if (model.HasValue && model != source.ReadReadyModel()) return false;
+                if (profile != null && !JsonElement.DeepEquals(profile.Appearance, refreshed.Appearance))
+                {
+                    ClearCues();
+                    if (observeNative) motion = source.ReadNativeAnimation(sampledAt, animationInstances);
+                }
+                profileModel = model;
+                profile = refreshed with { EditableRoot = EditableRoot, RootEditAcks = RootEditAcks };
+                refreshProfile = false;
+                profileReadAt = now;
+            }
+            else if (profile?.LayoutId != loadedLayout || !source.IsNativeSceneActorHidden)
+                return false; // A hidden actor can still send a visibility-off frame under its last valid profile.
         }
         var snapshot = profile;
         Progress = MirrorSourceProgress.ActorState;
@@ -315,7 +330,14 @@ public sealed class AaaMirrorActorFeed : IAsyncDisposable
             allowMissingAnimation: LivePublisher != null, directorActor: directorActor, animation: motion,
             animationSampled: observeNative, dutyEffects: dutyEffects)) return false;
         bool preserveNativeTransition = false;
-        if (observeNative)
+        if (observeNative && source.DetectsNativeAnimation)
+        {
+            foreach (var detection in source.TakeNativeAnimationDetections())
+                if (!poseMode)
+                    QueueCue(now, (revision, _) => AaaMirrorPayloads.NativeAnimationDetection(RoleId, revision, detection),
+                        sourceTimeMs: detection.At, lifetime: NativeActionLifetime);
+        }
+        else if (observeNative)
             foreach (var pulse in source.CaptureCompletedNativeActions(motion?.Phases ?? [], out preserveNativeTransition))
                 if (!poseMode || !pulse.SnapshotFallback)
                     QueueCue(now, (revision, _) => AaaMirrorPayloads.NativeAnimationPulse(RoleId, revision, pulse),

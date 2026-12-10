@@ -20,15 +20,12 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
     Func<ushort,bool>? hasAnimation = null, Func<ActorBinding?>? localPlayer = null, Func<SceneObjectEntry, bool>? hasSceneResource = null,
     TimeProvider? captureClock = null, Uri? fixtureRelay = null)
 {
-    private bool initializingRoomArea;
-    private RoomAreaOffer? initializedRoomArea;
-
     internal sealed record View(bool RelayAvailable, bool HasRoom, bool Busy, bool Hosting,
         string? Invitation, string Status, NetworkRoster Roster, Guid MemberId, Guid? PlayerRole = null, bool ShowPreview = false, bool ShowOthers = true,
         LocalShareView[]? LocalActors = null, SharedObjectView[]? SharedObjects = null, ReceiveView? Receive = null,
         int ActorTrackCount = 0, bool NativeCarriers = false, FactionView? Factions = null,
         RoomDutyOffer? DutyOffer = null, bool DutyViewReady = false,
-        RoomAreaOffer? AreaOffer = null);
+        RoomAreaOffer? AreaOffer = null, RoomAreaOffer[]? ActorAreas = null);
 
     internal string MemberDisplayName(NetworkMember member)
     {
@@ -88,6 +85,53 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
     private bool showOthers = true;
     private readonly Dictionary<Guid, string> nativeSharingLayouts = [];
     private bool autoRemoveDespawnedActors = true;
+    private readonly Dictionary<Guid, TimelineActorEntity> nearbyEnemies = [];
+    private string? nearbyEnemyLayout;
+
+    private void UpdateNearbyEnemies(string? layout)
+    {
+        if (nearbyEnemyLayout != layout)
+        {
+            foreach (var role in nearbyEnemies.Keys.ToArray()) RetireNearbyEnemy(role);
+            nearbyEnemyLayout = layout;
+        }
+        if (layout == null) return;
+
+        var observed = editor.ReadNearbyRoomEnemies()
+            .Where(binding => !editor.ActorWorkspaceEntries.Any(actor => TimelineController.SameRoomModel(actor.Binding, binding)))
+            .ToArray();
+        foreach (var (role, actor) in nearbyEnemies.ToArray())
+            if (!observed.Any(binding => TimelineController.SameRoomModel(actor.Binding, binding)) &&
+                !editor.IsReloadingNearbyEnemy(actor.Binding))
+                RetireNearbyEnemy(role);
+
+        int available = Math.Min(24 - nearbyEnemies.Count,
+            TransportSocket.StandardActorRecords - 1 - roster.Roles.Select(role => role.Id).Concat(writing).Distinct().Count());
+        foreach (var binding in observed)
+        {
+            if (available <= 0) break;
+            if (nearbyEnemies.Values.Any(actor => TimelineController.SameRoomModel(actor.Binding, binding)) ||
+                !editor.CanReadDutyRoomModel(binding)) continue;
+            var actor = new TimelineActorEntity(binding.Name) { Binding = binding };
+            var role = Guid.NewGuid();
+            editor.SetNearbyRoomSource(actor, true);
+            if (!StartWriting(role, actor))
+            {
+                editor.SetNearbyRoomSource(actor, false);
+                continue;
+            }
+            actors.Add(role, actor);
+            nearbyEnemies.Add(role, actor);
+            available--;
+        }
+    }
+
+    private void RetireNearbyEnemy(Guid role)
+    {
+        if (nearbyEnemies.Remove(role, out var actor)) editor.SetNearbyRoomSource(actor, false);
+        nativeSharingLayouts.Remove(role);
+        RetireDutyPublication(role);
+    }
     internal void SetAutoRemoveDespawnedActors(bool enabled) => commands.Enqueue(() =>
     {
         autoRemoveDespawnedActors = enabled;
@@ -98,14 +142,14 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
     {
         foreach (var role in writing.ToArray())
         {
-            if (role == playerRole || dutyPublications.ContainsKey(role) || !actors.TryGetValue(role, out var actor) ||
+            if (role == playerRole || dutyPublications.ContainsKey(role) || nearbyEnemies.ContainsKey(role) || !actors.TryGetValue(role, out var actor) ||
                 editor.OwnsMirrorVirtualActor(actor) || actor.Binding.ObjectKind is not ("BattleNpc" or "EventNpc")) continue;
             if (editor.IsNativeRoomSourcePresent(actor.Binding))
             {
                 nativeSharingLayouts[role] = layout;
                 continue;
             }
-            if (!nativeSharingLayouts.TryGetValue(role, out var original) || original != layout) continue;
+            if (!nativeSharingLayouts.ContainsKey(role)) continue;
             nativeSharingLayouts.Remove(role);
             writing.Remove(role);
             stableLocalRoles.Remove(actor);
@@ -235,9 +279,10 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
         foreach (var actor in editor.ActorWorkspaceEntries)
         {
             if (editor.LocalMirrorPlayerSource is { } me && TimelineController.SameRoomModel(me.Binding, actor.Binding) ||
-                editor.IsTransientRoomActor(actor) || editor.IsRetainedRoomActor(actor) || editor.IsMirrorActorPinned(actor) ||
-                editor.OwnsNativeRoomEntity(actor.Binding)) continue;
-            if (editor.OwnsMirrorVirtualActor(actor) || editor.IsObservableRoomModel(actor.Binding))
+                editor.IsRetainedRoomActor(actor) || editor.IsMirrorActorPinned(actor)) continue;
+            if (editor.ClassifyLocalRoomNpc(actor.Binding) != MirrorNativeActorKind.None ||
+                !editor.IsTransientRoomActor(actor) && !editor.OwnsNativeRoomEntity(actor.Binding) &&
+                (editor.OwnsMirrorVirtualActor(actor) || editor.IsObservableRoomModel(actor.Binding)))
                 yield return actor;
         }
     }
@@ -340,7 +385,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
                     var activeRoom = room;
                     commands.Enqueue(() =>
                     {
-                        if (initializingRoomArea || activeRoom == null || room != activeRoom ||
+                        if (activeRoom == null || room != activeRoom ||
                             !stableLocalRoles.TryGetValue(actor, out var role) || !writing.Remove(role)) return;
                         ForgetPublishedActorTracks(role);
                         actors.Remove(role);
@@ -353,30 +398,20 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
         }
         if (room != null)
         {
-            var hostArea = followedArea.HasValue ? ReadRoomAreaOffer() : null;
-            bool roomAreaMatches = followedArea is { } following && hostArea is { } announced && following.SameArea(announced);
-            var sourceDuty = roomAreaMatches && dutyViewingLayout.HasValue && ReadRoomDutyOffer() is { } dutyOffer &&
-                followedArea!.Value.MatchesDuty(dutyOffer) ? dutyOffer : (RoomDutyOffer?)null;
+            var hostArea = ReadRoomAreaOffer();
+            var followed = followedArea is { } clicked && ReadRoomActorArea(clicked.Role) is { } targetArea &&
+                clicked.SameArea(targetArea) ? targetArea : (RoomAreaOffer?)null;
+            // All ordinary room clients use the same compatibility check. An HY copy
+            // can omit the CFC ID, but the resource, territory, type and filter must match.
+            publishLayout = hostArea?.MatchLoadedLayout(layout) ?? followed?.MatchLoadedLayout(layout) ?? layout;
+            var sourceDuty = dutyViewingLayout.HasValue && followedArea is { } area &&
+                ReadRoomDutyOffer() is { } offer && area.MatchesDuty(offer) ? offer : (RoomDutyOffer?)null;
             var viewing = sourceDuty.HasValue ? dutyViewingLayout : null;
             var relayTime = DateTimeOffset.UtcNow;
             room.PrepareDutyScene(relayTime, viewing.HasValue);
-            bool initialArea = followedArea is { } attached &&
-                (initializedRoomArea is not { } initial || !initial.SameArea(attached));
-            // A local visit can have CfcId=0 while the host is in the original duty.
-            // Use the room's identity only for the same resource, territory, type and filter.
-            string? matchedAreaLayout = roomAreaMatches ? hostArea?.MatchLoadedLayout(layout) : null;
-            string? receiveLayout = viewing.HasValue ? ReadDutyReceiveLayout(layout, viewing) : matchedAreaLayout ?? layout;
-            dutyViewReady = sourceDuty.HasValue && receiveLayout != null && room.Receiver.View.Revision.HasValue;
-            bool areaReady = !initialArea || roomAreaMatches && hostArea?.Layout == receiveLayout &&
-                receiveLayout != null && room.Receiver.View.Revision.HasValue;
-            if (!followedArea.HasValue) initializedRoomArea = null;
-            bool seedFollowedScene = initialArea && roomAreaMatches && hostArea?.Layout == receiveLayout && receiveLayout != null;
-            initializingRoomArea = seedFollowedScene;
-            publishLayout = dutyViewReady ? receiveLayout : matchedAreaLayout ?? layout;
-            var hostDutyEffects = viewing.HasValue ? room.ReadHostDutyEffects() : null;
-            string? atmosphereLayout = layout != null && viewing is { } region && hostDutyEffects is { } currentEffects &&
-                region.Content == currentEffects.Effects.Content && region.MatchesResource(layout, currentEffects.Layout)
-                    ? currentEffects.Layout : null;
+            string? receiveLayout = publishLayout;
+            string? spectatorLayout = viewing.HasValue ? ReadDutyReceiveLayout(layout, viewing) : null;
+            dutyViewReady = spectatorLayout != null && room.Receiver.View.Revision.HasValue;
             if (publishLayout != null) EnsureLocalPlayer();
             if (observationLayout != layout)
             {
@@ -400,8 +435,14 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             {
                 nextActorScan = now + 150;
                 DiscoverLocalActors();
-                if (dutyScene is { } scene && room.Host != null) DiscoverDutyActors(scene, publishLayout);
+                if (dutyScene is { } scene && room.Host != null)
+                {
+                    UpdateNearbyEnemies(null);
+                    DiscoverDutyActors(scene, publishLayout);
+                }
+                else UpdateNearbyEnemies(room.Host != null ? publishLayout : null);
             }
+            else if (publishLayout == null || dutyScene.HasValue) UpdateNearbyEnemies(null);
             if (polling == null && now >= nextPoll)
             {
                 nextPoll = now + 750;
@@ -410,8 +451,8 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             importNotice = null;
             AdvanceDirectorSync(room, publishLayout, now);
             AdvanceDirectorActors(room, publishLayout);
-            UpdateDutyViewingBindings(viewing, receiveLayout);
-            string? projectionLayout = initialArea ? null : ResolveDutyProjection(receiveLayout, sourceDuty);
+            UpdateDutyViewingBindings(viewing, spectatorLayout);
+            string? projectionLayout = ResolveDutyProjection(spectatorLayout, sourceDuty);
             (Guid Role, AaaDutyEffects Snapshot)? hostEffects = room.Host != null && playerRole is { } hostRole &&
                 ReadPublishedDutyEffects(publishLayout, now) is { } snapshot ? (hostRole, snapshot) : null;
             room.PublishedDutyEffects = hostEffects;
@@ -419,7 +460,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
                 ? DutyProjectionLayout.Create(hostDuty.Role, layout, hostDuty.Snapshot.Visit,
                     hostDuty.Snapshot.LayerSelection?.Key ?? 0)
                 : null;
-            SyncBindings(receiveLayout, publishLayout, acceptProjection);
+            SyncBindings(receiveLayout, publishLayout, acceptProjection, viewing.HasValue || duty.HasValue);
             if (now >= nextRigCheck && publishLayout != null)
             {
                 nextRigCheck = now + 600;
@@ -437,23 +478,20 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             var dutyPlayback = receiveLayout != null && room.ReadHostDutyEffects() is { } buffered &&
                 buffered.Layout == receiveLayout ? buffered : null;
             bool canApplySceneVfx = layout != null && layoutReadiness != MirrorLayoutReadiness.FestivalTransition;
-            var sceneEffects = dutyPlayback ?? (viewing.HasValue && atmosphereLayout != null ? hostDutyEffects : null);
-            ApplyRoomDutyVfx?.Invoke(canApplySceneVfx ? layout : null, canApplySceneVfx ? sceneEffects : null);
-            if (layoutReadiness != MirrorLayoutReadiness.FestivalTransition)
+            ApplyRoomDutyVfx?.Invoke(canApplySceneVfx ? layout : null, canApplySceneVfx ? dutyPlayback : null);
+            if (viewing.HasValue && layoutReadiness != MirrorLayoutReadiness.FestivalTransition)
                 ApplyRoomDutyEffects?.Invoke(layout, dutyPlayback);
             CaptureNetworkDiagnostics(room, playback, now);
             ReportPlayerPipeline(layout, layoutReadiness, playback, now);
-            string? worldLayout = seedFollowedScene ? (areaReady ? receiveLayout : atmosphereLayout) : publishLayout;
-            AdvanceRoomSky(room, worldLayout, now, followHost: seedFollowedScene);
-            AdvanceRoomWorld(room, worldLayout, now, seedFollowedScene,
-                atmosphereLayout != null ? hostDutyEffects?.Effects.Phase?.Weather : null);
+            bool readInitialHostWorld = hostArea?.MatchLoadedLayout(layout) is { } hostLayout &&
+                hostLayout == publishLayout;
+            bool seedingHostWorld = AdvanceRoomWorld(room, publishLayout, now, readInitialHostWorld);
+            AdvanceRoomSky(room, publishLayout, now, followHost: seedingHostWorld);
             if (layoutReadiness != MirrorLayoutReadiness.FestivalTransition)
-                UpdateRoomDutyPhase(layout, dutyPlayback);
-            if (seedFollowedScene) editor.EditRoomSceneFrame = null;
-            else AdvanceObjects(publishLayout);
+                UpdateRoomDutyPhase(layout, viewing.HasValue ? dutyPlayback : null);
+            AdvanceObjects(publishLayout);
             AdvanceActorTracks(publishLayout, now);
             AdvanceRoomCamera(room, publishLayout);
-            if (initialArea && areaReady) initializedRoomArea = followedArea;
             if (room.Receiver.Completion.IsCompleted || room.Fault != null) Close("连接已断开");
         }
         if (room != null && Environment.TickCount64 >= nextCueLossLog)
@@ -469,7 +507,8 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
             invitation, relay == null ? "正式服务器地址尚未配置" : importNotice ?? actorNotice ?? status, roster, room?.Member.Id ?? Guid.Empty, playerRole, showPreview, showOthers,
             ActorSnapshot(), ObjectSnapshot(), receive, ReceivedActorTrackCount, room?.Receiver.UsesNativeCarriers == true,
             roster.RoomFactions ? new(factions, factionWrite != null || factionRevision < waitForFactionRevision, factionStatus) : null,
-            ReadRoomDutyOffer(), dutyViewReady && room != null, ReadRoomAreaOffer());
+            ReadRoomDutyOffer(), dutyViewReady && room != null, ReadRoomAreaOffer(),
+            room == null ? null : roster.Roles.Select(role => ReadRoomActorArea(role.Id)).OfType<RoomAreaOffer>().ToArray());
         if (current != view) Volatile.Write(ref view, current);
     }
 
@@ -541,10 +580,10 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
         }
     }
 
-    private void SyncBindings(string? layout, string? localLayout, string? acceptProjection)
+    private void SyncBindings(string? layout, string? localLayout, string? acceptProjection, bool specialDuty)
     {
         var session = room!;
-        var dutyAliases = session.Receiver.UpdateDutyPlayerAliases(layout);
+        var dutyAliases = session.Receiver.UpdateDutyPlayerAliases(specialDuty ? layout : null);
         foreach (var duplicate in dutyAliases.Keys)
         {
             if (writing.Contains(duplicate)) continue;
@@ -598,8 +637,8 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
                 AaaMirrorActorReceiver.ReadDutyIdentity(dutyRemote.Profile.Data) is { } dutyIdentity)
             {
                 bool matchingLayout = layout != null && AaaMirrorActorReceiver.MatchesDutyLayout(dutyRemote.Profile, layout);
-                if (dutyIdentity.Environment && (dutyRemote.Profile.OwnerId != Guid.Empty || !matchingLayout) ||
-                    session.Receiver.ResolveExistingDutyActor(dutyRemote.Profile, layout) != null)
+                if (dutyIdentity.Environment && (!specialDuty || dutyRemote.Profile.OwnerId != Guid.Empty || !matchingLayout) ||
+                    specialDuty && session.Receiver.ResolveExistingDutyActor(dutyRemote.Profile, layout) != null)
                 {
                     RemoveRemoteActor(role.Id);
                     nextImport.Remove(role.Id);
@@ -623,7 +662,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
                     editor.LocalRoomEntities?.TracksRemotePresentation(stale.Binding) != true))
             {
                 RemoveRemoteActor(role.Id);
-                nextImport.Remove(role.Id);
+                nextImport[role.Id] = Environment.TickCount64 + 750;
             }
 
             if (!actors.TryGetValue(role.Id, out var actor))
@@ -741,8 +780,6 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
     private void Close(string message, bool retain = true)
     {
         nativeSharingLayouts.Clear();
-        initializedRoomArea = null;
-        initializingRoomArea = false;
         editor.NotifyRoomActorDeletion = null;
         ClearRoomFactions();
         foreach (var id in previews.Keys.ToArray()) RemovePreview(id);
@@ -755,6 +792,7 @@ internal sealed partial class AaaMirrorRuntime(TimelineController editor, IPlugi
         editor.LocalMirrorPlayerSource = null;
         editor.LocalMirrorPlayerPending = false;
         ClearDutyScene();
+        UpdateNearbyEnemies(null);
         ApplyRoomDutyEffects?.Invoke(null, null);
         ApplyRoomDutyVfx?.Invoke(null, null);
         UpdateRoomDutyPhase(null, null);

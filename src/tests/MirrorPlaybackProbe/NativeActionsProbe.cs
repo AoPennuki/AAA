@@ -243,6 +243,45 @@ internal static class NativeActionsProbe
 
     internal static void VerifyRenderGaps()
     {
+        var observer = new NativeAnimationObservations();
+        var loop = new ActorAnimationKeyframe { ActionTimelineId = 43, Speed = 1 };
+        var finite = new ActorAnimationKeyframe { ActionTimelineId = 44, Speed = 1 };
+        var authored = new Dictionary<(uint, bool), string>();
+        observer.Detect([loop], [], 20, id => id != 43, authored);
+        Require(observer.TakeDetections() is [{ At: 20, Once: false }] &&
+            observer.Detect([finite], [], 45, id => id != 43, authored).Single().NativeStartedAtMs == 45 &&
+            observer.TakeDetections() is [{ At: 45, Once: true }],
+            "native ID transitions have their own events even without scheduler timing");
+        observer.Detect([finite], [], 75, _ => true, authored);
+        Require(observer.TakeDetections().Count == 0, "repeated reads of the same action do not emit another start");
+
+        CheckGap("detected animation follows the delayed source timeline and ignores a late burst", harness =>
+        {
+            harness.Push(0, 43, detected: true);
+            harness.Draw();
+            harness.Push(520, 43, detected: true, detections: [new(finite, 60, true)]);
+            harness.DrawAfterGap();
+            Require(harness.Actions.SequenceEqual(new ushort[] { 44 }) && harness.Clip == 44,
+                "a detected ID starts from its own event between snapshots");
+            harness.Draw();
+            Require(harness.Actions.Count == 1, "the active single-shot is not restarted by an old snapshot");
+            var wait = Stopwatch.StartNew();
+            do { Thread.Sleep(10); harness.Draw(); } while (harness.Clip != 43 && wait.ElapsedMilliseconds < 1000);
+            Require(harness.Clip == 43, "the source clock reached the later idle frame before the delayed detections");
+            harness.Push(580, 45, 580, detected: true, detections:
+                [new(loop, 480, false), new(finite, 510, true), new(new() { ActionTimelineId = 45 }, 580, true)]);
+            harness.Push(640, 45, 580, detected: true);
+            wait.Restart();
+            do { Thread.Sleep(10); harness.Draw(); } while (harness.Clip != 45 && wait.ElapsedMilliseconds < 1000);
+            Require(harness.Actions.SequenceEqual(new ushort[] { 44, 45 }),
+                "superseded detections do not produce a burst or double-fire alongside the matching snapshot");
+            harness.Push(760, 43, detected: true, detections: [new(loop, 760, false)]);
+            wait.Restart();
+            do { Thread.Sleep(10); harness.Draw(); } while (harness.Clip != 43 && wait.ElapsedMilliseconds < 1000);
+            harness.Draw();
+            Require(harness.Clip == 43 && harness.Actions.Count == 2, "loop transitions continue without one-shot restarts");
+        });
+
         CheckGap("the receiver plays a skipped finite animation once and holds the current root", harness =>
         {
             harness.Push(0, 43);
@@ -560,17 +599,18 @@ internal static class NativeActionsProbe
             playback = new(Target, Profile.RoleId);
         }
 
-        internal MirrorActorFrame Frame(long at, ushort animation, long? start) =>
+        internal MirrorActorFrame Frame(long at, ushort animation, long? start, bool detected = false) =>
             AaaMirrorPayloads.Frame(Profile, new() { Position = new(at / 40f, 0, 0) },
                 [new() { ActionTimelineId = animation, Speed = 1 }],
-                new AaaLiveEffects(true, [], null, null, []),
+                new AaaLiveEffects(true, [], null, null, []) { NativeAnimationDetection = detected },
                 animationPhases: [new(0, animation, .04f, false) { NativeStartedAtMs = start }]) with { SampleTimeMs = at };
 
         private long revision;
         internal void Push(long at, ushort animation, long? start = null, bool snapshot = false, bool resumed = false,
-            NativeAnimationObservations.Pulse? backup = null)
+            NativeAnimationObservations.Pulse? backup = null, bool detected = false,
+            IReadOnlyList<NativeAnimationObservations.Detection>? detections = null)
         {
-            var sample = new MirrorState(++sequence, 1, MirrorActorPackets.Frame(Frame(at, animation, start), Profile))
+            var sample = new MirrorState(++sequence, 1, MirrorActorPackets.Frame(Frame(at, animation, start, detected), Profile))
                 { ReceivedAtMs = receiveBase + at, RelayAcceptedAtMs = 10_000 + at };
             var actorStreams = new Dictionary<Guid, MirrorActorStream> { [Profile.RoleId] = new(profilePayload, sample) };
             var view = new MirrorReplicaView(sequence, null, new Dictionary<string, JsonElement>(), null) { Actors = actorStreams };
@@ -578,6 +618,11 @@ internal static class NativeActionsProbe
                 DateTimeOffset.UtcNow.AddSeconds(4),
                 MirrorActorPackets.Cue(AaaMirrorPayloads.NativeAnimationPulse(Profile.RoleId, 1, backup)
                     with { SampleTimeMs = backup.EventAt })) { RequiresApplicationAck = true }];
+            if (detections != null)
+                events = events.Concat(detections.Select(detection => new MirrorEvent(++revision, MirrorActorPlayback.CueKey,
+                    DateTimeOffset.UtcNow.AddSeconds(4), MirrorActorPackets.Cue(
+                        AaaMirrorPayloads.NativeAnimationDetection(Profile.RoleId, 1, detection) with { SampleTimeMs = detection.At }))
+                    { RequiresApplicationAck = true })).ToArray();
             var update = new MirrorUpdate(view, events) { ResumedConnection = resumed };
             playback.Accept(snapshot ? AsSnapshot(update) : update, DateTimeOffset.UtcNow);
         }

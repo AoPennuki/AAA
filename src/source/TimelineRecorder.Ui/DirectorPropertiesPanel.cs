@@ -69,13 +69,6 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
     {
         ImGui.TextUnformatted(actor.DisplayName);
         var frame = controller.ReadRoomActorFrame(actor);
-        DrawMirrorGazeParameters(frame?.Gaze);
-        if (controller.HasActiveMirrorGazeEditor(actor))
-        {
-            ImGui.PushID("room_local_gaze");
-            DrawGposePoseEditors(liveOnly: true);
-            ImGui.PopID();
-        }
         if (frame == null)
         {
             ImGui.TextDisabled("等待同步数据和模型");
@@ -105,9 +98,37 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
         }
     }
 
+    private void DrawReceivedActor(TimelineActorEntity? actor)
+    {
+        if (actor == null || !controller.IsMirrorActorPinned(actor)) return;
+        var frame = controller.ReadRoomActorFrame(actor);
+        if (UiLayout.Header(UiText.T("联机接收参数（只读）", "Received Gaze (Read Only)", "受信した視線（読み取り専用）"),
+            initialOpen: false))
+            DrawMirrorGazeParameters(frame?.Gaze);
+        if (UiLayout.Header(UiText.T("接收动画 ID（只读）", "Received Animation IDs (Read Only)", "受信したアニメーションID（読み取り専用）"),
+            initialOpen: false))
+        {
+            if (frame == null)
+                ImGui.TextDisabled(UiText.T("等待动画数据", "Waiting for animation data", "アニメーションデータを待機中"));
+            else
+            {
+                if (controller.ReadSelectedActorModelId(actor) is { } modelId)
+                    ImGui.TextUnformatted(UiText.T("模型 ID", "Model ID", "モデル ID") + $"  {modelId}");
+                bool hasActiveAnimation = false;
+                foreach (var animation in frame.Animation)
+                {
+                    if (animation.ActionTimelineId == 0) continue;
+                    ImGui.TextUnformatted($"S{animation.Slot}  ·  {animation.ActionTimelineId}");
+                    hasActiveAnimation = true;
+                }
+                if (!hasActiveAnimation)
+                    ImGui.TextDisabled(UiText.T("无活动动画 ID", "No active animation ID", "再生中のアニメーションIDなし"));
+            }
+        }
+    }
+
     private static void DrawMirrorGazeParameters(IReadOnlyList<ActorGazeKeyframe>? channels)
     {
-        ImGui.TextUnformatted(UiText.T("联机接收参数（只读）", "Received gaze parameters (read-only)", "受信した視線パラメーター"));
         if (!ImGui.BeginTable("##mirror_gaze_xyz", 5, ImGuiTableFlags.SizingStretchProp)) return;
         ImGui.TableSetupColumn(UiText.T("通道", "Channel", "チャンネル"));
         ImGui.TableSetupColumn("X");
@@ -945,6 +966,14 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 		}
 		ActorAnimationKeyframe manualActorAnimationFrame = controller.ManualActorAnimationFrame;
 		DrawAnimationSlotSelector(manualActorAnimationFrame);
+		var observed = controller.ReadSelectedActorLiveAnimation(manualActorAnimationFrame.Slot);
+		string liveId = observed switch
+		{
+			null => "—",
+			0 => UiText.T("无活动动画", "No active animation", "再生中のアニメーションなし"),
+			_ => observed.Value.ToString()
+		};
+		ImGui.TextUnformatted(UiText.T("实时动画 ID（只读）", "Live Animation ID (Read Only)", "再生中のアニメーションID（読み取り専用）") + "  " + liveId);
 		BrioOriginalAnimationSelector.Draw(manualActorAnimationFrame, () => controller.PlayManualActorAnimationLoop(),modelId:controller.TryGetActorAppearance(out var animationAppearance)?animationAppearance.ModelCharaId:-1);
 		ImGui.SameLine();
 		ImGui.SetNextItemWidth(Math.Max(60f, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(UiText.T("动画 ID", "Animation ID", "アニメーションID")).X - ImGui.GetStyle().ItemInnerSpacing.X));
@@ -1029,7 +1058,7 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 		}
 	}
 
-	private void DrawGposePoseEditors(bool liveOnly = false)
+	private void DrawGposePoseEditors()
 	{
 		SetActorFoldDefault(false);
 		if (!UiLayout.Header(UiText.T("上身 / 头部 / 眼神参数", "Torso / Head / Gaze Parameters", "上半身・頭・視線の設定"), workspaceToolsSeparated ? ImGuiTreeNodeFlags.None : ImGuiTreeNodeFlags.DefaultOpen)) return;
@@ -1063,7 +1092,7 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
 			ImGui.SameLine();
 		}
 		ImGui.BeginDisabled(!gazeReadable);
-		if (!liveOnly && ImGui.Button((workspaceToolsSeparated ? UiText.T("添加关键帧", "Add Keyframe", "キーフレームを追加") : UiText.T("记录关键帧", "Record Keyframe")) + "##gaze_record")) controller.AddLiveGazeKeyframes(liveGaze);
+		if (ImGui.Button((workspaceToolsSeparated ? UiText.T("添加关键帧", "Add Keyframe", "キーフレームを追加") : UiText.T("记录关键帧", "Record Keyframe")) + "##gaze_record")) controller.AddLiveGazeKeyframes(liveGaze);
 		ImGui.EndDisabled();
 		if (workspaceToolsSeparated)
 		{
@@ -1116,7 +1145,6 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
  			}
 			ImGui.EndDisabled();
 		}
-		if (liveOnly) return;
 		ActorGazeKeyframe manualActorGazeFrame = controller.ManualActorGazeFrame;
 		float v = controller.ActorGazeState.CurrentTime;
 		if (ImGui.DragFloat(UiText.T("注视时间", "Gaze Time"), ref v, 0.01f, 0f, Math.Max(9999f, controller.DirectorDuration), "%.3fs"))

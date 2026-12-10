@@ -200,6 +200,7 @@ public sealed class PluginWindow
 			visible = false;
 			directorMiniWindow.Visible = false;
 			directorConsolePanel.CloseMultiplayerWindow();
+			HyWorld?.CloseCarpetBar();
 			filePicker = null;
 		}
 	}
@@ -225,6 +226,7 @@ public sealed class PluginWindow
 		directorConsolePanel.HandleUndoRedoShortcuts();
 		bool environmentHovered = false;
 		environmentHovered = directorConsolePanel.DrawNativeTestsWindow();
+		environmentHovered |= HyWorld?.DrawCarpet() == true;
 		if (!visible)
 		{
 			directorMiniWindow.Draw();

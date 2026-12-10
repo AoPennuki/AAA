@@ -19,6 +19,64 @@ internal sealed class NativeAnimationObservations
     {
         internal long EventAt => SnapshotFallback ? StartedAt + DurationMs : StartedAt;
     }
+    internal readonly record struct Detection(ActorAnimationKeyframe Clip, long At, bool Once);
+    private readonly Dictionary<uint, (Detection Detection, float? Phase, long SampledAt)> detectedSlots = [];
+    private readonly List<Detection> detections = [];
+
+    internal IReadOnlyList<ActorAnimationPhase> Detect(IReadOnlyList<ActorAnimationKeyframe> clips,
+        IReadOnlyList<ActorAnimationPhase> phases, long now, Func<ushort, bool> isOneShot,
+        IReadOnlyDictionary<(uint Slot, bool Blend), string> authoredLanes)
+    {
+        foreach (var (slot, active) in detectedSlots)
+        {
+            bool authored = authoredLanes.ContainsKey((slot, false));
+            if (!authored && clips.Any(clip => clip.Slot == slot && !clip.Blend && clip.ActionTimelineId != 0)) continue;
+            if (!authored)
+                AddDetection(new(new ActorAnimationKeyframe { Id = string.Empty, Slot = slot, Interrupt = true }, now, false));
+            detectedSlots.Remove(slot);
+        }
+        var result = new List<ActorAnimationPhase>(phases);
+        foreach (var clip in clips)
+        {
+            if (clip.ActionTimelineId == 0 || clip.Blend || authoredLanes.ContainsKey((clip.Slot, false))) continue;
+            int index = result.FindIndex(phase => !phase.Blend && phase.Slot == clip.Slot &&
+                phase.ActionTimelineId == clip.ActionTimelineId);
+            float? phaseSeconds = index >= 0 ? result[index].SourceSeconds : null;
+            bool tracked = detectedSlots.TryGetValue(clip.Slot, out var previous);
+            bool changed = !tracked || previous.Detection.Clip.ActionTimelineId != clip.ActionTimelineId;
+            bool restarted = tracked && previous.Detection.Once && now > previous.SampledAt &&
+                now - previous.SampledAt <= MaximumRestartObservationGapMs && phaseSeconds is { } current &&
+                previous.Phase is { } last && current <= RestartThresholdSeconds && last - current >= RestartThresholdSeconds;
+            var detection = previous.Detection;
+            if (changed || restarted)
+            {
+                detection = new(clip, now, changed ? isOneShot(clip.ActionTimelineId) : detection.Once);
+                AddDetection(detection);
+            }
+            detectedSlots[clip.Slot] = (detection, phaseSeconds, now);
+            if (!detection.Once) continue;
+            var phase = new ActorAnimationPhase(clip.Slot, clip.ActionTimelineId, phaseSeconds ?? 0, false)
+                { NativeStartedAtMs = detection.At };
+            if (index >= 0) result[index] = phase;
+            else result.Add(phase);
+        }
+        return result;
+    }
+
+    private void AddDetection(Detection detection)
+    {
+        if (detections.Count == MaxCompletedPulses) detections.RemoveAt(0);
+        detections.Add(detection);
+    }
+
+    internal IReadOnlyList<Detection> TakeDetections()
+    {
+        if (detections.Count == 0) return [];
+        var batch = detections.ToArray();
+        detections.Clear();
+        return batch;
+    }
+
     private sealed record Slot(ActorAnimationKeyframe Clip, bool OneShot, float Phase, long SampledAt,
         long StartedAt, bool CopiedToSnapshot);
     private readonly List<Pulse> completed = [];
@@ -68,6 +126,8 @@ internal sealed class NativeAnimationObservations
     internal void ForgetSlot(uint slot)
     {
         slots.Remove(slot);
+        detectedSlots.Remove(slot);
+        detections.RemoveAll(change => change.Clip.Slot == slot);
         completed.RemoveAll(pulse => pulse.Clip.Slot == slot);
     }
 
@@ -103,6 +163,8 @@ internal sealed class NativeAnimationObservations
     {
         completed.Clear();
         slots.Clear();
+        detectedSlots.Clear();
+        detections.Clear();
         sampledAt = -1;
         endedPublishedAction = false;
     }

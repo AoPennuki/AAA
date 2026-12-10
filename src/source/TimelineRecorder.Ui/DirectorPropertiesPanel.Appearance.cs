@@ -12,6 +12,8 @@ internal sealed partial class DirectorPropertiesPanel
 {
     private readonly BrioAppearanceSearch appearanceSearch = new();
     private ModelCharaSearch? modelSearch;
+    private (string? ActorId, int ModelId) modelInputSource;
+    private int modelIdDraft;
     private BrioCharaMakeType.MenuCollection? customizeMenus;
     private (Races,Genders,Tribes)? customizeMenuKey;
 
@@ -51,8 +53,12 @@ internal sealed partial class DirectorPropertiesPanel
             ImGui.SetTooltip(UiText.T("玩家保留自己的模型，但重绘时临时按 NPC 路径构建，新增发型因此可以解析。",
                 "The player keeps its own model but is rebuilt through the NPC path, so the added hair styles resolve."));
         if(!controller.TryGetActorAppearance(out var appearance)){ImGui.TextDisabled(UiText.T("当前角色外观不可读取。","Current actor appearance is unavailable."));return;}
-        int model=appearance.ModelCharaId;
-        bool modelChanged=false;
+        var inputSource = (controller.SelectedActorWorkspaceEntry?.Id, appearance.ModelCharaId);
+        if (modelInputSource != inputSource)
+        {
+            modelInputSource = inputSource;
+            modelIdDraft = appearance.ModelCharaId;
+        }
         if(BrioAppearanceSearch.SearchButton("model_id")){modelSearch??=new("aaa_model_id_search");ImGui.OpenPopup("aaa_model_id_popup");}
         if(ImGui.BeginPopup("aaa_model_id_popup"))
         {
@@ -61,8 +67,17 @@ internal sealed partial class DirectorPropertiesPanel
             ImGui.EndPopup();
         }
         ImGui.SameLine();ImGui.SetNextItemWidth(Math.Max(60,ImGui.GetContentRegionAvail().X-75));
-        modelChanged|=ImGui.InputInt(UiText.T("模型 ID","Model ID"),ref model,0,0,default,ImGuiInputTextFlags.EnterReturnsTrue);
-        if(modelChanged&&model>=0){appearance.ModelCharaId=model;controller.ApplyManualAppearance(appearance,AppearanceImportOptions.Customize);}
+        ImGui.InputInt(UiText.T("模型 ID","Model ID"), ref modelIdDraft, 0, 0);
+        if (ImGui.IsItemDeactivatedAfterEdit() && modelIdDraft != appearance.ModelCharaId)
+        {
+            int currentModel = appearance.ModelCharaId;
+            appearance.ModelCharaId = modelIdDraft;
+            if (!controller.ApplyManualAppearance(appearance, AppearanceImportOptions.Customize))
+            {
+                modelIdDraft = currentModel;
+                appearance.ModelCharaId = currentModel;
+            }
+        }
         if(UiLayout.Tree(UiText.T("主副手显示","Weapon Visibility")))
         {
             bool main=!appearance.Runtime.IsMainHandHidden,off=!appearance.Runtime.IsOffHandHidden;

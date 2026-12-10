@@ -137,6 +137,8 @@ internal sealed unsafe partial class LocalRoomEntityDriver
                 RemotePresentation = remotePresentation,
                 DutyHostile = dutyHostile,
                 NpcNameplate = kind is MirrorNativeActorKind.Npc or MirrorNativeActorKind.Hostile,
+                StandaloneNpcKind = standalone && !remotePresentation && kind is (MirrorNativeActorKind.Npc or MirrorNativeActorKind.Hostile)
+                    ? kind : MirrorNativeActorKind.None,
                 RemoteName = remotePresentation ? name : null,
                 RegistrationDeadline = remotePresentation ? Environment.TickCount64 + 5000 : 0,
             });

@@ -18,8 +18,13 @@ internal static class RoomNativeTargetProbe
     private sealed class WorldProbe : IWorldDriver
     {
         internal WorldKeyframe? Current;
+        internal WorldKeyframe? Native;
         public string Status => "";
-        public bool TryRead(out WorldKeyframe frame) { frame = new(); return false; }
+        public bool TryRead(out WorldKeyframe frame)
+        {
+            frame = Native is { } native ? WorldTimeline.CloneKey(native) : new();
+            return Native != null;
+        }
         public bool TryApply(WorldKeyframe frame) { Current = WorldTimeline.CloneKey(frame); return true; }
         public void Reset() => Current = null;
         public void Update() { }
@@ -35,8 +40,10 @@ internal static class RoomNativeTargetProbe
         const string wrongStage = "layout-v2:9C10000500000058:1:1:0";
         var a = new TestGame { ModelsReady = true, NetworkFixture = true };
         var b = new TestGame { ModelsReady = true, NetworkFixture = true, SpawnIdBase = 850 };
-        using var hostEditor = a.CreateEditor(useLiveVfx: true);
-        using var guestEditor = b.CreateEditor(useLiveVfx: true);
+        var hostWorld = new WorldProbe();
+        var guestWorld = new WorldProbe();
+        using var hostEditor = a.CreateEditor(world: hostWorld, useLiveVfx: true);
+        using var guestEditor = b.CreateEditor(world: guestWorld, useLiveVfx: true);
         int captureOverflow = 0;
         var capture = new NativeActorVfxCapture(count => captureOverflow += count);
         a.LiveVfx!.NativeObserver = actor => capture.Observe((nint)actor.GameObjectId);
@@ -48,7 +55,9 @@ internal static class RoomNativeTargetProbe
         a.LiveVfx.NativeTargetLookup = address => address == 81 ? hostPlayer : address == 83 ? boss : null;
         hostEditor.ReadNativeKindFixture = binding => binding.GameObjectId == boss.GameObjectId
             ? MirrorNativeActorKind.Hostile : MirrorNativeActorKind.Player;
+        bool bossAlive = true;
         hostEditor.ReadDutyRoomActorsFixture = () => [boss];
+        hostEditor.NativeRoomSourcePresentFixture = binding => binding.GameObjectId != boss.GameObjectId || bossAlive;
         hostEditor.ReadDutyPlayerWorldFixture = _ => 1001;
         guestEditor.ReadDutyPlayerWorldFixture = _ => 1001;
         var host = new AaaMirrorRuntime(hostEditor, TestGame.CreateLog(), () => hostPlayer.Name, id => id is 42 or 52 or 53 or 54,
@@ -92,24 +101,29 @@ internal static class RoomNativeTargetProbe
             Wait(() => HasBrioReplica(guestEditor, hostPlayer.Name) && HasBrioReplica(hostEditor, guestPlayer.Name),
                 "normal area is bidirectional");
             Wait(() => b.SceneFrames.Count == 1, "default room plays ordinary-area scheduler VFX");
+            var ambient = new WorldKeyframe { WeatherId = 7, DayOfMonth = 3 };
+            ambient.SetSecondOfDay(19320);
+            hostWorld.Native = ambient;
+            var initialEnvironment = new WorldEnvironment(SkyTextureId: 386);
+            hostEditor.ReadExternalEnvironment = () => initialEnvironment;
             hostLayout = originalDuty;
             guestLayout = wrongStage;
-            duty = new(88, 12, 1);
+            duty = currentAreaOnly ? null : new(88, 12, 1);
             Wait(() => guest.Snapshot.AreaOffer is { Layout: originalDuty }, "host advertises duty as an ordinary area");
             Wait(() => b.SceneFrames.Count == 0 && !HasBrioReplica(guestEditor, hostPlayer.Name),
                 "different phase releases both the old actor and scene VFX");
             if (currentAreaOnly)
             {
-                guestLayout = visitedDuty;
+                guestLayout = "layout-v2:9C10000500000058:1:0:13";
                 for (int frame = 0; frame < 90; ++frame)
                 {
                     Tick();
                     if (HasBrioReplica(guestEditor, hostPlayer.Name) || HasBrioReplica(guestEditor, boss.Name) ||
-                        b.SceneFrames.Count != 0) throw new InvalidOperationException("The current-area room rendered a mismatched layout.");
+                        b.SceneFrames.Count != 0) throw new InvalidOperationException("The current-area room rendered a conflicting layout.");
                     Thread.Sleep(10);
                 }
-                Console.WriteLine("PASS a mismatched CfcId never renders the host, boss or scene effects");
-                guestLayout = originalDuty;
+                Console.WriteLine("PASS conflicting nonzero content IDs stay separate");
+                guestLayout = visitedDuty;
             }
             else
             {
@@ -122,6 +136,14 @@ internal static class RoomNativeTargetProbe
             Wait(() => HasBrioReplica(guestEditor, boss.Name) &&
                 hostEditor.ActorWorkspaceEntries.Any(actor => actor.DisplayName == guestPlayer.Name) &&
                 b.SceneFrames.Count == 1, "the same WSS room receives boss and VFX once the scopes match");
+            if (currentAreaOnly)
+            {
+                Wait(() => guestWorld.Current is { WeatherId: 7, ApplyTime: true, DayOfMonth: 3 } world &&
+                    world.SecondOfDay >= 19320 && world.Environment == initialEnvironment,
+                    "first HY arrival takes ambient weather, time and sky from the host");
+                ambient.WeatherId = 8;
+                Wait(() => guestWorld.Current?.WeatherId == 8, "native weather changes reach the guest without an editor action");
+            }
             var hostRoot = new Vector3(22, 2, 3);
             var guestRoot = new Vector3(26, 3, 4);
             var bossRoot = new Vector3(31, 4, 5);
@@ -129,14 +151,51 @@ internal static class RoomNativeTargetProbe
             b.Roots[82] = guestRoot;
             a.Roots[83] = bossRoot;
             a.SourceMotion = new(52, .1f, true, 1);
+            a.FiniteNativeClips.Add(53);
+            a.TimelineStances[boss.GameObjectId] = new(0, false);
+            a.SourceMotionByActor[boss.GameObjectId] = new(53, .1f, true, 1);
             b.SourceMotion = new(54, .1f, true, 1);
             Wait(() => At(guestEditor, b, hostPlayer.Name, hostRoot, 52) &&
-                At(guestEditor, b, boss.Name, bossRoot, 52) &&
+                At(guestEditor, b, boss.Name, bossRoot, 53) &&
                 At(hostEditor, a, guestPlayer.Name, guestRoot, 54),
                 "default duty playback applies live roots and animation in both directions");
 
             var receivedPlayer = guestEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == hostPlayer.Name);
             var receivedBoss = guestEditor.ActorWorkspaceEntries.Single(actor => actor.DisplayName == boss.Name);
+            if (guestEditor.ReadRoomActorFrame(receivedBoss)?.NativeAnimationDetection != true ||
+                b.ActionCues.Count(cue => cue.Actor == receivedBoss.Binding.GameObjectId && cue.Action == 53) != 1)
+                throw new InvalidOperationException("The room must select the detection lane and start the boss one-shot exactly once.");
+            a.SourceMotionByActor[boss.GameObjectId] = new(54, .2f, true, 1);
+            Wait(() => guestEditor.ReadRoomActorFrame(receivedBoss)?.Animation.Any(clip => clip.Slot == 0 &&
+                    clip.ActionTimelineId == 54) == true &&
+                At(guestEditor, b, boss.Name, bossRoot, 54) && At(guestEditor, b, hostPlayer.Name, hostRoot, 52),
+                "live monster animation changes reach the selected mirror's read-only state and playback independently");
+            if (b.ActionCues.Any(cue => cue.Actor == receivedBoss.Binding.GameObjectId && cue.Action == 54))
+                throw new InvalidOperationException("The observed boss loop was dispatched as a one-shot.");
+            Console.WriteLine("PASS the ordinary WSS room starts the detected boss action once and switches to persistent playback for a loop");
+            ulong mirrorId = receivedBoss.Binding.GameObjectId;
+            int beforeStance = b.StartedAnimations.GetValueOrDefault(mirrorId);
+            var armed = new TimelineStance(1, true);
+            a.TimelineStances[boss.GameObjectId] = armed;
+            Wait(() => b.TimelineStances.GetValueOrDefault(mirrorId) == armed &&
+                b.AppliedActions.GetValueOrDefault(mirrorId) == 54 &&
+                b.StartedAnimations.GetValueOrDefault(mirrorId) == beforeStance + 1,
+                "an unchanged animation ID gets one stance refresh on the receiver");
+            for (int i = 0; i < 8; i++) Tick();
+            if (b.StartedAnimations.GetValueOrDefault(mirrorId) != beforeStance + 1)
+                throw new InvalidOperationException("An unchanged stance restarted the base animation again.");
+            var localBoss = hostEditor.AddActorWorkspaceEntry(boss);
+            hostEditor.SelectActorWorkspaceEntry(localBoss.Id);
+            ushort savedManualId = hostEditor.ManualActorAnimationFrame.ActionTimelineId;
+            hostEditor.UpdateSelectedActorLiveAnimation(loading: false);
+            if (hostEditor.ReadSelectedActorLiveAnimation(0) != 54 ||
+                hostEditor.ManualActorAnimationFrame.ActionTimelineId != savedManualId)
+                throw new InvalidOperationException("The animation inspector changed the manual field or missed the selected native slot.");
+            hostEditor.UpdateSelectedActorLiveAnimation(loading: true);
+            if (hostEditor.ReadSelectedActorLiveAnimation(0) != null)
+                throw new InvalidOperationException("The animation inspector kept a slot during area transition.");
+            hostEditor.TryRemoveActorWorkspaceEntry(localBoss.Id);
+            Console.WriteLine("PASS the local live ID follows the selected slot, preserves manual input and clears during loading");
             const string impact = "vfx/fixture/impact.avfx";
             Wait(() => capture.Observes(83), "the shared boss has an actor VFX observer");
             capture.Created(1901, 83, 81, impact);
@@ -188,6 +247,55 @@ internal static class RoomNativeTargetProbe
             a.Roots[81] = afterBurst + new Vector3(1, 0, 0);
             Wait(() => At(guestEditor, b, hostPlayer.Name, a.Roots[81], 52),
                 "movement continues while the relay drains remaining cues");
+            if (currentAreaOnly)
+            {
+                var phaseActor = Native(a, 84, "New phase BNpc", "BattleNpc");
+                bool phaseVisible = true, phaseAlive = true;
+                hostEditor.NativeRoomVisibilityFixture = binding => binding.GameObjectId != phaseActor.GameObjectId || phaseVisible;
+                hostEditor.NativeRoomSourcePresentFixture = binding => binding.GameObjectId == boss.GameObjectId ? bossAlive :
+                    binding.GameObjectId != phaseActor.GameObjectId || phaseAlive;
+                a.ModelReadbacks[phaseActor.GameObjectId] = null;
+                a.SourceMotionByActor[phaseActor.GameObjectId] = new(54, .2f, true, 1);
+                hostEditor.AddActorWorkspaceEntry(phaseActor);
+                for (int i = 0; i < 23; i++) { Tick(); Thread.Sleep(10); }
+                if (HasBrioReplica(guestEditor, phaseActor.Name))
+                    throw new InvalidOperationException("The room published a BNpc before its model loaded.");
+                a.ModelReadbacks[phaseActor.GameObjectId] = new ActorModelReadback(17, (nint)1000);
+                var phaseMirror = default(TimelineActorEntity);
+                Wait(() => (phaseMirror = guestEditor.ActorWorkspaceEntries.SingleOrDefault(actor => actor.DisplayName == phaseActor.Name)) != null &&
+                    b.AppliedModel.GetValueOrDefault(phaseMirror.Binding.GameObjectId) == 17 &&
+                    b.AppliedVisibility.GetValueOrDefault(phaseMirror.Binding.GameObjectId),
+                    "a new phase actor appears automatically once its model loads");
+                ulong phaseMirrorId = phaseMirror!.Binding.GameObjectId;
+                int spawnsBeforeModel = b.Spawns;
+                int writesBeforeModel = b.AppearanceWrites;
+                a.ModelReadbacks[phaseActor.GameObjectId] = new ActorModelReadback(0, (nint)1100);
+                Wait(() => b.AppliedModel.GetValueOrDefault(phaseMirrorId, -1) == 0 &&
+                    b.AppliedVisibility.GetValueOrDefault(phaseMirrorId),
+                    "a loaded model ID change to zero is applied to the existing visible mirror");
+                for (int i = 0; i < 15; i++) { Tick(); Thread.Sleep(10); }
+                if (b.Spawns != spawnsBeforeModel || b.AppearanceWrites != writesBeforeModel + 1)
+                    throw new InvalidOperationException("A model change allocated a second mirror or reapplied repeatedly.");
+                guestEditor.SelectActorWorkspaceEntry(phaseMirror.Id);
+                guestEditor.UpdateSelectedActorModel(loading: false);
+                if (guestEditor.ReadSelectedActorModelId(phaseMirror) != 0)
+                    throw new InvalidOperationException("The selected mirror inspector must show the new model ID zero.");
+                a.ModelReadbacks[phaseActor.GameObjectId] = null;
+                phaseVisible = false;
+                Wait(() => !b.AppliedVisibility.GetValueOrDefault(phaseMirrorId),
+                    "a hidden phase actor is hidden on the receiving client even after its model unloads");
+
+                Wait(() => guest.Snapshot.ActorAreas?.Any(area => area.Position == a.Roots[81]) == true,
+                    "the travel destination resolves the latest role position");
+                bossAlive = false;
+                Wait(() => !HasBrioReplica(guestEditor, boss.Name) && HasBrioReplica(guestEditor, hostPlayer.Name),
+                    "a retired hostile disappears from the ordinary room without affecting players");
+                phaseAlive = false;
+                hostLayout = guestLayout = city;
+                Wait(() => !guest.Snapshot.Roster.Roles.Any(role => role.Name == phaseActor.Name)
+                    && !HasBrioReplica(guestEditor, phaseActor.Name) && HasBrioReplica(guestEditor, hostPlayer.Name),
+                    "a vanished BNpc is withdrawn even when the layout changed at phase exit");
+            }
         }
         finally
         {
@@ -195,6 +303,8 @@ internal static class RoomNativeTargetProbe
             host.Leave();
             for (int i = 0; i < 20; i++) { Tick(); Thread.Sleep(5); }
         }
+
+        if (currentAreaOnly) VerifyHeadlessTravel(loopback);
 
         static bool At(TimelineRecorder.Recording.TimelineController editor, TestGame game,
             string name, Vector3 position, ushort action) => editor.ActorWorkspaceEntries.Any(actor =>
@@ -217,6 +327,63 @@ internal static class RoomNativeTargetProbe
             }
             Console.WriteLine("PASS " + stage);
         }
+    }
+
+    private static void VerifyHeadlessTravel(Uri loopback)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(22));
+        using var host = MirrorPublisher.ConnectRoomAsync(loopback, deadline.Token).GetAwaiter().GetResult();
+        const string layout = "layout-v2:9C10000500000058:1:0:0";
+        var a = new TestGame { ModelsReady = true, NetworkFixture = true };
+        var b = new TestGame { ModelsReady = true, NetworkFixture = true, SpawnIdBase = 1100 };
+        using var editorA = a.CreateEditor();
+        using var editorB = b.CreateEditor();
+        var aPlayer = Native(a, 91, "Headless member A", "Pc");
+        var bPlayer = Native(b, 92, "Headless member B", "Pc");
+        var roomA = new AaaMirrorRuntime(editorA, TestGame.CreateLog(), () => aPlayer.Name,
+            localPlayer: () => aPlayer, fixtureRelay: loopback);
+        var roomB = new AaaMirrorRuntime(editorB, TestGame.CreateLog(), () => bPlayer.Name,
+            localPlayer: () => bPlayer, fixtureRelay: loopback);
+        a.Roots[91] = new(12, 2, 24);
+        b.Roots[92] = new(19, 3, 27);
+        a.SourceMotion = b.SourceMotion = new(52, .1f, true, 1);
+        var invitation = host.RoomAccess!.Member.OpenNetworkRoomAsync(deadline.Token).GetAwaiter().GetResult();
+        roomA.Join(invitation.DisplayCode);
+        roomB.Join(invitation.DisplayCode);
+        try
+        {
+            WaitFor(() => roomA.Snapshot.AreaOffer == null && roomB.Snapshot.AreaOffer == null &&
+                roomA.Snapshot.ActorAreas?.Any(area => area.Position == b.Roots[92]) == true &&
+                roomB.Snapshot.ActorAreas?.Any(area => area.Position == a.Roots[91]) == true,
+                "headless room resolves both peers by role without a host actor");
+            a.Roots[91] += Vector3.UnitZ * 5;
+            WaitFor(() => roomB.Snapshot.ActorAreas?.Any(area => area.Position == a.Roots[91]) == true,
+                "headless travel destinations track live position changes");
+            roomA.Leave();
+            WaitFor(() => roomB.Snapshot.ActorAreas?.Length == 0, "the departed headless member stops being a travel target");
+        }
+        finally
+        {
+            roomA.ShutdownOnFramework();
+            roomB.ShutdownOnFramework();
+        }
+
+        void WaitFor(Func<bool> condition, string label)
+        {
+            while (!condition())
+            {
+                if (deadline.IsCancellationRequested)
+                    throw new TimeoutException(label + ": " + Diagnostic(roomA) + " / " + Diagnostic(roomB));
+                roomA.Advance(layout, _ => false);
+                roomB.Advance(layout, _ => false);
+                Thread.Sleep(10);
+            }
+            Console.WriteLine("PASS " + label);
+        }
+
+        static string Diagnostic(AaaMirrorRuntime runtime) =>
+            $"{runtime.Snapshot.Status}, players={runtime.Snapshot.Roster.Members.Length}, roles={runtime.Snapshot.Roster.Roles.Length}, " +
+            $"host={runtime.Snapshot.AreaOffer.HasValue}, positions={string.Join(", ", runtime.Snapshot.ActorAreas?.Select(x => x.Position.ToString()) ?? [])}";
     }
 
     private static void VerifyRecordedSceneModel(NativeSceneModel native)

@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using Brio.Resources;
+using Brio.Resources.Sheets;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using TimelineRecorder.Timeline;
 
 namespace TimelineRecorder.Game;
@@ -68,6 +71,22 @@ public sealed partial class ActorAnimationDriver : IActorAnimationDriver, IDispo
         InitializePlaybackHooks(scanner, interop);
 	}
 
+    public unsafe TimelineStance? ReadTimelineStance(ActorBinding binding)
+    {
+        if (NativeRoomObjectIdentity.ResolveSlot(objectTable, binding) is not { } actor) return null;
+        var timeline = &((Character*)actor.Address)->Timeline;
+        return new(timeline->ModelState, timeline->IsWeaponDrawn);
+    }
+
+    public unsafe bool TryApplyTimelineStance(ActorBinding binding, TimelineStance stance)
+    {
+        if (NativeRoomObjectIdentity.ResolveSlot(objectTable, binding) is not { } actor) return false;
+        var timeline = &((Character*)actor.Address)->Timeline;
+        timeline->ModelState = stance.ModelState;
+        timeline->IsWeaponDrawn = stance.WeaponDrawn;
+        return true;
+    }
+
 	public bool TryRead(ActorBinding binding, out ActorAnimationKeyframe frame)
 	{
 		if (!TryReadAll(binding, out IReadOnlyList<ActorAnimationKeyframe> frames))
@@ -104,17 +123,7 @@ public sealed partial class ActorAnimationDriver : IActorAnimationDriver, IDispo
 			List<ActorAnimationKeyframe> list = new List<ActorAnimationKeyframe>();
 			foreach (uint item in ActorAnimationSlots.All)
 			{
-				// Ana AnimationIds at Timeline+0xF0 is the live slot array.
-				// BaseOverride can remain idle (3) while a player performs an emote.
-				ushort actionTimelineId = ReadCurrentTimeline(address,item);
-				if (actionTimelineId == 0 && item == 0 && address->Timeline.BaseOverride != 0)
-				{
-					actionTimelineId = address->Timeline.BaseOverride;
-				}
-				else if (actionTimelineId == 0 && item == 7 && address->Timeline.LipsOverride != 0)
-				{
-					actionTimelineId = address->Timeline.LipsOverride;
-				}
+				ushort actionTimelineId = ReadObservedTimeline(address, item);
 				list.Add(new ActorAnimationKeyframe
 				{
 					Slot = item,
@@ -138,6 +147,45 @@ public sealed partial class ActorAnimationDriver : IActorAnimationDriver, IDispo
 	}
 	public static unsafe ushort ReadCurrentTimeline(Character* actor,uint slot)
 		=> actor==null||slot>=14 ? (ushort)0 : actor->Timeline.TimelineSequencer.TimelineIds[(int)slot];
+
+    internal static unsafe ushort ReadObservedTimeline(Character* actor, uint slot)
+    {
+        ushort id = ReadCurrentTimeline(actor, slot);
+        if (actor == null || slot > ActorAnimationSlots.MaxSlot) return id;
+        if (actor->GameObject.ObjectKind == FFXIVClientStructs.FFXIV.Client.Game.Object.ObjectKind.BattleNpc &&
+            actor->GameObject.DrawObject != null && actor->GameObject.DrawObject->LoadState == 3)
+        {
+            if (GameDataProvider.Instance is { } data)
+            {
+                var scheduler = actor->Timeline.TimelineSequencer.GetSchedulerTimeline(slot);
+                if (scheduler != null && scheduler->OwningGameObjectIndex == actor->GameObject.ObjectIndex &&
+                    ReadAnimationKey(scheduler->ActionTimelineKey) is { } key &&
+                    data.AnimationTimingIndex.FindObservedTimeline(slot, key, actor->ModelContainer.ModelCharaId, id) is > 0 and var observed)
+                    return observed;
+            }
+            if (id == 0 && slot == 0 && ActionTimelineSequencer.MemberFunctionPointers.GetSlotTimeline != null)
+                id = actor->Timeline.TimelineSequencer.GetSlotTimeline(slot);
+        }
+        if (id != 0) return id;
+        return slot switch
+        {
+            0 => actor->Timeline.BaseOverride,
+            ActorAnimationSlots.LipsSlot => actor->Timeline.LipsOverride,
+            _ => 0
+        };
+    }
+
+    private static unsafe string? ReadAnimationKey(byte* key)
+    {
+        if (key == null) return null;
+        for (int index = 0; index < 192; index++)
+        {
+            byte value = key[index];
+            if (value == 0) return index == 0 ? null : Encoding.ASCII.GetString(key, index);
+            if (value is < 33 or > 126) return null;
+        }
+        return null;
+    }
 
 	public unsafe bool TryApply(ActorBinding binding, ActorAnimationKeyframe frame)
 	{
@@ -205,7 +253,7 @@ public sealed partial class ActorAnimationDriver : IActorAnimationDriver, IDispo
         float time = scheduler == null ? 0 : scheduler->CurrentTimestamp;
         float speed = native->Timeline.OverallSpeed * native->Timeline.TimelineSequencer.GetSlotSpeed(slot);
         if (!float.IsFinite(time) || !float.IsFinite(speed)) return false;
-        sample = new(ReadCurrentTimeline(native, slot), time, scheduler != null, Math.Max(0, speed));
+        sample = new(ReadObservedTimeline(native, slot), time, scheduler != null, Math.Max(0, speed), slot);
         return true;
     }
 
@@ -502,11 +550,23 @@ public sealed partial class ActorAnimationDriver : IActorAnimationDriver, IDispo
 	private static bool IsResidentBaseTimeline(ushort id)
 	{
 		if (GameDataProvider.Instance is not { } data || !data.ActionTimelines.TryGetRow(id, out var row) ||
-			row.Slot != 0 || row.ResidentPap != 2)
+            !IsResidentBaseTimeline(row))
 			return false;
-		string key = row.Key.ToString();
-		return key.StartsWith("normal/", StringComparison.Ordinal) || key.StartsWith("battle/", StringComparison.Ordinal);
+        return true;
 	}
+
+    private static bool IsResidentBaseTimeline(BrioActionTimeline row) =>
+        row.Slot == 0 && row.ResidentPap == 2 &&
+        (row.Key.ToString().StartsWith("normal/", StringComparison.Ordinal) ||
+         row.Key.ToString().StartsWith("battle/", StringComparison.Ordinal));
+
+    internal static bool IsContinuousTimeline(BrioActionTimeline row)
+    {
+        if (row.IsLoop || row.Resident || IsResidentBaseTimeline(row)) return true;
+        string key = row.Key.ToString();
+        return row.Slot == 13 && key.StartsWith("overlay/", StringComparison.Ordinal) &&
+            key.EndsWith("_default", StringComparison.Ordinal);
+    }
 
     public unsafe bool TryApplyTimelineSpeed(ActorBinding binding,ushort id,uint requestedSlot,float speed)
     {

@@ -23,7 +23,7 @@ public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandMana
 	IGameInteropProvider gameInteropProvider, ISigScanner sigScanner, IClientState clientState, ITargetManager targetManager,
 	IObjectTable objectTable, IGameConfig gameConfig, ITextureProvider textureProvider, IDataManager dataManager,
 	IPluginLog log, ICondition condition, INotificationManager notifications
-	, IKeyState keyState, INamePlateGui namePlateGui
+	, IKeyState keyState, INamePlateGui namePlateGui, IGameGui gameGui
 	) : IAsyncDalamudPlugin
 {
 	internal const string BuildVersion = PluginRuntime.BuildVersion;
@@ -38,7 +38,7 @@ public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandMana
 			cancellationToken.ThrowIfCancellationRequested();
 			runtime = new PluginRuntime(pluginInterface, commandManager, framework, gameInteropProvider, sigScanner,
 				clientState, targetManager, objectTable, gameConfig, textureProvider, dataManager, log, condition, notifications
-				, keyState, namePlateGui
+				, keyState, namePlateGui, gameGui
 				);
 		});
 
@@ -48,7 +48,7 @@ public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandMana
 
 internal sealed class PluginRuntime
 {
-	internal const string BuildVersion = "3.0.7.5";
+	internal const string BuildVersion = "3.0.8.2";
 	internal const string ProductName = "AAA-创意工坊";
 	internal const string DisplayVersion = BuildVersion;
 
@@ -80,6 +80,7 @@ internal sealed class PluginRuntime
 	private readonly MapStageRuntime mapStage;
 	private readonly GposeActorGazeDriver actorGazeDriver;
 	private readonly Game.Hyperborea.HyLocalActorAccess hyAccess;
+	private readonly Game.Hyperborea.HyCarpet hyCarpet;
 	private readonly Game.Hyperborea.HyWorldRuntime hyWorld;
 	private readonly Game.Hyperborea.HyMotion hyMotion;
 	private readonly Game.Hyperborea.HyMounts hyMounts;
@@ -87,7 +88,7 @@ internal sealed class PluginRuntime
 
 	internal PluginRuntime(
 		IDalamudPluginInterface pluginInterface, ICommandManager commandManager, IFramework framework, IGameInteropProvider gameInteropProvider, ISigScanner sigScanner, IClientState clientState, ITargetManager targetManager, IObjectTable objectTable, IGameConfig gameConfig, ITextureProvider textureProvider, IDataManager dataManager, IPluginLog log, ICondition condition, INotificationManager notifications
-		, IKeyState keyState, INamePlateGui namePlateGui
+		, IKeyState keyState, INamePlateGui namePlateGui, IGameGui gameGui
 		)
 	{
 		this.pluginInterface = pluginInterface;
@@ -170,7 +171,8 @@ internal sealed class PluginRuntime
 		controller = new TimelineController(cameraDriver, actorDriver, actorAnimationDriver, actorGazeDriver, cameraDofDriver,
 			actorVfxDriver, this.pluginInterface.ConfigDirectory.FullName, log,
 			new NativeEyeDriver(clientState, gameConfig, sigScanner, log, objectTable, targetManager),
-			new AnamnesisWorldDriver(clientState, log, sigScanner, gameInteropProvider), parameters, actorSpawnDriver, appearance);
+			new AnamnesisWorldDriver(clientState, log, sigScanner, gameInteropProvider)
+			{ CanReadDetachedScene = hyAccess.CanReadScene }, parameters, actorSpawnDriver, appearance);
 		controller.LocalRoomEntities = nativeRoomEntities;
         nativeCameraBackend.ReadLocalObservation = controller.ReadLocalMirrorObservation;
         controller.LocalRoomEntities.ReleasePresentation = actorVfxDriver.ReleaseLocalTargetPreview;
@@ -222,6 +224,7 @@ internal sealed class PluginRuntime
 			() => window?.HyTextInputActive == true);
 		hyMounts = new Game.Hyperborea.HyMounts(framework, hyAccess, dataManager,
 			() => hyWorld?.Busy == true || controller.IsDirectorPlaying || controller.IsActorWorkspacePlaying);
+		hyCarpet = new(objectTable, framework, log, hyAccess, pluginInterface.ConfigDirectory.FullName);
 		var hyIsolation = new Game.Hyperborea.HySceneIsolation(sigScanner, gameInteropProvider, log);
 		hyWorld = new Game.Hyperborea.HyWorldRuntime(framework, clientState, objectTable, condition, dataManager,
 			sigScanner, log, PrepareHyMapLoad, new(gameInteropProvider), hyIsolation);
@@ -248,6 +251,7 @@ internal sealed class PluginRuntime
 		};
 		hyWorld.DutyLayers = dutyLayerEvidence;
 		var sceneLoader = new HMSync.Services.ZoneLoadService(objectTable, log, sigScanner, gameInteropProvider, framework, dataManager);
+		sceneLoader.ZoneWillChange += hyCarpet.Disable;
 		nativeMapStages = new MapNativeStageQa(sceneLoader, dataManager, log, PrepareNativeStageLoad,
 			() => hyWorld.HasSceneIsolation);
 		window = new PluginWindow(controller, fromManifestResource)
@@ -257,7 +261,7 @@ internal sealed class PluginRuntime
 			MapStage = mapStage,
 			OpenExternalEnvironment = () => OpenKtisis(environment: true),
 			OpenKtisisWorkspace = () => OpenKtisis(environment: false),
-			HyWorld = new HyWorldPanel(hyWorld, hyMotion, hyMounts, textureProvider),
+			HyWorld = new HyWorldPanel(hyWorld, hyMotion, hyMounts, textureProvider, hyCarpet, gameGui),
 			NativeMapStages = nativeMapStages,
 		};
 		nativeCameraBackend.OwnsViewportDrag = () => window.OwnsFreeCameraDrag;
@@ -358,6 +362,7 @@ internal sealed class PluginRuntime
 			{
 				await framework.RunOnFrameworkThread(() =>
 				{
+					hyCarpet.Dispose();
 					DetachCallbacks();
 					ShutdownRoomsOnFramework();
 				}).ConfigureAwait(false);
@@ -387,6 +392,7 @@ internal sealed class PluginRuntime
 					{
 						if (hyMotion.PrepareSceneChange()) hyMounts.RequestRestore();
 						hyMounts.Advance();
+						hyWorld.TrackRoomArea(relayMirror.ActiveRoomId);
 						hyWorld.Advance();
 						return !hyWorld.HasVisit && !hyMounts.HasState;
 					})
@@ -419,6 +425,7 @@ internal sealed class PluginRuntime
 
 	private void ReleaseRuntime()
 	{
+		hyCarpet.Dispose();
 		ktisis?.Dispose();
 		ktisis = null;
 		try { ShutdownRoomsOnFramework(); }
@@ -441,6 +448,7 @@ internal sealed class PluginRuntime
 
 	private void OnTerritoryChanged(uint territory)
 	{
+		hyCarpet.Disable();
 		actorGazeDriver.ForgetScene();
 		controller.LocalRoomEntities?.InvalidateScene();
 		hyMotion.Stop();
@@ -450,6 +458,7 @@ internal sealed class PluginRuntime
 
 	private void OnLogout(int type, int code)
 	{
+		hyCarpet.Disable();
 		actorGazeDriver.ForgetScene();
 		controller.LocalRoomEntities?.InvalidateScene();
 		hyWorld.Clear();
@@ -465,6 +474,7 @@ internal sealed class PluginRuntime
 
 	private bool PrepareHyMapLoad()
 	{
+		hyCarpet.Disable();
 		if (!nativeMapStages.ReleaseForTravel()) return false;
 		if (!hyMotion.PrepareSceneChange()) return false;
 		hyMounts.RequestRestore();
@@ -491,6 +501,7 @@ internal sealed class PluginRuntime
 
 	private bool PrepareNativeStageLoad()
 	{
+		hyCarpet.Disable();
 		if (!hyWorld.HasSceneIsolation || !hyMotion.PrepareSceneChange()) return false;
 		hyMounts.RequestRestore();
 		if (hyMounts.HasState || !mapStage.ReleaseForNativeSceneLoad()) return false;
@@ -581,11 +592,13 @@ internal sealed class PluginRuntime
 		catch (Exception exception) { log.Error(exception, "AAA HMapSync stage update failed."); }
 		try
 		{
+			hyCarpet.Advance();
 			hyWorld.Advance();
 		}
 		catch (Exception ex)
 		{
 			log.Error(ex, "AAA HY failed while checking the native scene.");
+			hyCarpet.Disable();
 			hyWorld.RequestReturn();
 			AdvanceRoomConnections(loading: true);
 			return;
@@ -645,16 +658,15 @@ internal sealed class PluginRuntime
 	{
 		try
 		{
+            controller.UpdateSelectedActorModel(loading);
+			controller.UpdateSelectedActorLiveAnimation(loading);
 			bool needsMirrorLayout = mirror.NeedsLayout || relayMirror.NeedsLayout || controller.SceneObjects.Count != 0 ||
 				controller.HasWaitingRoomPlacements;
 			var layout = needsMirrorLayout ? mirrorLayout.Read(loading) : default;
 			controller.UpdateSceneObjectLayout(layout.Identity, loading || needsMirrorLayout && layout.Identity == null);
 			mirror.AdvanceWithLayout(layout, window.IsMirrorPoseMode, sceneReady: !loading);
-			bool duty = !clientState.IsGPosing && (condition[ConditionFlag.BoundByDuty] ||
-				condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95]);
-			duty &= !hyWorld.HasVisit;
 			relayMirror.Advance(layout.Identity, window.IsMirrorPoseMode, layout.Readiness,
-				MirrorDutyScene.Read(layout, duty, clientState.TerritoryType));
+				followedArea: hyWorld.RoomAreaView);
 		}
 		catch (Exception exception)
 		{

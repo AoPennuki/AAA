@@ -57,7 +57,7 @@ public sealed partial class TimelineController
         if (actorBindingObjects == null || actorBindingClient?.IsGPosing == true) return [];
         var table = actorBindingObjects;
         return table.OfType<ICharacter>()
-            .Where(actor => actor.Address != 0 && IsModeObject(actor, gpose: false) &&
+            .Where(actor => actor.Address != 0 && IsRoomSceneObject(actor) &&
                 actor.ObjectKind is Dalamud.Game.ClientState.Objects.Enums.ObjectKind.BattleNpc
                     or Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventNpc
                     or Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Pc)
@@ -68,14 +68,31 @@ public sealed partial class TimelineController
                 actorSpawnDriver?.Owns(binding) != true && !OwnsNativeRoomEntity(binding));
     }
 
-    private unsafe bool ReadDutyRoomVisibility(ActorBinding binding)
+    private static unsafe bool IsRoomSceneObject(IGameObject actor)
     {
-        if (actorBindingObjects == null) return true;
+        if (IsModeObject(actor, gpose: false)) return true;
+        return actor is IBattleNpc && actor.EntityId is > 0 and < 0xE0000000 &&
+            NativeRoomObjectIdentity.TryReadRegistered(
+                (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor.Address, out var id) && id.Id == actor.GameObjectId;
+    }
+
+    internal Func<ActorBinding, bool>? NativeRoomVisibilityFixture { get; set; }
+
+    private bool ReadDutyRoomVisibility(ActorBinding binding) => ReadNativeSceneVisibility(binding) == true;
+
+    private unsafe bool? ReadNativeSceneVisibility(ActorBinding binding)
+    {
+        if (actorBindingObjects == null) return NativeRoomVisibilityFixture?.Invoke(binding) ?? true;
         if (NativeRoomObjectIdentity.ResolveSlot(actorBindingObjects, binding) is not { } actor) return false;
         var native = (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor.Address;
-        return native->DrawObject != null && native->DrawObject->IsVisible &&
-            (native->RenderFlags & FFXIVClientStructs.FFXIV.Client.Game.Object.VisibilityFlags.Model) == 0;
+        if ((native->RenderFlags & FFXIVClientStructs.FFXIV.Client.Game.Object.VisibilityFlags.Model) != 0) return false;
+        var draw = native->DrawObject;
+        return draw != null && draw->LoadState == 3 ? draw->IsVisible : null;
     }
+
+    internal bool IsReloadingNearbyEnemy(ActorBinding binding) =>
+        IsNativeRoomSourcePresent(binding) && ReadNativeSceneVisibility(binding) == null;
+
 
     internal uint? ReadDutyPlayerWorld(ActorBinding binding) =>
         actorBindingObjects == null ? ReadDutyPlayerWorldFixture?.Invoke(binding) :
@@ -127,8 +144,37 @@ public sealed partial class TimelineController
         binding.ObjectKind == "BattleNpc" && (binding.Name.Trim() is "木人" or "训练木人" or "訓練木人" or "训练用木人" ||
             binding.Name.Trim().Equals("Striking Dummy", StringComparison.OrdinalIgnoreCase));
 
+    private readonly HashSet<TimelineActorEntity> nearbyRoomSources = [];
+
+    internal void SetNearbyRoomSource(TimelineActorEntity actor, bool active)
+    {
+        if (active) nearbyRoomSources.Add(actor);
+        else nearbyRoomSources.Remove(actor);
+    }
+
+    internal unsafe bool IsVisibleRoomEnemy(ActorBinding binding)
+    {
+        if (actorBindingObjects == null)
+            return ReadNativeKindFixture?.Invoke(binding) == MirrorNativeActorKind.Hostile &&
+                IsNativeRoomSourcePresent(binding);
+        if (NativeRoomObjectIdentity.ResolveSlot(actorBindingObjects, binding) is not { } actor) return false;
+        var native = (FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)actor.Address;
+        return NativeRoomObjectIdentity.Classify(native) == MirrorNativeActorKind.Hostile &&
+            ReadDutyRoomVisibility(binding);
+    }
+
+    internal IEnumerable<ActorBinding> ReadNearbyRoomEnemies()
+    {
+        var player = actorBindingObjects?.LocalPlayer;
+        if (player == null && actorBindingObjects != null) return [];
+        return ReadDutyRoomActors().Where(binding => binding.ObjectKind == "BattleNpc" && IsVisibleRoomEnemy(binding))
+            .Where(binding => player == null || NativeRoomObjectIdentity.ResolveSlot(actorBindingObjects!, binding) is { } enemy &&
+                Vector3.DistanceSquared(player.Position, enemy.Position) <= 80 * 80);
+    }
+
     internal bool HasMirrorSource(TimelineActorEntity actor) =>
-        ReferenceEquals(actor, LocalMirrorPlayerSource) || IsDutyRoomSource(actor) || ActorWorkspaceEntries.Contains(actor);
+        ReferenceEquals(actor, LocalMirrorPlayerSource) || IsDutyRoomSource(actor) ||
+        nearbyRoomSources.Contains(actor) || ActorWorkspaceEntries.Contains(actor);
 
     public bool TryReserveMirrorSource(TimelineActorEntity actor) =>
         HasMirrorSource(actor) && !activeMirrorOutputs.ContainsKey(actor) &&
@@ -148,6 +194,8 @@ public sealed partial class TimelineController
 
     internal MirrorNativeActorKind ClassifyRoomSource(TimelineActorEntity actor)
     {
+        var generated = ClassifyLocalRoomNpc(actor.Binding);
+        if (generated != MirrorNativeActorKind.None) return generated;
         if (OwnsMirrorVirtualActor(actor) || OwnsNativeRoomEntity(actor.Binding)) return MirrorNativeActorKind.None;
         if (actorBindingObjects != null) return NativeRoomObjectIdentity.Classify(actorBindingObjects, actor.Binding);
         // Controller fixtures have no native table. They can represent ordinary player and NPC bindings.
@@ -177,6 +225,7 @@ public sealed partial class TimelineController
         {
             internal ushort? MountId { get; init; }
             internal ActorMountFrame? Mount { get; init; }
+            internal TimelineStance? Stance { get; init; }
         }
         public readonly record struct VfxDispatch(string Instance, string Path, uint DisplayId, ulong? TargetId, bool Started,
             bool Native = false, long? NativeTimestamp = null, bool NativeSelfAttachment = false)
@@ -237,7 +286,7 @@ public sealed partial class TimelineController
             editor.IsNativeRoomSourcePresent(target) && editor.MatchesMirrorActorTarget(target, id);
 
         public bool BindingIsCurrent => !disposed && editor.HasMirrorSource(actor) &&
-            SameRoomModel(binding, actor.Binding) &&
+            binding.LocalEntityGeneration == actor.Binding.LocalEntityGeneration && SameRoomModel(binding, actor.Binding) &&
             (editor.actorBindingObjects == null || NativeRoomObjectIdentity.ResolveSlot(editor.actorBindingObjects, binding) != null);
 
         internal MirrorActorReadStatus LastReadStatus { get; private set; }
@@ -271,6 +320,13 @@ public sealed partial class TimelineController
             return status == MirrorActorReadStatus.Ready;
         }
 
+        internal ActorModelReadback? ReadReadyModel() => CanRead ? editor.appearanceDriver?.ReadReadyModel(binding) : null;
+
+        private bool TracksSceneVisibility => editor.IsDutyRoomSource(actor) || editor.nearbyRoomSources.Contains(actor) ||
+            binding.ObjectKind == "BattleNpc" && binding.LocalEntityGeneration == 0 && !editor.OwnsMirrorVirtualActor(actor);
+
+        internal bool IsNativeSceneActorHidden => TracksSceneVisibility && !editor.ReadDutyRoomVisibility(binding);
+
         public bool TryReadAppearance([NotNullWhen(true)] out ActorAppearanceArchive? archive)
         {
             archive = null;
@@ -287,10 +343,16 @@ public sealed partial class TimelineController
             return true;
         }
 
+        internal bool UsesNativeAnimationDetection => binding.ObjectKind == "BattleNpc";
+
+        internal bool IsDetectedOneShot(ushort timeline) =>
+            Brio.Resources.GameDataProvider.Instance?.ActionTimelines.TryGetRow(timeline, out var row) == true
+                ? !ActorAnimationDriver.IsContinuousTimeline(row) : IsNativeOneShot(timeline);
+
         internal bool IsNativeOneShot(ushort timeline)
         {
             if (Brio.Resources.GameDataProvider.Instance?.ActionTimelines.TryGetRow(timeline, out var row) == true &&
-                (row.Resident || row.IsLoop))
+                ActorAnimationDriver.IsContinuousTimeline(row))
                 return false;
             return editor.actorAnimationDriver.TryGetClipTiming(binding, timeline, out var timing) &&
                 timing is { Loop: false, Duration: > 0 } && float.IsFinite(timing.Duration);
@@ -364,10 +426,12 @@ public sealed partial class TimelineController
             var eyeFrame = ReadEyes();
             if (!Record(Readiness())) return false;
             var mount = editor.actorSpawnDriver?.ReadMountFrame(binding);
-            bool visible = actor.Visible && actor.GroupVisible &&
-                (!editor.IsDutyRoomSource(actor) || editor.ReadDutyRoomVisibility(binding));
+            bool visible = actor.Visible && actor.GroupVisible && !IsNativeSceneActorHidden;
             sample = new(root, animation?.Clips ?? lastClips, values, visible, weapons, eyeFrame, gaze, animation?.Phases ?? [])
-                { MountId = mount?.Id, Mount = mount };
+                {
+                    MountId = mount?.Id, Mount = mount,
+                    Stance = UsesNativeAnimationDetection ? editor.actorAnimationDriver.ReadTimelineStance(binding) : null
+                };
             return true;
         }
 

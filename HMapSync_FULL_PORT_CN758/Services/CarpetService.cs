@@ -21,7 +21,7 @@ namespace HMSync.Services;
 // Load-bearing design choices (do NOT regress - see the handoff):
 //   • Trail of STATIC patches, never a moving disc. Repositioning the floor under you mid-frame makes
 //     the physics engine jitter/launch/drop you. Add ahead, retire behind, never move a live one.
-//   • Never retire the patch the player is currently over (horizontal distance check vs radius*1.1).
+//   • Never retire a patch the player is over (check its own horizontal footprint).
 //   • Velocity from POSITION DELTA, not facing - captures true movement (strafe/backwalk), unlike
 //     GameObject.Rotation.
 //   • Forward cap, speed-scaled - bias the patch ahead along actual movement so the leading edge stays
@@ -47,6 +47,7 @@ public sealed unsafe class CarpetService
     private readonly IFramework framework;
     private readonly IPluginLog log;
     private readonly HMSyncConfig config;
+    private readonly Action<HMSyncConfig>? persistTunables;
 
     // ---- baked-in defaults (the `/hms carpet` preset) ----
     public bool On { get; private set; }
@@ -72,18 +73,25 @@ public sealed unsafe class CarpetService
     public const float MinStep = 1.0f;          // below this, join spacing lets strafe slip through → falls
 
     // ---- live tracking ----
-    private readonly List<nint> patches = new();    // live patch colliders (oldest first), Collider* as nint
-    private readonly List<Vector3> centers = new();  // parallel centres
-    private Vector3 lastPos;                          // last-frame player position (for velocity)
+    internal const int MaxTrail = 64;
+    internal readonly record struct Footprint(Vector3 Center, float Radius);
+    private readonly record struct Patch(nint Collider, Footprint Footprint);
+    private readonly List<Patch> patches = new();
+    private Footprint[] footprints = Array.Empty<Footprint>();
+    private nint sceneWrapper;
+    private nint scene;
+    private Vector3 lastPos;
     private bool havePos;
     private bool subscribed;
 
-    public CarpetService(IObjectTable objectTable, IFramework framework, IPluginLog log, HMSyncConfig config)
+    public CarpetService(IObjectTable objectTable, IFramework framework, IPluginLog log, HMSyncConfig config,
+        Action<HMSyncConfig>? persistTunables = null)
     {
         this.objectTable = objectTable;
         this.framework = framework;
         this.log = log;
         this.config = config;
+        this.persistTunables = persistTunables;
     }
 
     public Action<string>? StatusReport { get; set; }
@@ -121,7 +129,8 @@ public sealed unsafe class CarpetService
         config.CarpetLeadPerSpeed = LeadPerSpeed;
         config.CarpetPitch = Pitch;
         config.CarpetDropOffset = DropOffset;
-        config.Save();
+        if (persistTunables != null) persistTunables(config);
+        else config.Save();
     }
 
     // /hms carpet - toggle with the baked-in flat preset. Applies defaults on enable.
@@ -133,7 +142,7 @@ public sealed unsafe class CarpetService
 
     public void Enable()
     {
-        if (On) return;
+        if (On || !TryBindScene()) return;
         On = true;
         havePos = false;
         if (!subscribed)
@@ -150,6 +159,8 @@ public sealed unsafe class CarpetService
         if (!On) return;
         On = false;
         Clear();
+        sceneWrapper = 0;
+        scene = 0;
         if (subscribed)
         {
             framework.Update -= OnFrameworkTick;
@@ -188,90 +199,157 @@ public sealed unsafe class CarpetService
 
         var local = objectTable.LocalPlayer;
         if (local is null) return;
-        var pos = local.Position;
-
-        // Real per-second velocity from position delta over the actual frame delta (HMS improvement over
-        // the framerate-naive *60). Position delta captures strafe/backwalk; facing would not.
-        float dt = (float)fw.UpdateDelta.TotalSeconds;
-        Vector3 vel = Vector3.Zero;
-        if (havePos && dt > 1e-4f) vel = (pos - lastPos) / dt;   // units / second
-        lastPos = pos; havePos = true;
-        float speed = vel.Length();
-
-        // Forward cap: bias the patch centre along actual movement, scaled by speed (now units/sec), so
-        // the leading edge stays ahead of the feet. Circle shape means this works for any heading.
-        Vector3 lead = Vector3.Zero;
-        if (speed > 1e-3f)
+        var sw = GetOwnedScene();
+        if (sw == null)
         {
-            var dir = vel / speed;
-            lead = dir * (LeadBase + speed * LeadPerSpeed);
-        }
-        var target = pos + lead;
-
-        // Flat ground at foot level (+ offset). The carpet's job is footing where none exists; the
-        // surface-conforming downward-ray variant was built and removed (stuttered on stairs, flattened
-        // descents) - flat-at-feet is both simpler and the behaviour actually wanted for unwired roofs.
-        // S320c: the FIRST patch (none yet) uses DropOffset (cinematic-drop control); every patch after
-        // follows Pitch (the walking slope - flat / uphill / downhill).
-        float yOff = (centers.Count == 0) ? DropOffset : Pitch;
-        var center = new Vector3(target.X, pos.Y + yOff, target.Z);
-
-        // Drop a new patch when we've moved past the step threshold from the last centre (or none yet).
-        bool needPatch = centers.Count == 0
-            || Vector3.Distance(new Vector3(center.X, 0, center.Z),
-                                new Vector3(centers[^1].X, 0, centers[^1].Z)) > Step;
-        if (!needPatch) return;
-
-        var live = CreatePatch(center);
-        if (live != null)
-        {
-            patches.Add((nint)live);
-            centers.Add(center);
+            Disable();
+            return;
         }
 
-        // Retire oldest beyond trail length - but never one the player is still standing on/near.
-        while (patches.Count > Trail)
-        {
-            var c0 = centers[0];
-            float horiz = Vector3.Distance(new Vector3(pos.X, 0, pos.Z), new Vector3(c0.X, 0, c0.Z));
-            if (horiz <= Radius * 1.1f) break;   // still on/near it - keep
-            RemoveColliderPtr((Collider*)patches[0]);
-            patches.RemoveAt(0);
-            centers.RemoveAt(0);
-        }
+        AdvanceTrail(sw, local.Position, (float)fw.UpdateDelta.TotalSeconds);
     }
 
-    // Re-drop the most recent patch at the current Pitch relative to the player's feet, so a patch can
-    // be dropped underfoot and dialled to exact height live from the UI.
+    private void AdvanceTrail(SceneWrapper* sw, Vector3 pos, float dt)
+    {
+        if (!float.IsFinite(pos.X) || !float.IsFinite(pos.Y) || !float.IsFinite(pos.Z)) return;
+
+        // Scale the forward cap using actual horizontal movement, including strafing and backpedalling.
+        // A vertical jump or fall alone does not extend the trail.
+        Vector3 velocity = havePos && dt > 1e-4f ? (pos - lastPos) / dt : Vector3.Zero;
+        velocity.Y = 0;
+        lastPos = pos;
+        havePos = true;
+        float speed = velocity.Length();
+
+        int limit = Math.Clamp(Trail, 1, MaxTrail);
+        bool changed = TrimTrail(sw, pos, limit);
+        bool first = patches.Count == 0;
+        Vector3 lead = !first && speed > 1e-3f && float.IsFinite(speed)
+            ? velocity / speed * (LeadBase + speed * LeadPerSpeed)
+            : Vector3.Zero;
+        var center = new Vector3(pos.X + lead.X, pos.Y + (first ? DropOffset : Pitch), pos.Z + lead.Z);
+
+        // The first patch is always underfoot. Later patches use the original look-ahead and step.
+        // One spare patch allows a handoff while the trailing patch still supports the actor.
+        if (first || (speed > 1e-3f && HorizontalDistanceSquared(center, patches[^1].Footprint.Center) > Step * Step))
+        {
+            int capacity = Math.Min(limit + 1, MaxTrail);
+            if (patches.Count < capacity || RemoveOldestUnoccupied(sw, pos))
+            {
+                changed = true;
+                if (!first) center = KeepJoinOverlap(center);
+                var collider = CreatePatch(sw, center);
+                if (collider != null)
+                    patches.Add(new((nint)collider, new(center, Radius)));
+                TrimTrail(sw, pos, limit);
+            }
+        }
+
+        if (changed) PublishFootprints();
+    }
+
+    private bool TrimTrail(SceneWrapper* sw, Vector3 pos, int limit)
+    {
+        bool changed = false;
+        while (patches.Count > limit && RemoveOldestUnoccupied(sw, pos))
+            changed = true;
+        return changed;
+    }
+
+    private bool RemoveOldestUnoccupied(SceneWrapper* sw, Vector3 pos)
+    {
+        // Keep the leading patch even before the actor reaches it.
+        for (int i = 0; i < patches.Count - 1; i++)
+        {
+            var patch = patches[i];
+            if (Covers(patch.Footprint, pos)) continue;
+            RemoveColliderPtr(sw, (Collider*)patch.Collider);
+            patches.RemoveAt(i);
+            return true;
+        }
+        return false;
+    }
+
+    private Vector3 KeepJoinOverlap(Vector3 center)
+    {
+        // On a reversal the closest join might be behind the newest tile.
+        var previous = patches[^1].Footprint;
+        float nearest = HorizontalDistanceSquared(center, previous.Center);
+        for (int i = patches.Count - 2; i >= 0; i--)
+        {
+            var candidate = patches[i].Footprint;
+            float distance = HorizontalDistanceSquared(center, candidate.Center);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            previous = candidate;
+        }
+
+        float overlapLimit = previous.Radius + Radius - .05f;
+        // Honour deliberately wider spacing. Otherwise prevent the speed-scaled lead from
+        // opening a gap between default patches as the actor starts to run.
+        if (Step > overlapLimit) return center;
+        var delta = center - previous.Center;
+        float separation = MathF.Max(MathF.Abs(delta.X), MathF.Abs(delta.Z));
+        if (separation <= overlapLimit) return center;
+        float fraction = overlapLimit / separation;
+        return new(previous.Center.X + delta.X * fraction, center.Y, previous.Center.Z + delta.Z * fraction);
+    }
+
+    private static bool Covers(Footprint patch, Vector3 pos)
+    {
+        var delta = pos - patch.Center;
+        float margin = patch.Radius * 1.1f;
+        return MathF.Abs(delta.X) <= margin && MathF.Abs(delta.Z) <= margin;
+    }
+
+    private static float HorizontalDistanceSquared(Vector3 a, Vector3 b) =>
+        Vector2.DistanceSquared(new(a.X, a.Z), new(b.X, b.Z));
+
+    // Standalone HMapSync exposes this command. AAA only edits future patches.
     public void AdjustActiveTileY()
     {
-        if (patches.Count == 0) return;
+        var sw = GetOwnedScene();
         var local = objectTable.LocalPlayer;
-        if (local is null) return;
-        int last = patches.Count - 1;
-        var c = centers[last];
-        var newCenter = new Vector3(c.X, local.Position.Y + Pitch, c.Z);
-        RemoveColliderPtr((Collider*)patches[last]);
-        patches[last] = (nint)CreatePatch(newCenter);
-        centers[last] = newCenter;
+        if (sw == null || local == null || patches.Count == 0) return;
+        var old = patches[^1];
+        var pos = local.Position;
+        if (Covers(old.Footprint, pos)) return;
+        var center = new Vector3(old.Footprint.Center.X, pos.Y + Pitch, old.Footprint.Center.Z);
+        var replacement = CreatePatch(sw, center);
+        if (replacement == null) return;
+        RemoveColliderPtr(sw, (Collider*)old.Collider);
+        patches[^1] = new((nint)replacement, new(center, Radius));
+        PublishFootprints();
     }
 
     public void Clear()
     {
-        for (int i = 0; i < patches.Count; i++)
-            RemoveColliderPtr((Collider*)patches[i]);
+        var sw = GetOwnedScene();
+        if (sw != null)
+        {
+            foreach (var patch in patches)
+                RemoveColliderPtr(sw, (Collider*)patch.Collider);
+        }
         patches.Clear();
-        centers.Clear();
+        PublishFootprints();
         havePos = false;
     }
 
-    // S316: read-only snapshot of live patch centres for the orientation-ring overlay. Copies into the
-    // caller's list (no alloc per frame if the caller reuses the buffer); returns the count.
+    internal ReadOnlySpan<Footprint> Footprints => System.Threading.Volatile.Read(ref footprints);
+
     public int SnapshotCenters(List<Vector3> into)
     {
         into.Clear();
-        for (int i = 0; i < centers.Count; i++) into.Add(centers[i]);
+        foreach (var patch in Footprints) into.Add(patch.Center);
         return into.Count;
+    }
+
+    private void PublishFootprints()
+    {
+        var snapshot = new Footprint[patches.Count];
+        for (int i = 0; i < snapshot.Length; i++)
+            snapshot[i] = patches[i].Footprint;
+        System.Threading.Volatile.Write(ref footprints, snapshot);
     }
 
     // Create one flat box patch at the given centre via the game's OWN factory (SceneWrapper.AddColliderBox).
@@ -279,13 +357,36 @@ public sealed unsafe class CarpetService
     // runtime op. Scale = (radius, 0.05 thickness, radius). Returns the live Collider*.
     // S320c: box only. The cylinder option was removed - it stuck the actor on dismount, on mid-air
     // activation, and on some jumps (the rounded collision let the capsule wedge); the box has none of that.
-    private Collider* CreatePatch(Vector3 center)
+    private bool TryBindScene()
     {
-        var module = CSFramework.Instance()->BGCollisionModule;
+        var sw = GetCurrentScene();
+        if (sw == null) return false;
+        sceneWrapper = (nint)sw;
+        scene = (nint)sw->Scene;
+        return true;
+    }
+
+    private SceneWrapper* GetOwnedScene()
+    {
+        if (sceneWrapper == 0) return null;
+        var sw = GetCurrentScene();
+        return (nint)sw == sceneWrapper && (nint)sw->Scene == scene ? sw : null;
+    }
+
+    private static SceneWrapper* GetCurrentScene()
+    {
+        if (CSFramework.Addresses.Instance.Value == 0) return null;
+        var game = CSFramework.Instance();
+        var module = game == null ? null : game->BGCollisionModule;
         if (module == null || module->SceneManager == null) return null;
         var sw = module->SceneManager->FirstScene;
-        if (sw == null) return null;
+        return sw != null && sw->Scene != null && sw->VirtualTable != null &&
+            sw->VirtualTable->AddColliderBox != null && sw->VirtualTable->RemoveCollider != null ? sw : null;
+    }
 
+    private Collider* CreatePatch(SceneWrapper* sw, Vector3 center)
+    {
+        if (!float.IsFinite(center.X) || !float.IsFinite(center.Y) || !float.IsFinite(center.Z)) return null;
         var pos = center;
         var rot = Vector3.Zero;
         var scl = new Vector3(Radius, 0.05f, Radius);
@@ -296,25 +397,13 @@ public sealed unsafe class CarpetService
 
     // Remove a single collider via the engine, but only if it's still actually in the scene - avoids a
     // double-free if a zone change already reclaimed it.
-    private void RemoveColliderPtr(Collider* coll)
+    private static void RemoveColliderPtr(SceneWrapper* sw, Collider* coll)
     {
         if (coll == null) return;
-        var module = CSFramework.Instance()->BGCollisionModule;
-        if (module == null || module->SceneManager == null) return;
-        var sw = module->SceneManager->FirstScene;
-        if (sw == null) return;
         bool live = false;
         foreach (var c in sw->Scene->Colliders) if (c == coll) { live = true; break; }
         if (live) sw->RemoveCollider(coll);
     }
 
-    public void Dispose()
-    {
-        if (subscribed)
-        {
-            framework.Update -= OnFrameworkTick;
-            subscribed = false;
-        }
-        Clear();
-    }
+    public void Dispose() => Disable();
 }

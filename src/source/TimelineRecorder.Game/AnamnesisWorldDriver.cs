@@ -51,7 +51,8 @@ public sealed unsafe class AnamnesisWorldDriver : IWorldDriver
 		status = EnvironmentReadStatus.DriverUnavailable;
 		return sceneEnvironment?.Read(out status);
 	}
-	private bool HasScene => !disposed && (client.IsLoggedIn || client.IsGPosing);
+	internal Func<bool>? CanReadDetachedScene { private get; init; }
+	private bool HasScene => !disposed && (client.IsLoggedIn || client.IsGPosing || CanReadDetachedScene?.Invoke() == true);
 	public bool TryRead(out WorldKeyframe frame)
 	{
 		frame = new();

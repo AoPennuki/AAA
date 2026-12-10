@@ -270,6 +270,12 @@ if (args is ["--room-native-carrier-unavailable", var carrierRelay])
     return;
 }
 
+if (args is ["--carpet-collision-sdk"])
+{
+    CarpetCollisionProbe.Run();
+    return;
+}
+
 if (args is ["--room-native-sdk"])
 {
     RoomNativeIdentityProbe.Run();
@@ -600,6 +606,8 @@ internal sealed class TestGame
     internal bool SourceStateReady { get; set; } = true;
     internal bool SourceAnimationReady { get; set; } = true;
     internal AnimationPlaybackSample? SourceMotion { get; set; }
+    internal readonly Dictionary<ulong, AnimationPlaybackSample> SourceMotionByActor = [];
+    internal readonly Dictionary<ulong, TimelineStance> TimelineStances = [];
     internal readonly HashSet<ushort> FiniteNativeClips = [];
     internal readonly List<(ulong Actor, ushort Action, float Seconds)> MotionSeeks = [];
     internal bool MirrorSpawnReady { get; set; } = true;
@@ -622,6 +630,8 @@ internal sealed class TestGame
     internal readonly Dictionary<ulong, int> StartedAnimations = new();
     internal readonly List<(ulong Actor, ushort Action)> ActionCues = [];
     internal readonly Dictionary<ulong, int> AppliedModel = new();
+    internal readonly Dictionary<ulong, ActorModelReadback?> ModelReadbacks = [];
+    internal readonly Dictionary<ulong, bool> AppliedVisibility = new();
     internal readonly List<ulong> Deletions = [];
 
     internal TestGame() => Scene = CreateSceneDriver();
@@ -799,23 +809,34 @@ internal sealed class TestGame
         }
         if (method.Name == "TryPause" && NetworkFixture && owned.Contains(Id(args))) return PausedAnimations.Add(Id(args));
         if (method.Name == "TryResume" && NetworkFixture) return PausedAnimations.Remove(Id(args));
-        if (method.Name == "TryReadAll" && (Id(args) == 71 ||
-            NetworkFixture && (owned.Contains(Id(args)) || SourceMotion.HasValue && NativeSources.Contains(Id(args)))))
+        ulong id = args.FirstOrDefault() is ActorBinding animationBinding ? animationBinding.GameObjectId : 0;
+        if (method.Name == "ReadTimelineStance")
+            return TimelineStances.TryGetValue(id, out var stance) ? stance : owned.Contains(id) ? default(TimelineStance) : null;
+        if (method.Name == "TryApplyTimelineStance")
+        {
+            CheckTarget(args);
+            TimelineStances[id] = (TimelineStance)args[1]!;
+            return true;
+        }
+        AnimationPlaybackSample? nativeSample = SourceMotionByActor.TryGetValue(id, out var actorMotion)
+            ? actorMotion : id == 71 || NativeSources.Contains(id) ? SourceMotion : null;
+        if (method.Name == "TryReadAll" && (id == 71 ||
+            NetworkFixture && (owned.Contains(id) || nativeSample.HasValue)))
         {
             if (!SourceAnimationReady) return false;
-            if ((Id(args) == 71 || NativeSources.Contains(Id(args))) && SourceMotion is { } motion)
+            if (nativeSample is { } motion)
                 args[1] = new[] { new ActorAnimationKeyframe { ActionTimelineId = motion.TimelineId, Slot = motion.Slot, Speed = motion.Speed } };
             else
                 args[1] = new[] { new ActorAnimationKeyframe { ActionTimelineId = NetworkFixture ? AppliedActions.GetValueOrDefault(Id(args), (ushort)42) : (ushort)42, Speed = 1 } };
             return true;
         }
-        if (method.Name == "TryReadPlaybackSample" && (Id(args) == 71 || NativeSources.Contains(Id(args))) &&
-            SourceMotion is { } observed && (uint)args[1]! == observed.Slot)
+        if (method.Name == "TryReadPlaybackSample" && nativeSample is { } observed && (uint)args[1]! == observed.Slot)
         {
             args[2] = observed;
             return true;
         }
-        if (method.Name == "TryGetClipTiming" && Id(args) == 71 && FiniteNativeClips.Contains((ushort)args[1]!))
+        if (method.Name == "TryGetClipTiming" && (id == 71 || NativeSources.Contains(id)) &&
+            FiniteNativeClips.Contains((ushort)args[1]!))
         {
             args[2] = new AnimationClipTiming(.9f, false, "fixture");
             return true;
@@ -849,7 +870,14 @@ internal sealed class TestGame
 
     private object? Appearance(MethodInfo method, object?[] args)
     {
-        if (method.Name == "IsModelAvailable") return true;
+        if (method.Name == "ReadReadyModel")
+        {
+            ulong actor = Id(args);
+            return ModelReadbacks.TryGetValue(actor, out var model) ? model :
+                owned.Contains(actor) ? new ActorModelReadback(AppliedModel.GetValueOrDefault(actor, 17), (nint)actor) : null;
+        }
+        if (method.Name == "IsModelAvailable")
+            return !ModelReadbacks.TryGetValue(Id(args), out var readback) || readback.HasValue;
         if (method.Name == "TryReadDataPath" && SourceHasDataPath && Id(args) == 71)
         {
             args[1] = new ActorDataPath(101, 1);
@@ -858,7 +886,13 @@ internal sealed class TestGame
         if (method.Name == "TryRead" && (Id(args) == 71 || NetworkFixture && (owned.Contains(Id(args)) || NativeSources.Contains(Id(args)))))
         {
             if (!SourceAppearanceReady) return false;
-            args[1] = sample.ToAppearance();
+            var appearance = sample.ToAppearance();
+            ulong actor = Id(args);
+            if (ModelReadbacks.TryGetValue(actor, out var readback) && readback is { } model)
+                appearance.ModelCharaId = model.Id;
+            else if (owned.Contains(actor) && AppliedModel.TryGetValue(actor, out int applied))
+                appearance.ModelCharaId = applied;
+            args[1] = appearance;
             return true;
         }
         if (method.Name == "TryApply")
@@ -868,7 +902,12 @@ internal sealed class TestGame
             AppliedModel[Id(args)] = ((ActorAppearance)args[1]!).ModelCharaId;
             return true;
         }
-        return method.Name == "TrySetVisible" ? true : Default(method.ReturnType);
+        if (method.Name == "TrySetVisible")
+        {
+            AppliedVisibility[Id(args)] = (bool)args[1]!;
+            return true;
+        }
+        return Default(method.ReturnType);
     }
 
     private object? Spawn(MethodInfo method, object?[] args)

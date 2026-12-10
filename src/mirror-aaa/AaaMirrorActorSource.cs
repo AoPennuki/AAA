@@ -5,6 +5,7 @@ using System.Linq;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using TimelineRecorder.Entities;
+using TimelineRecorder.Game;
 using TimelineRecorder.Mirror.V3;
 using TimelineRecorder.Recording;
 using TimelineRecorder.Timeline;
@@ -50,6 +51,8 @@ public sealed class AaaMirrorActorSource : IDisposable
     internal MirrorActorReadStatus ReadStatus => input.LastReadStatus;
     internal bool BindingIsCurrent => input.BindingIsCurrent;
     internal bool HasBinding => input.HasBinding;
+    internal ActorModelReadback? ReadReadyModel() => input.ReadReadyModel();
+    internal bool IsNativeSceneActorHidden => input.IsNativeSceneActorHidden;
 
     internal bool RefreshBinding()
     {
@@ -72,12 +75,17 @@ public sealed class AaaMirrorActorSource : IDisposable
     internal void ReadActiveVfx() => input.ReadActiveVfx();
     internal bool IsVfxTargetCurrent(ActorBinding target, ulong id) => input.IsVfxTargetCurrent(target, id);
     internal void ResetNativeVfxCapture() => input.ReleaseNativeVfx();
+    internal bool DetectsNativeAnimation => input.UsesNativeAnimationDetection;
+    internal IReadOnlyList<NativeAnimationObservations.Detection> TakeNativeAnimationDetections() =>
+        nativeActions.TakeDetections();
     internal void ResetNativeActions() => nativeActions.Clear();
     internal void ForgetNativeAction(uint slot) => nativeActions.ForgetSlot(slot);
     internal TimelineController.MirrorActorInput.AnimationSample? ReadNativeAnimation(long now,
         IReadOnlyDictionary<(uint Slot, bool Blend), string> authoredLanes)
     {
         if (input.ReadAnimation() is not { } sample) return null;
+        if (DetectsNativeAnimation)
+            return sample with { Phases = nativeActions.Detect(sample.Clips, sample.Phases, now, input.IsDetectedOneShot, authoredLanes) };
         var clips = sample.Clips;
         var phases = sample.Phases;
         if (authoredLanes.Count != 0)
@@ -148,6 +156,8 @@ public sealed class AaaMirrorActorSource : IDisposable
             Mount = sample.Mount,
             DirectorActor = directorActor,
             DutyEffects = dutyEffects,
+            NativeAnimationDetection = animationSampled && DetectsNativeAnimation && !poseMode,
+            TimelineStance = poseMode || directorActor != null ? null : sample.Stance,
         };
 
         var face = editor.ReadAuthoredFaceControls(actor);

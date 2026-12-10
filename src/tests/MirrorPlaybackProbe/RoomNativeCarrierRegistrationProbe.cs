@@ -36,6 +36,7 @@ internal static unsafe partial class RoomNativeIdentityProbe
     private static GameObjectManager* testTable;
     private const int FixtureSourceSlot = 3;
     private static int allocations, deletes, copies;
+    private static ObjectKind lastDrawKind;
     private static bool deferCarrierDeletion;
     private static int gazeWrites;
     private static readonly Dictionary<uint, int> fixtureNpcModels = [];
@@ -74,6 +75,37 @@ internal static unsafe partial class RoomNativeIdentityProbe
             Task.FromResult(GetFile<T>(path));
         public bool FileExists(string path) => data.FileExists(path);
     }
+
+    private static void CheckNativeAnimationReadback()
+    {
+        Character actor = default;
+        DrawObject draw = default;
+        actor.GameObject.ObjectKind = ObjectKind.BattleNpc;
+        actor.GameObject.DrawObject = &draw;
+        actor.Timeline.BaseOverride = 10;
+        var getSlot = ActionTimelineSequencer.Addresses.GetSlotTimeline;
+        nint saved = getSlot.Value;
+        getSlot.Value = (nint)(delegate* unmanaged<ActionTimelineSequencer*, uint, ushort>)&ReadFixtureAnimationSlot;
+        try
+        {
+            Check(ActorAnimationDriver.ReadObservedTimeline(&actor, 0) == 10,
+                "a loading monster avoids the native getter and keeps the existing base override");
+            draw.LoadState = 3;
+            Check(ActorAnimationDriver.ReadObservedTimeline(&actor, 0) == 53,
+                "a ready monster reads its live native base slot when the slot array is empty");
+            actor.Timeline.TimelineSequencer.TimelineIds[0] = 54;
+            Check(ActorAnimationDriver.ReadObservedTimeline(&actor, 0) == 54,
+                "the current native slot takes priority over the fallback");
+            actor.GameObject.ObjectKind = ObjectKind.Pc;
+            actor.Timeline.TimelineSequencer.TimelineIds[0] = 0;
+            Check(ActorAnimationDriver.ReadObservedTimeline(&actor, 0) == 10,
+                "the existing player base fallback is preserved");
+        }
+        finally { getSlot.Value = saved; }
+    }
+
+    [UnmanagedCallersOnly]
+    private static ushort ReadFixtureAnimationSlot(ActionTimelineSequencer* _, uint slot) => slot == 0 ? (ushort)53 : (ushort)0;
 
     private static void CheckRemoteCarrierRegistration(string? mountSqpack, Uri? lifecycleRelay)
     {
@@ -228,6 +260,32 @@ internal static unsafe partial class RoomNativeIdentityProbe
             driver.Update(null);
             Check(!actors[1].Character.CharacterData.IsHostile, "clearing room factions restores the original hostility");
             Check(nativeAppearance.TryRead(first, out _), "the real appearance reader resolves a registered remote generation");
+            BrioActorAppearanceDriver.EnableRedraw(&source.Character, remote: false, useNpcPath: true);
+            Check(lastDrawKind == ObjectKind.EventNpc && source.Character.GameObject.ObjectKind == ObjectKind.Pc,
+                "the local NPC draw path restores the player's original kind before the frame ends");
+            bool redrawsStable = true;
+            for (int i = 0; i < 12; i++)
+            {
+                BrioActorAppearanceDriver.EnableRedraw(&actors[0].Character, remote: true, useNpcPath: true);
+                driver.Update(null);
+                redrawsStable &= lastDrawKind == ObjectKind.Pc && driver.IsReady(first) && draw[0].IsVisible &&
+                    allocations == 2 && deletes == 0 && driver.IsReady(second);
+            }
+            Check(redrawsStable, "repeated human redraws keep a ready, visible mirror in its original slot");
+            int originalModel = actors[0].Character.ModelContainer.ModelCharaId;
+            using (var editedAppearance = new BrioActorAppearanceDriver(client, objects, TestGame.CreateLog(),
+                resolve: binding => driver.ResolveAppearanceCarrier(binding)?.Address ?? 0))
+            {
+                actors[0].Character.ModelContainer.ModelCharaId = 17;
+                Check(editedAppearance.TryRead(first, out var edited), "read the editing baseline for model zero");
+                edited.ModelCharaId = 0;
+                edited.Customize.Race = Races.Hyur;
+                edited.Customize.Tribe = Tribes.Midlander;
+                Check(editedAppearance.TryApply(first, edited, AppearanceImportOptions.Customize) &&
+                    actors[0].Character.ModelContainer.ModelCharaId == 0 && driver.IsReady(first),
+                    "model zero writes a valid human appearance without losing the native lease");
+            }
+            actors[0].Character.ModelContainer.ModelCharaId = originalModel;
             CheckRemotePlayback(driver, first, second);
             CheckRemoteRendererRecovery(driver, first, second, actors, &draw[2]);
             CheckNativeAnimationVfxMatching(driver, first, second);
@@ -1369,7 +1427,7 @@ internal static unsafe partial class RoomNativeIdentityProbe
         }
     }
 
-    [UnmanagedCallersOnly] private static void Draw(GameObject* _) { }
+    [UnmanagedCallersOnly] private static void Draw(GameObject* actor) => lastDrawKind = actor->ObjectKind;
     [UnmanagedCallersOnly] private static void UpdateTransforms(DrawObject* _, byte update) { }
     [UnmanagedCallersOnly] private static byte ReadyToDraw(GameObject* _) => 1;
     [UnmanagedCallersOnly] private static void SetPosition(GameObject* actor, float x, float y, float z) => actor->Position = new(x, y, z);

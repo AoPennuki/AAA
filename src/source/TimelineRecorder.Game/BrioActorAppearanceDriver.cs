@@ -23,6 +23,8 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 	private sealed class Redraw
 	{
 		public ActorBinding Binding=null!;public nint Address;public int Ticks;public bool Enabled;public ActorAppearance Desired;
+        public ActorAppearance Previous;
+        public bool UseNpcPath;
 		public bool GlamourerRevert,GlamourerHandled,GlamourerSucceeded=true;public int GlamourerDelay;
 	}
 	private readonly IClientState client;private readonly IObjectTable objects;private readonly IPluginLog log;
@@ -53,7 +55,9 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 	private ICharacter? ResolveAppearanceActor(ActorBinding binding) =>
 		binding.LocalEntityGeneration != 0 && ResolveAppearanceCarrier is { } resolve
 			? resolve(binding)
-			: ActorResolver.Resolve(binding, objects) is ICharacter actor && ActorResolver.SameLifetime(binding, actor) ? actor : null;
+            : NativeRoomObjectIdentity.ResolveSlot(objects, binding) ??
+                (ActorResolver.Resolve(binding, objects) is ICharacter actor && ActorResolver.SameLifetime(binding, actor)
+                    ? actor : null);
 	public bool TryRead(ActorBinding binding,out ActorAppearance appearance)
 	{
 		appearance=new();var native=Resolve(binding);if(native==null)return false;
@@ -113,8 +117,11 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
             if(resolveFixture==null&&appearance.ModelCharaId!=0&&!EnsureNpcModelSupport())return false;
 			if(appearance.ModelCharaId==0)
 			{
-				if((byte)appearance.Customize.Race is <1 or >8 || (byte)appearance.Customize.Gender>1){Status="种族或性别参数无效。";return false;}
-				try{AppearanceSanitizer.SanitizeAppearance(ref appearance,existing);}
+                var human = ReadHumanCustomizeBaseline(binding, existing);
+                if (!HasHumanCustomize(appearance) && existing.ModelCharaId != 0 && human is { } baseline)
+                    appearance.Customize = baseline.Customize;
+                if (!HasHumanCustomize(appearance)) { Status = "种族或性别参数无效。"; return false; }
+                try { AppearanceSanitizer.SanitizeAppearance(ref appearance, human ?? appearance); }
 				catch(Exception e){Status="无法读取 Brio 原生捏脸菜单："+e.Message;return false;}
 				// Anamnesis ActorCustomizeMemory.Race uses this same race-feature reset.
 				if(existing.Customize.Race!=appearance.Customize.Race && appearance.Customize.Race is Races.Hyur or Races.Roegadyn)appearance.Customize.RaceFeatureType=1;
@@ -143,11 +150,27 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 		}
 		catch(Exception e){Status="外观应用失败："+e.Message;log.Warning(e,"Brio base appearance application failed");return false;}
 	}
+    private static bool HasHumanCustomize(ActorAppearance value) =>
+        (byte)value.Customize.Race is >= 1 and <= 8 && (byte)value.Customize.Gender <= 1;
+
+    private ActorAppearance? ReadHumanCustomizeBaseline(ActorBinding binding, ActorAppearance existing)
+    {
+        if (existing.ModelCharaId == 0 && HasHumanCustomize(existing)) return existing;
+        if (manual.TryGetValue(Key(binding), out var owned) && owned.Original.ModelCharaId == 0 &&
+            owned.Address == (nint)Resolve(binding) && HasHumanCustomize(owned.Original))
+            return owned.Original;
+        if (resolveFixture == null && objects.LocalPlayer is { } local &&
+            TryRead(ActorResolver.Snapshot(local), out var appearance) && appearance.ModelCharaId == 0 && HasHumanCustomize(appearance))
+            return appearance;
+        return null;
+    }
+
 	private void Write(ActorBinding binding,ActorAppearance appearance,AppearanceImportOptions options)
 	{
-		var native=Resolve(binding);if(native==null)throw new InvalidOperationException("Actor is unavailable.");
+		var native=Resolve(binding);
+        if (native == null || !TryRead(binding, out var before)) throw new InvalidOperationException("Actor is unavailable.");
 		bool compatibilityRevert=false;
-		if(glamourer!=null&&TryRead(binding,out var before))
+		if(glamourer!=null)
 		{
 			bool customizeChanged=before.ModelCharaId!=appearance.ModelCharaId||!before.Customize.Equals(appearance.Customize);
 			bool equipmentChanged=!before.Equipment.Equals(appearance.Equipment)||before.Facewear!=appearance.Facewear;
@@ -158,7 +181,7 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 		// Only a customize rewrite forces a new human model. Equipment and weapon writes are
 		// read from DrawData every frame, and hiding the actor for them only times out.
 		bool rebuild = options.HasFlag(AppearanceImportOptions.Customize);
-		if(rebuild && appearance.ModelCharaId==0)EnterNpcPath(native);
+        bool useNpcPath = rebuild && appearance.ModelCharaId == 0 && binding.LocalEntityGeneration == 0 && NpcPathForPlayers;
 		if(rebuild && resolveFixture==null && (pending==null || pending.Enabled))native->GameObject.DisableDraw();
 		native->ModelContainer.ModelCharaId=appearance.ModelCharaId;
 		fixed(byte* dest=native->DrawData.CustomizeData.Data)Buffer.MemoryCopy(appearance.Customize.Data,dest,26,26);
@@ -169,8 +192,17 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 		WriteRuntimeFlags(native,appearance);
 		if(resolveFixture==null)
 		{
-			if(pending!=null&&!pending.Enabled&&pending.Address==(nint)native){pending.Desired=appearance;pending.GlamourerRevert|=compatibilityRevert;}
-			else redraws[key]=new(){Binding=CopyBinding(binding),Address=(nint)native,Desired=appearance,GlamourerRevert=compatibilityRevert};
+            if (pending != null && !pending.Enabled && pending.Address == (nint)native)
+            {
+                pending.Desired = appearance;
+                pending.UseNpcPath = useNpcPath;
+                pending.GlamourerRevert |= compatibilityRevert;
+            }
+            else redraws[key] = new()
+            {
+                Binding = CopyBinding(binding), Address = (nint)native, Desired = appearance,
+                Previous = pending?.Previous ?? before, UseNpcPath = useNpcPath, GlamourerRevert = compatibilityRevert
+            };
 		}
 	}
 	private static ActorBinding CopyBinding(ActorBinding binding) => new()
@@ -240,8 +272,9 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 			bool remote = UsesRemotePresentation?.Invoke(job.Binding) == true;
 			if (!job.Enabled && native->GameObject.IsReadyToDraw())
 			{
-				EnableRedraw(native, remote);
+				EnableRedraw(native, remote, job.UseNpcPath);
 				job.Enabled = true;
+                continue;
 			}
 			if (job.Enabled && IsRedrawModelReady(native->GameObject.DrawObject, remote))
 			{
@@ -254,7 +287,6 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 				}
 				redraws.Remove(pair.Key);
 				timeoutRestores.Remove(pair.Key);
-				LeaveNpcPath(native);
 				try{ApplyAfterRedraw(native,job.Desired);ReapplyShaders(job.Binding);if(dataPaths.TryGetValue(pair.Key,out var path)){path.Pending=true;path.Ticks=0;ApplyDataPath(path);}Status=job.GlamourerSucceeded?"角色外观重绘完成。":glamourer!.Status;ModelRedrawn?.Invoke(job.Binding);}
 				catch(Exception e){Status="模型已重绘，外观后处理失败："+e.Message;log.Warning(e,"Brio appearance post-redraw failed");}
 			}
@@ -271,7 +303,6 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 			else if(job.Ticks>600)
 			{
 				redraws.Remove(pair.Key);
-				LeaveNpcPath(native);
 				// A failed rebuild must not leave the actor invisible: put the last known-good
 				// appearance back and let its own redraw bring the model on screen.
 				if(!timeoutRestores.Add(pair.Key))
@@ -279,13 +310,12 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 					if(native->GameObject.IsReadyToDraw())EnableRedraw(native, remote);
 					Status="外观重绘超时，已尝试恢复显示。";
 				}
-				else if(manual.TryGetValue(pair.Key,out var owned)||playback.TryGetValue(pair.Key,out owned))
-				{
-					Status="外观重绘超时，正在恢复原外观。";
-					try{Write(job.Binding,owned.Original,AppearanceImportOptions.Default);}
-					catch(Exception error){log.Warning(error,"Brio appearance timeout restore failed");}
-				}
-				else Status="外观重绘超时，已放弃本次重绘；可用“刷新模型”恢复。";
+                else
+                {
+                    Status = "外观重绘超时，正在恢复上一次可用外观。";
+                    try { Write(job.Binding, job.Previous, AppearanceImportOptions.Default); }
+                    catch (Exception error) { log.Warning(error, "Brio appearance timeout restore failed"); }
+                }
 			}
 		}
         UpdateVisibility();
@@ -293,44 +323,22 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 	internal static bool IsRedrawModelReady(DrawObject* model, bool remote) =>
 		model != null && (remote ? model->LoadState == 3 : model->IsVisible);
 
-	private static void EnableRedraw(Character* native, bool remote)
-	{
-		native->GameObject.EnableDraw();
-		if (remote) LocalRoomEntityDriver.SetRemoteVisibility(native, false);
-	}
+    internal static void EnableRedraw(Character* native, bool remote, bool useNpcPath = false)
+    {
+        // Keep identity stable across framework updates, including the room's slot and appearance checks.
+        var original = native->GameObject.ObjectKind;
+        if (!remote && useNpcPath && original == FFXIVClientStructs.FFXIV.Client.Game.Object.ObjectKind.Pc)
+            native->GameObject.ObjectKind = FFXIVClientStructs.FFXIV.Client.Game.Object.ObjectKind.EventNpc;
+        try { native->GameObject.EnableDraw(); }
+        finally { native->GameObject.ObjectKind = original; }
+        if (remote) LocalRoomEntityDriver.SetRemoteVisibility(native, false);
+    }
 
-	// Anamnesis "NPC hack": rebuild the model through the NPC path while the actor keeps its
-	// own model and identity, then restore the kind once the model is ready.
-	internal static bool NpcPathForPlayers { get; set; }
-	private static readonly System.Collections.Generic.Dictionary<nint, int> npcPathKinds = new();
-	private static void EnterNpcPath(Character* native)
-	{
-		if(!NpcPathForPlayers)return;
-		if((int)native->GameObject.ObjectKind!=1)return;
-		nint address=(nint)native;
-		if(npcPathKinds.ContainsKey(address))return;
-		npcPathKinds[address]=(int)native->GameObject.ObjectKind;
-		native->GameObject.ObjectKind=(FFXIVClientStructs.FFXIV.Client.Game.Object.ObjectKind)3;
-	}
-	private static void LeaveNpcPath(Character* native)
-	{
-		if(native==null)return;
-		if(!npcPathKinds.Remove((nint)native,out var original))return;
-		native->GameObject.ObjectKind=(FFXIVClientStructs.FFXIV.Client.Game.Object.ObjectKind)original;
-	}
-	private static void LeaveAllNpcPaths()
-	{
-		foreach(var pair in npcPathKinds)
-		{
-			var native=(Character*)pair.Key;
-			if(native!=null) native->GameObject.ObjectKind=(FFXIVClientStructs.FFXIV.Client.Game.Object.ObjectKind)pair.Value;
-		}
-		npcPathKinds.Clear();
-	}
+    internal static bool NpcPathForPlayers { get; set; }
 
 	public void Dispose()
 	{
-		if(disposed)return;UpdateScene();ResetAll();RestoreVisibility();LeaveAllNpcPaths();
+		if(disposed)return;UpdateScene();ResetAll();RestoreVisibility();
 		foreach(var job in redraws.Values)
 		{
 			if(framework!=null){job.Ticks=0;_ = framework.RunOnTick(()=>FinishRestoreAfterUnload(job),delayTicks:2);}
@@ -350,7 +358,7 @@ public sealed unsafe partial class BrioActorAppearanceDriver : IActorAppearanceD
 			if(job.GlamourerDelay>0)job.GlamourerDelay--;
 			else
 			{
-				if(!job.Enabled&&native->GameObject.IsReadyToDraw()){native->GameObject.EnableDraw();job.Enabled=true;}
+				if(!job.Enabled&&native->GameObject.IsReadyToDraw()){EnableRedraw(native, remote: false, job.UseNpcPath);job.Enabled=true;}
 				if(job.Enabled&&native->GameObject.DrawObject!=null&&native->GameObject.DrawObject->IsVisible)
 				{
 					if(job.GlamourerRevert&&!job.GlamourerHandled)

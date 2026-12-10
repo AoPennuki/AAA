@@ -31,3 +31,7 @@ Separate review applies to `Brio.Upstream/Images/`, the embedded Brio world cata
 ## R39 地图布景
 
 AAA 主程序集编译 HMapSync 在提交 `f62459344c41597ffbf7a7abc8124e595ad4bc84` 的阶段配置、显隐和恢复逻辑的改编源码。派生文件位于 `source/TimelineRecorder.Game.MapStage`，依 AGPLv3 分发。主项目的其余部分沿用各自原许可。分发包附带对应源码、构建说明、AGPL 与 GPL 全文和上游原件。 [上游提交](https://github.com/Enceladeum/HMapSync/tree/f62459344c41597ffbf7a7abc8124e595ad4bc84) [地图声明](LICENSES/MapStage/NOTICE.md)
+
+## Carpet collision
+
+AAA 3.0.8.2 uses HMapSync's AGPL-3.0 carpet implementation from the same pinned source, including its original HCollider attribution. The embedded source is in HMapSync_FULL_PORT_CN758/Services/CarpetService.cs. AAA hosts the controls and settings, checks collision scene ownership and bounds the static patch trail. See [HMapSync licence](../HMapSync_FULL_PORT_CN758/LICENSE).

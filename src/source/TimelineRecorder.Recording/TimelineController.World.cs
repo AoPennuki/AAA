@@ -278,6 +278,13 @@ public sealed partial class TimelineController
 		return (weather, time);
 	}
 
+	internal (byte? Weather, (int Second, int Day)? Time) ReadNativeRoomWorld()
+	{
+		if (worldDriver?.TryRead(out var live) != true) return default;
+		return (roomWeather == null && live.WeatherId > 0 ? live.WeatherId : null,
+			roomTime == null ? (live.SecondOfDay, live.DayOfMonth) : null);
+	}
+
 	internal void ApplyRoomWorld(byte? weather, (int Second, int Day)? time, bool apply = true, WorldEnvironment? environment = null)
 	{
 		if (roomWeather == weather && roomTime == time && roomEnvironment == environment)

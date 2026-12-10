@@ -75,7 +75,7 @@ internal sealed partial class AaaMirrorRuntime
         };
         editor.NotifyRoomSceneDeletion = entry =>
         {
-            if (initializingRoomArea || entry.SharedPlacementId is not { } placement) return;
+            if (entry.SharedPlacementId is not { } placement) return;
             if (!objects.TryGetValue(entry.Id, out var local) || !local.Source)
             {
                 if (session.Host == null || !session.Receiver.View.RetainedPlacements.Contains(placement)) return;
@@ -149,7 +149,7 @@ internal sealed partial class AaaMirrorRuntime
 
     private LiveObject? EditableObject(SceneObjectEntry entry)
     {
-        if (initializingRoomArea || room == null) return null;
+        if (room == null) return null;
         if (editor.IsRetainedRoomSceneObject(entry) &&
             (entry.SharedPlacementId is not { } placement || !room.Receiver.View.RetainedPlacements.Contains(placement))) return null;
         if (!objects.TryGetValue(entry.Id, out var state))

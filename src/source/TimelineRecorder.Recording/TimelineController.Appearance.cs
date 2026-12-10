@@ -18,6 +18,23 @@ public sealed partial class TimelineController
     private ActorAppearance manualAppearance = new();
     private string? appearanceOwner;
     private string appearanceMessage = "";
+    private (TimelineActorEntity Actor, ActorBinding Binding, ActorModelReadback Model)? selectedModel;
+
+    internal void UpdateSelectedActorModel(bool loading)
+    {
+        if (loading || SelectedActorWorkspaceEntry is not { } actor ||
+            appearanceDriver?.ReadReadyModel(actor.Binding) is not { } model)
+        {
+            selectedModel = null;
+            return;
+        }
+        if (selectedModel == (actor, actor.Binding, model)) return;
+        if (IsMirrorActorPinned(actor) || ReadActorAppearance())
+            selectedModel = (actor, actor.Binding, model);
+    }
+
+    internal int? ReadSelectedActorModelId(TimelineActorEntity actor) =>
+        selectedModel is { } ready && ready.Actor == actor && ready.Binding == actor.Binding ? ready.Model.Id : null;
     public string CharacterAppearancePath { get; set; } = "";
     public string AppearanceStatus => string.IsNullOrEmpty(appearanceMessage) ? appearanceDriver?.Status ?? "外观后端未连接。" : appearanceMessage;
     public bool CanEditAppearance => appearanceDriver != null && SelectedActorWorkspaceEntry != null;
@@ -56,7 +73,10 @@ public sealed partial class TimelineController
     public bool ReadActorAppearance()
     {
         if(SelectedActorWorkspaceEntry is not { } actor || appearanceDriver?.TryRead(actor.Binding,out var live)!=true) return false;
-        manualAppearance=live;appearanceOwner=actor.Id;appearanceMessage="";return true;
+        manualAppearance=live;appearanceOwner=actor.Id;appearanceMessage="";
+        if (appearanceDriver.ReadReadyModel(actor.Binding) is { } model)
+            selectedModel = (actor, actor.Binding, model);
+        return true;
     }
     public bool ApplyManualAppearance(ActorAppearance appearance,AppearanceImportOptions options=AppearanceImportOptions.Default)
     {

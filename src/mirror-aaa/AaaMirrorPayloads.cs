@@ -29,6 +29,10 @@ public sealed record AaaLiveEffects(bool Visible, IReadOnlyList<ActorParameterKe
     public AaaDirectorActor? DirectorActor { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AaaDutyEffects? DutyEffects { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NativeAnimationDetection { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TimelineStance? TimelineStance { get; init; }
 }
 public sealed record AaaDirectorActor(string ProjectSha256, long TransportRevision, int Slot);
 public sealed record AaaActiveVfx(string Instance, uint DisplayId, string Asset, Guid? TargetRole)
@@ -70,6 +74,8 @@ public sealed record AaaMappedFrame(ActorRootKeyframe Root, IReadOnlyList<ActorA
     internal ActorMountFrame? Mount { get; init; }
     public IReadOnlyList<AaaActiveVfx>? ActiveVfx { get; init; }
     public IReadOnlyList<ActorAnimationPhase> AnimationPhases { get; init; } = [];
+    internal bool NativeAnimationDetection { get; init; }
+    internal TimelineStance? TimelineStance { get; init; }
 }
 
 public static class AaaMirrorPayloads
@@ -208,7 +214,7 @@ public static class AaaMirrorPayloads
         {
             BoneOffsets = frame.BoneOffsets, FaceControls = effects.FaceControls ?? [], ActiveVfx = effects.ActiveVfx, MountId = effects.MountId,
             Mount = effects.Mount is { IsValid: true } mount && effects.MountId == mount.Id ? mount : null,
-            AnimationPhases = phases,
+            AnimationPhases = phases, NativeAnimationDetection = effects.NativeAnimationDetection, TimelineStance = effects.TimelineStance,
         };
     }
 
@@ -264,6 +270,31 @@ public static class AaaMirrorPayloads
         ValidateAnimation([key]);
         return new MirrorActorCue(role, revision, instance, start ? MirrorActorCueKind.AnimationStart : MirrorActorCueKind.AnimationStop,
             JsonSerializer.SerializeToElement(key, Json));
+    }
+
+    internal static MirrorActorCue NativeAnimationDetection(Guid role, long revision, NativeAnimationObservations.Detection detection)
+    {
+        var clip = detection.Clip;
+        ValidateAnimation([clip]);
+        // Older readers ignore this stop for an unknown instance and continue to use the snapshot.
+        return new(role, revision, $"native-detection-{clip.Slot:X}-{detection.At:X}", MirrorActorCueKind.AnimationStop,
+            JsonSerializer.SerializeToElement(new
+            {
+                clip.Id, clip.Time, clip.Slot, clip.ActionTimelineId, clip.Speed, clip.Interrupt, clip.Blend,
+                NativeDetectedOnce = detection.Once
+            }, Json));
+    }
+
+    internal static NativeAnimationObservations.Detection? ReadNativeAnimationDetection(MirrorActorCue cue)
+    {
+        if (!cue.Data.TryGetProperty("NativeDetectedOnce", out var once)) return null;
+        if (cue.Kind != MirrorActorCueKind.AnimationStop || cue.SampleTimeMs is not { } at ||
+            once.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw Invalid("Invalid native animation detection.");
+        var clip = ReadAnimationCue(cue with { Kind = MirrorActorCueKind.AnimationStart });
+        if (clip.Blend || clip.ActionTimelineId == 0 && once.GetBoolean())
+            throw Invalid("Invalid detected animation slot.");
+        return new(clip, at, once.GetBoolean());
     }
 
     internal static MirrorActorCue NativeAnimationPulse(Guid role, long revision, NativeAnimationObservations.Pulse pulse)

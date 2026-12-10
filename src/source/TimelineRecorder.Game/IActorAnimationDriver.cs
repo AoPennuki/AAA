@@ -8,6 +8,8 @@ public interface IActorAnimationDriver
 	string Status { get; }
 
 	bool TryRead(ActorBinding binding, out ActorAnimationKeyframe frame);
+    TimelineStance? ReadTimelineStance(ActorBinding binding) => null;
+    bool TryApplyTimelineStance(ActorBinding binding, TimelineStance stance) => false;
 	bool TryReadPlaybackSample(ActorBinding binding,uint slot,out AnimationPlaybackSample sample){sample=default;return false;}
     bool TryReadTimelineSample(ActorBinding binding,ushort id,uint slot,out AnimationPlaybackSample sample){sample=default;return false;}
 
@@ -38,6 +40,8 @@ public interface IActorAnimationDriver
 	void ResetAll();
 	void ResetAllExcept(IReadOnlyCollection<ActorBinding> preservedBindings) => ResetAll();
 }
+
+public readonly record struct TimelineStance(byte ModelState, bool WeaponDrawn);
 
 public readonly record struct AnimationPlaybackSample(ushort TimelineId,float Timestamp,bool HasScheduler,float Speed,uint Slot=0);
 

@@ -26,6 +26,7 @@ internal static unsafe partial class RoomNativeIdentityProbe
         using var driver = new LocalRoomEntityDriver(null!, null!, null!, framework, null!, TestGame.CreateLog(), null!);
         Check(!driver.CanUseNativeRoomBackend && driver.CreationStatus.Contains("原生创建或移动入口"),
             "unresolved SDK entry points block creation without an activation toggle");
+        CheckNativeAnimationReadback();
         CheckLocalMirrorSelection();
         CheckLocalMirrorOutline();
         CheckRemoteCarrierRegistration(mountSqpack, lifecycleRelay);

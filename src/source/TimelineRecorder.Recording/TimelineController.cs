@@ -4099,6 +4099,32 @@ public sealed partial class TimelineController : IDisposable
 		return ObserveMirrorAnimation(actorAnimationPlaybackBinding, null, actorAnimationDriver.TryReset(actorAnimationPlaybackBinding));
 	}
 
+    private (TimelineActorEntity Actor, ActorBinding Binding, uint Slot, ushort? Id, long ReadAt)? selectedLiveAnimation;
+
+    internal void UpdateSelectedActorLiveAnimation(bool loading)
+    {
+        if (loading || SelectedActorWorkspaceEntry is not { } actor || IsMirrorActorPinned(actor))
+        {
+            selectedLiveAnimation = null;
+            return;
+        }
+        var binding = actor.Binding;
+        uint slot = manualActorAnimationFrame.Slot;
+        long now = Environment.TickCount64;
+        if (selectedLiveAnimation is { } cached && cached.Actor == actor && cached.Binding == binding &&
+            cached.Slot == slot && now - cached.ReadAt < 50) return;
+
+        ushort? id = IsNativeRoomSourcePresent(binding) && appearanceDriver?.IsRedrawing(binding) != true &&
+            actorAnimationDriver.TryReadAll(binding, out var frames)
+            ? frames.FirstOrDefault(frame => frame.Slot == slot && !frame.Blend)?.ActionTimelineId
+            : null;
+        selectedLiveAnimation = (actor, binding, slot, id, now);
+    }
+
+    internal ushort? ReadSelectedActorLiveAnimation(uint slot) =>
+        selectedLiveAnimation is { } cached && cached.Actor == SelectedActorWorkspaceEntry &&
+        cached.Binding == cached.Actor.Binding && cached.Slot == slot ? cached.Id : null;
+
 	public bool ReadCurrentActorAnimationToManual()
 	{
 		if (!TryGetActorEditorBinding(out var binding) ||

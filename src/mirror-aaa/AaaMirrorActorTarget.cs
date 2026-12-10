@@ -123,6 +123,8 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
     {
         if (resumed.PoseMode || resumed.SampleTimeMs is not { } resumedAt || !RemoteRoleIsCurrent ||
             skipped.Any(frame => frame.PoseMode || frame.SampleTimeMs == null)) return;
+        if (resumed.Effects.TryGetProperty(nameof(AaaLiveEffects.NativeAnimationDetection), out var detection) &&
+            detection.ValueKind == JsonValueKind.True) return;
         var (resumedClips, resumedPhases) = AaaMirrorPayloads.ReadAnimationState(resumed);
         var occupiedSlots = resumedPhases.Where(phase => phase.NativeStartedAtMs.HasValue)
             .Select(phase => phase.Slot).ToHashSet();
@@ -224,7 +226,9 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
         long before = output.LastRootWrite.Count;
         bool applied = output.TryApplyState(mapped.Root, mapped.Animation, mapped.Visible, mapped.Parameters, mapped.Weapons,
             mapped.Eyes, mapped.Gaze, mapped.AnimationPhases, buffered ? 0 : sequence, allowPartial: buffered,
-            mount: mapped.Mount ?? (mapped.MountId is { } id ? new ActorMountFrame(id, 0, 1) : null));
+            mount: mapped.Mount ?? (mapped.MountId is { } id ? new ActorMountFrame(id, 0, 1) : null),
+            detectedAnimationAt: mapped.NativeAnimationDetection ? buffered && amount >= 1 && following != null
+                ? following.SampleTimeMs : frame.SampleTimeMs : null, stance: mapped.TimelineStance);
         wroteRootInFrame = output.LastRootWrite.Count != before;
         if (!applied) return false;
         if (remoteWithPose)
@@ -273,6 +277,12 @@ public sealed class AaaMirrorActorTarget(TimelineController editor, TimelineActo
         if (!RemoteRoleIsCurrent) return false;
         if (cue.Kind is MirrorActorCueKind.AnimationStart or MirrorActorCueKind.AnimationStop)
         {
+            if (AaaMirrorPayloads.ReadNativeAnimationDetection(cue) is { } detection)
+            {
+                if (transientRecoveryFloor is { } floor && detection.At > floor)
+                    output.QueueDetectedAnimation(detection);
+                return true;
+            }
             if (AaaMirrorPayloads.ReadNativeSnapshotFallbackMs(cue) is { } fallbackDuration)
             {
                 if (transientRecoveryFloor is not { } floor || cue.SampleTimeMs <= floor) return true;

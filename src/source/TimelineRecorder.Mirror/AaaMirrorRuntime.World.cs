@@ -58,22 +58,25 @@ internal sealed partial class AaaMirrorRuntime
     private string? roomWorldPrefix;
     private long nextRoomWorld;
     private bool roomWorldFollowingHost;
+    private bool roomWorldSeeded;
+    private long roomWorldSeedDeadline;
+    private byte? hostAmbientWeather;
+    private WorldEdit? hostAmbientTime;
     private (RoomWorldPlaybackSource Source, WorldEdit Edit)? localTimeProgram, localWeatherProgram;
     private WorldEdit? roomConfirmedWeather, roomConfirmedTime;
     private WorldEnvironment? roomConfirmedEnvironment;
-    private bool roomHasLocalWeather;
     private (long Local, double Relay)? roomWorldClock;
     private long roomWorldUtcOffset;
     private (byte? Weather, (int Second, int Day)? Time, WorldEnvironment? Environment) lastRoomWorldOutput;
 
-    private void AdvanceRoomWorld(AaaMirrorRoomSession session, string? layout, long now,
-        bool followHost = false, byte? nativeDutyWeather = null)
+    private bool AdvanceRoomWorld(AaaMirrorRoomSession session, string? layout, long now, bool seedFromHost)
     {
-        if (layout == null) { ClearRoomWorld(apply: false); return; }
+        if (layout == null) { ClearRoomWorld(apply: false); return false; }
         if (roomWorldLayout != layout)
         {
             ClearRoomWorld(apply: false);
             roomWorldLayout = layout;
+            roomWorldSeedDeadline = now + 6000;
             roomWorldUtcOffset = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - now;
             string map = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(layout)))[..16];
             string prefix = WorldRecordPrefix + map + "-" + session.Member.Id.ToString("N");
@@ -86,19 +89,31 @@ internal sealed partial class AaaMirrorRuntime
         if (session.Member.TryReadRelayTime(out double networkClock)) roomWorldClock = (now, networkClock);
         double? relayNow = roomWorldClock is { } known ? known.Relay + (now - known.Local) : null;
         var replica = session.Receiver.View;
-        if (!replica.Revision.HasValue) return;
+        bool followHost = seedFromHost && !roomWorldSeeded && now < roomWorldSeedDeadline;
+        if (!replica.Revision.HasValue) return followHost;
         if (now < nextRoomWorld && followHost == roomWorldFollowingHost)
         {
             PresentWorld(refresh: false);
-            return;
+            return followHost;
         }
         nextRoomWorld = now + 125;
         var records = replica.Project.Where(entry => entry.Key.StartsWith(roomWorldPrefix!, StringComparison.Ordinal)).ToArray();
         var local = editor.ReadLocalRoomWorld();
-        roomHasLocalWeather = local.Weather.HasValue;
-        var localWeather = CaptureLocal(time: false, new(local.Weather is byte id ? id : -1, 0), ref localWeatherProgram, roomWeatherChannel!);
-        var localTime = CaptureLocal(time: true, local.Time is { } stamp ? new(stamp.Second, stamp.Day) : new(-1, 0),
-            ref localTimeProgram, roomTimeChannel!);
+        if (session.Host != null)
+        {
+            var native = editor.ReadNativeRoomWorld();
+            hostAmbientWeather = native.Weather ?? hostAmbientWeather;
+            if (native.Time is { } stamp && (hostAmbientTime == null || stamp.Day != hostAmbientTime.Day))
+            {
+                var clock = new RoomWorldPlayback((long?)relayNow ?? now + roomWorldUtcOffset, 0, 1, 0, false,
+                    [new(0, stamp.Second, stamp.Day, 1440d / 4200d)]) { UsesUtcClock = !relayNow.HasValue };
+                hostAmbientTime = new(stamp.Second, stamp.Day) { Playback = clock };
+            }
+        }
+        var localWeather = CaptureLocal(time: false, new((local.Weather ?? hostAmbientWeather) is byte id ? id : -1, 0),
+            ref localWeatherProgram, roomWeatherChannel!);
+        var localTime = CaptureLocal(time: true, local.Time is { } authoredTime ? new(authoredTime.Second, authoredTime.Day) :
+            hostAmbientTime ?? new(-1, 0), ref localTimeProgram, roomTimeChannel!);
         roomWorldFollowingHost = followHost;
         roomConfirmedWeather = Advance(roomWeatherChannel!, localWeather, data => ReadWorldEdit(data, time: false),
             editor.ReadRoomWorldEdit(time: false));
@@ -117,6 +132,14 @@ internal sealed partial class AaaMirrorRuntime
         }
         roomConfirmedEnvironment = environment;
         PresentWorld(refresh: true);
+        if (followHost)
+        {
+            string prefix = roomWorldPrefix + Guid.Empty.ToString("N");
+            roomWorldSeeded = replica.Project.ContainsKey(prefix + "-w") &&
+                replica.Project.ContainsKey(prefix + "-t") &&
+                roomEnvironmentChannels.All(channel => replica.Project.ContainsKey(prefix + channel.Suffix));
+        }
+        return followHost;
 
         WorldEdit CaptureLocal(bool time, WorldEdit manual, ref (RoomWorldPlaybackSource Source, WorldEdit Edit)? localProgram,
             WorldChannel<WorldEdit> channel)
@@ -142,8 +165,7 @@ internal sealed partial class AaaMirrorRuntime
         {
             var weather = editor.ReadsWorldFromRoomDirector(time: false) ? null : Sample(roomConfirmedWeather, time: false);
             var time = editor.ReadsWorldFromRoomDirector(time: true) ? null : Sample(roomConfirmedTime, time: true);
-            byte? weatherId = weather is { Value: >= 0 } w ? (byte)w.Value :
-                roomHasLocalWeather && !followHost ? null : nativeDutyWeather;
+            byte? weatherId = weather is { Value: >= 0 } w ? (byte)w.Value : null;
             (int Second, int Day)? timeOfDay = time is { Value: >= 0 } t ? (t.Value, t.Day) : null;
             var output = (weatherId, timeOfDay, roomConfirmedEnvironment);
             if (refresh || output != lastRoomWorldOutput)
@@ -176,6 +198,9 @@ internal sealed partial class AaaMirrorRuntime
                     channel.RetryAt = now + 700;
                 }
             }
+            if (session.Host != null && channel.ConfirmedWriteRevision == 0 &&
+                channel.Write == null && channel.Pending == null)
+                channel.Pending = changed;
             if (!Equals(changed, channel.Local) || command != channel.LocalCommand)
             {
                 channel.Local = changed;
@@ -215,7 +240,8 @@ internal sealed partial class AaaMirrorRuntime
                     JsonSerializer.SerializeToElement(body), stop!.Token);
             }
             // Local edits are previewed by the normal world controls while the relay confirms them.
-            return followHost ? confirmed : (anyRemote || confirmed is WorldEdit { Playback: not null }) &&
+            return followHost ? confirmed : (anyRemote ||
+                confirmed is WorldEdit { Playback: not null } && !ReferenceEquals(channel.Local, hostAmbientTime)) &&
                 revision >= channel.ConfirmedWriteRevision && channel.Pending == null && channel.Write == null
                 ? confirmed : null;
         }
@@ -274,11 +300,13 @@ internal sealed partial class AaaMirrorRuntime
         roomWorldLayout = null;
         roomWorldPrefix = null;
         nextRoomWorld = 0;
-        roomWorldFollowingHost = false;
+        roomWorldFollowingHost = roomWorldSeeded = false;
+        roomWorldSeedDeadline = 0;
+        hostAmbientWeather = null;
+        hostAmbientTime = null;
         localTimeProgram = localWeatherProgram = null;
         roomConfirmedWeather = roomConfirmedTime = null;
         roomConfirmedEnvironment = null;
-        roomHasLocalWeather = false;
         roomWorldClock = null;
         lastRoomWorldOutput = default;
         editor.ApplyRoomWorld(null, null, apply);

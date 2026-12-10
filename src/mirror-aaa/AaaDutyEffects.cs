@@ -171,7 +171,7 @@ public sealed partial class AaaMirrorRoomSession
 
     internal static bool FollowsDutyClock(MirrorReplicaView view, Guid role, string? layout) =>
         layout != null && view.Actors.TryGetValue(role, out var actor) && actor.Profile.OwnerId == Guid.Empty &&
-        AaaMirrorActorReceiver.ReadDutyIdentity(actor.Profile.Data) != null &&
+        AaaMirrorActorReceiver.ReadDutyIdentity(actor.Profile.Data) is { Environment: true } &&
         AaaMirrorActorReceiver.MatchesDutyLayout(actor.Profile, layout);
 
     private MirrorMotionBuffer.Sample? ReadDutySceneSample(Guid role) =>

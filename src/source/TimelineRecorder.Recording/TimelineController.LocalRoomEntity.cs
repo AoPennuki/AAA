@@ -15,6 +15,8 @@ public sealed partial class TimelineController
 {
     internal LocalRoomEntityDriver? LocalRoomEntities { get; set; }
     internal bool OwnsNativeRoomEntity(ActorBinding binding) => LocalRoomEntities?.Owns(binding) == true;
+    internal MirrorNativeActorKind ClassifyLocalRoomNpc(ActorBinding binding) =>
+        LocalRoomEntities?.ClassifyStandaloneNpc(binding) ?? MirrorNativeActorKind.None;
     private long lastNativeRoomTarget;
 
     internal void UpdateRoomCarrierName(TimelineActorEntity actor, string receivedName)

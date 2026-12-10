@@ -11,6 +11,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Environment;
 using FFXIVClientStructs.FFXIV.Client.LayoutEngine;
+using TimelineRecorder.Ui;
 using GameFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
 
 namespace TimelineRecorder.Game.Hyperborea;
@@ -80,6 +81,33 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
     internal string Status { get; private set; } = "";
     internal string? EntryBlockReason { get; private set; }
 
+    private const uint InnIntendedUse = 2;
+    private static string InnEntryMessage => UiText.T(
+        "公开版请在旅馆客房内开启自由世界。",
+        "Open Free World from an inn room in the public build.",
+        "公開版の自由世界は宿屋の客室から開始してください。");
+
+    internal static bool AllowsNewVisit(IDataManager data, uint territory)
+    {
+#if AAA_PUBLIC_BUILD
+        return data.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().TryGetRow(territory, out var row) &&
+            row.TerritoryIntendedUse.RowId == InnIntendedUse;
+#else
+        return true;
+#endif
+    }
+
+    internal string? PublicEntryRestriction =>
+        HasVisit || AllowsNewVisit(data, client.TerritoryType) ? null : InnEntryMessage;
+
+    internal bool IsCurrentTerritory(uint territory) => client.TerritoryType == territory;
+
+    private string? CheckNewTravel(bool continuing, bool stayInArea)
+    {
+        if (BlockReason(entering: !continuing && !stayInArea) is { } reason) return reason;
+        return continuing || AllowsNewVisit(data, ReadLayout().GameTerritory) ? null : InnEntryMessage;
+    }
+
     internal void RequestEntryCheck()
     {
         long now = Environment.TickCount64;
@@ -89,8 +117,9 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
         {
             // Surface the HY session prerequisites before the user picks a map: the live
             // connection needs a pinned client build, not a literal network disconnect.
-            var isolationReason = LocalGameTransport.IsDetached() ? null : isolation?.CheckAvailability();
-            EntryBlockReason = isolationReason ?? BlockReason(entering: true) ?? CheckMapEntries();
+            EntryBlockReason = PublicEntryRestriction ??
+                (LocalGameTransport.IsDetached() ? null : isolation?.CheckAvailability()) ??
+                CheckNewTravel(continuing: false, stayInArea: false) ?? CheckMapEntries();
         });
     }
 
@@ -127,7 +156,7 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
 
     internal void QueueReturn() => _ = framework.RunOnFrameworkThread(RequestReturn);
 
-    private void Enter(HyMap map, int stage, Vector3 position)
+    private void Enter(HyMap map, int stage, Vector3 position, bool stayInArea = false)
     {
         bool continuing = travel == Travel.Visiting;
         if (travel != Travel.Idle && !continuing || !ValidPosition(position) ||
@@ -140,8 +169,8 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
 
         try
         {
-            if ((BlockReason(entering: !continuing) ?? CheckMapEntries()) is { } before) { Status = before; return; }
-            if (ReadLayout().GameTerritory == map.Id)
+            if ((CheckNewTravel(continuing, stayInArea) ?? CheckMapEntries()) is { } before) { Status = before; return; }
+            if (!stayInArea && ReadLayout().GameTerritory == map.Id)
             {
                 if (continuing && destination == map) QueuePhase(stage);
                 else Status = "已在此区域。";
@@ -151,10 +180,12 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
             var entry = CaptureOrigin(objects.LocalPlayer!);
             if (!ValidPosition(entry.Position) || !float.IsFinite(entry.Yaw))
             { Status = "等待有效的原地图返场位置。"; return; }
-            if (!prepareScene()) { Status = "等待坐骑、飞行或当前演出结束后加载地图。"; return; }
+            if (!stayInArea && !prepareScene()) { Status = "等待坐骑、飞行或当前演出结束后加载地图。"; return; }
             // Recheck after director cleanup, before retaining addresses and invoking native code.
-            if (BlockReason(entering: !continuing) is { } changed) { Status = changed; return; }
+            if (CheckNewTravel(continuing, stayInArea) is { } changed) { Status = changed; return; }
             if (!IsOriginalPlayer(entry) || current != ReadLayout() ||
+                stayInArea && (current.GameTerritory != map.Id || conditions[ConditionFlag.InCombat] ||
+                    conditions[ConditionFlag.OccupiedInEvent] || conditions[ConditionFlag.Unconscious]) ||
                 continuing && (origin is not { } saved || !IsOriginalPlayer(saved) ||
                     destination is not { } visited || !OwnsLayoutTerritory(current, visited)))
             {
@@ -183,15 +214,21 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
                     }
                 }
             }
-            if (!PrepareStandEventDeparture())
+            if (!stayInArea && !PrepareStandEventDeparture())
             {
                 if (!continuing) isolation?.Release();
                 return;
             }
             origin ??= entry;
             Enabled = true;
-            departure = current;
             destination = map;
+            if (stayInArea)
+            {
+                travel = Travel.Visiting;
+                Status = "已启用当前区域的自由世界移动。";
+                return;
+            }
+            departure = current;
             landing = position;
             phase = requested;
             manualPhaseFilter = 0;
@@ -254,8 +291,7 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
         if (!entering) return null;
 
         var identity = ReadLayout();
-        // Use the upstream DisableInnCheck behavior for AAA. The original layout
-        // must still be identifiable and reloadable by territory on return.
+        // The origin must still be identifiable and reloadable by territory on return.
         if (identity.GameTerritory == 0 || identity.GameTerritory != identity.LayoutTerritory ||
             identity.GameFilter != 0 || identity.ContentCondition != 0)
             return "当前地图布局或副本状态无法确认安全返场。";
@@ -345,6 +381,7 @@ internal sealed unsafe partial class HyWorldRuntime(IFramework framework, IClien
         }
         if (travel == Travel.Visiting)
         {
+            AdvanceRoomArrival();
             AdvanceDutyFilter(map, active, player);
             return;
         }

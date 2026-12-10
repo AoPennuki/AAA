@@ -1,8 +1,7 @@
-# 构建 AAA R40 / Building AAA R40
+# 构建 AAA / Building AAA
 
-使用 Windows、.NET 10 SDK 和与国服 7.58 或 7.59 客户端匹配的 Dalamud API 15 SDK。构建默认读取 `%APPDATA%/XIVLauncherCN/addon/Hooks/dev`。分别构建两个版本时，用 `AAA_DALAMUD_SDK` 指向对应 SDK 目录，为各版本指定独立输出目录。
+使用 Windows、.NET 10 SDK 和国服 7.59 的 Dalamud API 15 SDK。构建默认读取 `%APPDATA%/XIVLauncherCN/addon/Hooks/dev`。
 
-两套 SDK 使用相同源码、UI、默认配置和联机协议。自由世界、地图面板、镜像和骨骼编辑均由同一个发布命令编入。客户端原生调用按对应函数和对象布局验证。
 
 ```powershell
 ./build-r40.ps1 -OutputPath (Join-Path (Get-Location) 'build')
@@ -18,22 +17,27 @@
 
 该选项需要新的输出目录，WSS 证书由操作系统信任库校验。发布构建从项目配置读取正式地址。[当前验收记录](delivery/AAA-FULL-RELEASE-QA.md)
 
-## 3.0.7.5 release builds
+## 3.0.8.2 release builds
 
-The manual asset contains the verified `AAA.dll` from the release source snapshot. The subscription asset uses the same source and SDK with the existing `TimelineRecorder` assembly identity. Both include the default room code in `default-room-code.txt`.
+Build both installation layouts with the CN 7.59 Dalamud API 15 SDK. The files use the same source, public relay and default room code.
 
 ~~~powershell
+$env:AAA_DALAMUD_SDK = Join-Path $env:APPDATA 'XIVLauncherCN/addon/Hooks/dev'
 $roomCode = (Get-Content -Raw ./default-room-code.txt).Trim()
-./build-r40.ps1 -OutputPath ./artifacts/manual -QaDefaultRoomCode $roomCode
-$codeFile = (Resolve-Path ./default-room-code.txt).Path
-$relayFile = (Resolve-Path ./relay-endpoint.txt).Path
-dotnet build src/source/TimelineRecorder.csproj -c Release -m:1 -o ./artifacts/dalamud -p:AaaRootDll=false "-p:AaaDefaultRoomCodeFile=$codeFile" "-p:MirrorRelayConfig=$relayFile"
+./build-r40.ps1 -OutputPath ./artifacts/manual-3.0.8.2 -QaDefaultRoomCode $roomCode
+$env:AaaDefaultRoomCodeFile = (Resolve-Path ./default-room-code.txt).Path
+try {
+    ./build-r40.ps1 -OutputPath ./artifacts/dalamud-3.0.8.2 -DalamudInstall
+}
+finally {
+    Remove-Item Env:AaaDefaultRoomCodeFile
+}
 ~~~
 
-For the subscription ZIP, include `runtime-input/datachannel.dll` and the same notices and licence files as the manual package.
+The build script copies the native dependency and third-party notices into both layouts. Package each output directory's contents at the ZIP root.
 
 公开版和上一版采用相同的资源处理。Legacy 纹身用通用图标，历史模型名、骨骼名和补充 VFX 路径表不随包分发。可选模型名称表和骨骼名称表可以放入 AAA 插件配置目录，默认在 `%APPDATA%/XIVLauncherCN/pluginConfigs/TimelineRecorder`。VFX 选择器使用 Brio 现有受支持的路径索引和当前客户端资源。
 
-Use Windows, .NET 10 and the Dalamud API 15 SDK that matches the CN 7.58 or 7.59 client. Set `AAA_DALAMUD_SDK` and give each build its own output directory. The resulting `build/AAA.dll` is the plugin entry. Keep the manifest, dependencies and resources with it.
+Use Windows, .NET 10 and the Dalamud API 15 SDK for the CN 7.59 client. Set `AAA_DALAMUD_SDK` and give each installation layout its own output directory. The resulting `build/AAA.dll` is the plugin entry. Keep the manifest, dependencies and resources with it.
 
 

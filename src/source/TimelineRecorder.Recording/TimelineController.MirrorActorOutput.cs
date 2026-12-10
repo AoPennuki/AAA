@@ -22,9 +22,6 @@ public sealed partial class TimelineController
     internal bool IsMirrorActorPinned(TimelineActorEntity actor) =>
         mirrorTargetReservations.TryGetValue(actor, out var mirror) && mirror.BindingIsCurrent;
 
-    internal bool HasActiveMirrorGazeEditor(TimelineActorEntity actor) =>
-        activeMirrorOutputs.TryGetValue(actor, out var output) && output.BindingIsCurrent && IsActorTrackEnabled(actor.Id, "gaze");
-
     private bool IsMirrorBindingReserved(ActorBinding? binding) => binding != null &&
         mirrorTargetReservations.Any(pair => SameSceneBinding(pair.Key.Binding, binding) && pair.Value.BindingIsCurrent);
 
@@ -280,7 +277,7 @@ public sealed partial class TimelineController
         internal bool TryApplyState(ActorRootKeyframe root, IReadOnlyList<ActorAnimationKeyframe> clips,
             bool visible, IReadOnlyList<ActorParameterKeyframe> values, ActorWeaponVisibility? weapons,
             NativeEyeKeyframe? eyeFrame, IReadOnlyList<ActorGazeKeyframe> gaze, IReadOnlyList<ActorAnimationPhase>? phases,
-            long frameSequence, bool allowPartial, ActorMountFrame? mount = null)
+            long frameSequence, bool allowPartial, ActorMountFrame? mount = null, long? detectedAnimationAt = null, TimelineStance? stance = null)
         {
             if (!IsModelReady()) return false;
             if (ReadRemoteModelRevision() is { } model && appliedRemoteModel != model)
@@ -290,8 +287,24 @@ public sealed partial class TimelineController
             }
             if (!ApplyRootFrame(root, frameSequence)) return false;
             bool holdBase = WaitForMount(mount);
-            bool ready = ApplyAnimationState(clips, phases, holdBase);
-            if (ready && !holdBase) RefreshAnimationPhases(phases);
+            ApplyTimelineStance(stance);
+            bool ready = true;
+            if (detectedAnimationAt is { } at)
+            {
+                if (detectedAnimationFrame == null)
+                {
+                    pendingNativeAnimation.Clear();
+                    nativePresentationUntil.Clear();
+                }
+                detectedAnimationFrame = new(at, clips, phases ?? [], holdBase);
+                phaseAlignments.Clear();
+            }
+            else
+            {
+                ResetDetectedAnimation();
+                ready = ApplyAnimationState(clips, phases, holdBase);
+                if (ready && !holdBase) RefreshAnimationPhases(phases);
+            }
             ready &= ApplyParameters(values);
             ready &= ApplyVisibility(visible, weapons);
             ready &= ApplyGaze(gaze);
@@ -299,6 +312,27 @@ public sealed partial class TimelineController
             // frame, including its separate action and VFX events.
             ready &= ApplyEyes(eyeFrame);
             return allowPartial || (!holdBase && ready);
+        }
+
+        private TimelineStance? previousStance, appliedStance;
+        private bool refreshStanceBase;
+
+        private void ApplyTimelineStance(TimelineStance? stance)
+        {
+            var driver = editor.actorAnimationDriver;
+            if (stance is not { } desired)
+            {
+                if (previousStance is { } original && driver.ReadTimelineStance(binding) == appliedStance)
+                    driver.TryApplyTimelineStance(binding, original);
+                previousStance = appliedStance = null;
+                refreshStanceBase = false;
+                return;
+            }
+            if (appliedStance == desired && driver.ReadTimelineStance(binding) == desired) return;
+            if (driver.ReadTimelineStance(binding) is not { } current || !driver.TryApplyTimelineStance(binding, desired)) return;
+            previousStance ??= current;
+            refreshStanceBase |= appliedStance.HasValue && appliedStance != desired;
+            appliedStance = desired;
         }
 
         private void RefreshRemoteRenderedState()
@@ -480,7 +514,11 @@ public sealed partial class TimelineController
             return true;
         }
 
-        internal void DiscardNativeSnapshotFallbacks() => pendingNativeAnimation.RemoveAll(pulse => pulse.SnapshotFallback);
+        internal void DiscardNativeSnapshotFallbacks()
+        {
+            pendingNativeAnimation.RemoveAll(pulse => pulse.SnapshotFallback);
+            detectedAnimationEvents.Clear();
+        }
 
         private void AdvanceNativeAnimationPulses()
         {
@@ -512,7 +550,58 @@ public sealed partial class TimelineController
             }
         }
 
-        private bool ApplyAnimationState(IReadOnlyList<ActorAnimationKeyframe> clips, IReadOnlyList<ActorAnimationPhase>? phases, bool holdBase)
+        private sealed record DetectedAnimationFrame(long At, IReadOnlyList<ActorAnimationKeyframe> Clips,
+            IReadOnlyList<ActorAnimationPhase> Phases, bool HoldBase);
+        private DetectedAnimationFrame? detectedAnimationFrame;
+        private readonly Dictionary<uint, NativeAnimationObservations.Detection> detectedAnimationEvents = [];
+
+        internal void QueueDetectedAnimation(NativeAnimationObservations.Detection detection)
+        {
+            if (detection.Clip.ActionTimelineId != 0 && !hasAnimation(detection.Clip.ActionTimelineId)) return;
+            uint slot = detection.Clip.Slot;
+            if (!detectedAnimationEvents.TryGetValue(slot, out var queued) || detection.At > queued.At)
+                detectedAnimationEvents[slot] = detection;
+        }
+
+        internal void ResetDetectedAnimation()
+        {
+            detectedAnimationFrame = null;
+            detectedAnimationEvents.Clear();
+        }
+
+        private void AdvanceDetectedAnimation()
+        {
+            if (detectedAnimationFrame is not { } frame || !IsModelReady()) return;
+            IReadOnlyList<ActorAnimationKeyframe> clips = frame.Clips;
+            IReadOnlyList<ActorAnimationPhase> phases = frame.Phases;
+            if (detectedAnimationEvents.Count != 0)
+            {
+                var active = clips.ToDictionary(clip => (clip.Slot, clip.Blend));
+                var timing = phases.ToDictionary(phase => (phase.Slot, phase.Blend));
+                foreach (var (slot, change) in detectedAnimationEvents)
+                {
+                    var lane = (slot, false);
+                    if (frame.At >= change.At)
+                    {
+                        // The current capture supersedes a mismatched event that arrived in a burst.
+                        detectedAnimationEvents.Remove(slot);
+                        continue;
+                    }
+                    active[lane] = change.Clip;
+                    if (change.Once)
+                        timing[lane] = new(slot, change.Clip.ActionTimelineId, 0, false) { NativeStartedAtMs = change.At };
+                    else timing.Remove(lane);
+                }
+                clips = active.Values.ToArray();
+                phases = timing.Values.ToArray();
+            }
+            ApplyAnimationState(clips, phases, frame.HoldBase, detected: true);
+            if (editor.ReadRoomActorFrame(actor) is { } state && !ReferenceEquals(state.Animation, clips))
+                editor.SetRoomActorFrame(actor, state with { Animation = clips, AnimationPhases = phases });
+        }
+
+        private bool ApplyAnimationState(IReadOnlyList<ActorAnimationKeyframe> clips, IReadOnlyList<ActorAnimationPhase>? phases,
+            bool holdBase, bool detected = false)
         {
             var next = clips.Where(clip => clip.ActionTimelineId == 0 || hasAnimation(clip.ActionTimelineId))
                 .ToDictionary(clip => (clip.Slot, clip.Blend));
@@ -530,13 +619,16 @@ public sealed partial class TimelineController
                 bool newOccurrence = nativeStartedAt is { } started &&
                     (!nativeOccurrences.TryGetValue(clip.Slot, out var previous) || previous != (clip.ActionTimelineId, started));
                 bool restoreNativeAction = IsRemoteCarrier && old == null && nativeStartedAt.HasValue;
+                bool stanceChanged = refreshStanceBase && key == (0u, false) && !nativeStartedAt.HasValue &&
+                    clip.ActionTimelineId != 0 && !animationEvents.ContainsKey(key);
                 bool applied = ApplyAnimation(clip, once: clip.ActionTimelineId == 0 || newOccurrence || restoreNativeAction,
-                    force: newOccurrence, sourceTimeMs: nativeStartedAt);
+                    force: newOccurrence || stanceChanged, sourceTimeMs: nativeStartedAt);
+                if (applied && stanceChanged) refreshStanceBase = false;
                 if (applied && newOccurrence) nativeOccurrences[clip.Slot] = (clip.ActionTimelineId, nativeStartedAt!.Value);
                 if (applied && (changedAction || newOccurrence))
                 {
                     if (old != null) animationEvents.Remove(key);
-                    if (clip.ActionTimelineId != 0) phaseAlignments[key] = new(Stopwatch.GetTimestamp());
+                    if (clip.ActionTimelineId != 0 && !detected) phaseAlignments[key] = new(Stopwatch.GetTimestamp());
                 }
                 ready &= applied;
             }
@@ -545,6 +637,7 @@ public sealed partial class TimelineController
 
         internal void ResetNativeOccurrences()
         {
+            ResetDetectedAnimation();
             nativeOccurrences.Clear();
             pendingNativeAnimation.Clear();
             nativePresentationUntil.Clear();
@@ -576,7 +669,8 @@ public sealed partial class TimelineController
 
         public void AdvanceAnimationPhases()
         {
-            AdvanceNativeAnimationPulses();
+            if (detectedAnimationFrame != null) AdvanceDetectedAnimation();
+            else AdvanceNativeAnimationPulses();
             if (phaseAlignments.Count == 0 || !IsModelReady()) return;
             long now = Stopwatch.GetTimestamp();
             foreach (var (key, alignment) in phaseAlignments.ToArray())
@@ -603,6 +697,7 @@ public sealed partial class TimelineController
             if (!clip.Blend)
             {
                 nativePresentationUntil.Remove(clip.Slot);
+                detectedAnimationEvents.Remove(clip.Slot);
                 pendingNativeAnimation.RemoveAll(pulse => pulse.Clip.Slot == clip.Slot);
             }
             phaseAlignments.Remove(key);
@@ -819,6 +914,7 @@ public sealed partial class TimelineController
             lastEyes = null;
             if (OwnsBinding && !transferToEditor)
             {
+                if (previousStance != null) ApplyTimelineStance(null);
                 if (previousMount is { } originalMount)
                     TryApplyMount(originalMount);
                 if (vfxApplied) editor.actorVfxDriver.ReleaseMirrorEvents(binding);
@@ -845,6 +941,8 @@ public sealed partial class TimelineController
             appearanceApplied = rootApplied = animationApplied = gazeApplied = vfxApplied = false;
             appliedWeapons = originalWeapons = null;
             appliedMount = previousMount = null;
+            previousStance = appliedStance = null;
+            refreshStanceBase = false;
             waitingForMount = null;
             nextMountAttempt = 0;
             appliedVisible = null;

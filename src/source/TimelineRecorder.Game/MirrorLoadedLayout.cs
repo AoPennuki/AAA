@@ -57,10 +57,10 @@ internal readonly record struct MirrorDutyLayout(uint Territory, ushort Content)
     private bool HasValidContent(uint content) => content == 0 || content == Content;
 }
 
-internal readonly record struct RoomAreaOffer(Guid Room, Guid HostRole, uint Territory, uint ResourceCrc, Vector3? Position)
+internal readonly record struct RoomAreaOffer(Guid Room, Guid Role, uint Territory, uint ResourceCrc, Vector3? Position)
 {
     internal string? Layout { get; init; }
-    internal bool SameArea(RoomAreaOffer other) => Room == other.Room && HostRole == other.HostRole &&
+    internal bool SameArea(RoomAreaOffer other) => Room == other.Room && Role == other.Role &&
         Territory == other.Territory && ResourceCrc == other.ResourceCrc;
     internal string? MatchLoadedLayout(string? loadedLayout)
     {
@@ -74,7 +74,7 @@ internal readonly record struct RoomAreaOffer(Guid Room, Guid HostRole, uint Ter
     }
 
     internal bool MatchesDuty(RoomDutyOffer duty) =>
-        Room == duty.Room && HostRole == duty.HostRole && Territory == duty.Territory &&
+        Room == duty.Room && Role == duty.HostRole && Territory == duty.Territory &&
         duty.MatchesResource(ResourceCrc, duty.Content);
 }
 

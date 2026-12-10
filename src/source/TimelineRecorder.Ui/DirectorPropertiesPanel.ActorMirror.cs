@@ -48,6 +48,7 @@ internal sealed partial class DirectorPropertiesPanel
         if (window.RelayMirror is not { } relay ||
             !UiLayout.Header(UiText.T("联机", "Multiplayer"), initialOpen: false)) return;
         DrawMultiplayerControls(relay, selected);
+        DrawReceivedActor(selected);
     }
 
     private bool multiplayerWindowOpen;
@@ -84,6 +85,7 @@ internal sealed partial class DirectorPropertiesPanel
             ImGui.BeginDisabled(window.ActorMirror?.NeedsLayout == true);
             DrawRelayRoom(relay, relay.Snapshot, compact: true);
             ImGui.EndDisabled();
+            DrawReceivedActor(controller.SelectedActorWorkspaceEntry);
             window.HyWorld?.DrawEmbedded();
         }
         ImGui.End();
@@ -200,6 +202,7 @@ internal sealed partial class DirectorPropertiesPanel
                     else ImGui.TextDisabled(UiText.T("已复制", "Copied", "コピーしました"));
                 }
             }
+            window.HyWorld?.DrawRoomTravel(relay, room, compact);
             if (!compact) DrawSharedRoomContent(relay, room);
         }
         if (!room.HasRoom && room.Busy && ImGui.SmallButton(UiText.T("取消连接", "Cancel Connection", "接続をキャンセル") + "###aaa_relay_cancel"))
@@ -230,6 +233,14 @@ internal sealed partial class DirectorPropertiesPanel
             bool peer = owner != null && relay.IsPeerPlayer(role.Id, owner.Id);
             string name = owner != null && (peer || role.Id == room.PlayerRole) ? relay.MemberDisplayName(owner) : role.Name;
             ImGui.TextUnformatted(name);
+            if (window.HyWorld is { } world &&
+                room.ActorAreas?.FirstOrDefault(area => area.Role == role.Id) is { Role: var id } area && id != Guid.Empty)
+            {
+                ImGui.SameLine();
+                ImGui.PushID(id.ToString("N"));
+                world.DrawRoomActorTravel(relay, area);
+                ImGui.PopID();
+            }
         }
         foreach (var entry in room.LocalActors ?? [])
         {

@@ -14,6 +14,44 @@ public sealed class AnimationTimingIndex(GameDataProvider data)
 {
     private readonly object gate=new();
     private Dictionary<string,bool>? motionLoops;
+    private Dictionary<(uint Slot, string Key), (ushort Id, bool ResidentDefault)>? timelineKeys;
+
+    internal ushort FindObservedTimeline(uint slot, string key, int modelId, ushort known)
+    {
+        const string actionRoot = "chara/action/";
+        if (key.StartsWith(actionRoot, StringComparison.Ordinal)) key = key[actionRoot.Length..];
+        if (key.EndsWith(".tmb", StringComparison.Ordinal)) key = key[..^4];
+        if (key.Length == 0) return 0;
+        string? modelCode = modelId > 0 && data.GetExcelSheet<ModelChara>().TryGetRow((uint)modelId, out var model)
+            ? model.Type switch { 2 => $"d{model.Model:0000}", 3 => $"m{model.Model:0000}", _ => null } : null;
+        if (known != 0 && data.ActionTimelines.TryGetRow(known, out var row) && row.Slot == slot)
+        {
+            string declared = row.Key.ToString();
+            if (declared == key || modelCode != null && declared.Replace("[SKL_ID]", modelCode, StringComparison.Ordinal) == key)
+                return known;
+        }
+        lock (gate)
+        {
+            if (timelineKeys == null)
+            {
+                timelineKeys = new();
+                foreach (var entry in data.ActionTimelines)
+                {
+                    string name = entry.Key.ToString();
+                    if (entry.RowId is 0 or > ushort.MaxValue || name.Length == 0) continue;
+                    var indexed = ((uint)entry.Slot, name);
+                    bool residentDefault = entry.Slot == 0 && entry.ResidentPap == 2 && entry.Stance == 0;
+                    if (!timelineKeys.TryGetValue(indexed, out var previous) || residentDefault && !previous.ResidentDefault)
+                        timelineKeys[indexed] = ((ushort)entry.RowId, residentDefault);
+                    else if (residentDefault == previous.ResidentDefault)
+                        timelineKeys[indexed] = (0, residentDefault);
+                }
+            }
+            if (timelineKeys.TryGetValue((slot, key), out var match)) return match.Id;
+            return modelCode != null ? timelineKeys.GetValueOrDefault((slot,
+                key.Replace("/" + modelCode + "/", "/[SKL_ID]/", StringComparison.Ordinal))).Id : (ushort)0;
+        }
+    }
     private readonly Dictionary<(ushort Id,int Model,ushort Human),AnimationClipTiming?> cache=new();
     private readonly Queue<(ushort,int,ushort)> order=new();
     public AnimationClipTiming? Get(ushort id,int modelId=0,ushort humanCode=101)

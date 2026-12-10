@@ -12,11 +12,19 @@ public sealed unsafe partial class BrioActorAppearanceDriver
         public bool Original,Last,Visible;
     }
     private readonly Dictionary<string,VisibilityOwner> visibility=new();
-    public bool IsModelAvailable(ActorBinding binding)
+    public bool IsModelAvailable(ActorBinding binding) => ReadReadyModel(binding).HasValue;
+
+    public ActorModelReadback? ReadReadyModel(ActorBinding binding)
     {
+        if (IsRedrawing(binding)) return null;
         var actor = Resolve(binding);
-        return actor != null && actor->GameObject.DrawObject != null;
+        if (actor == null) return null;
+        var renderer = actor->GameObject.DrawObject;
+        int modelId = actor->ModelContainer.ModelCharaId;
+        return renderer != null && renderer->LoadState == 3 && modelId >= 0
+            ? new(modelId, (nint)renderer) : null;
     }
+
     public bool TrySetVisible(ActorBinding binding,bool visible)
     {
         UpdateScene();var native=Resolve(binding);if(native==null)return false;

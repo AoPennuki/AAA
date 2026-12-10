@@ -4,6 +4,8 @@
     <AssemblyName Condition="'$(AaaRootDll)' == 'true'">AAA</AssemblyName>
     <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
     <TargetFramework>net10.0-windows7.0</TargetFramework>
+    <AaaPublicBuild Condition="'$(AaaPublicBuild)' == ''">true</AaaPublicBuild>
+    <DefineConstants Condition="'$(AaaPublicBuild)' == 'true'">$(DefineConstants);AAA_PUBLIC_BUILD</DefineConstants>
   </PropertyGroup>
   <PropertyGroup>
     <LangVersion>14.0</LangVersion>

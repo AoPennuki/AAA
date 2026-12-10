@@ -39,6 +39,7 @@ internal sealed unsafe partial class LocalRoomEntityDriver(IClientState client, 
         internal bool ModelNeedsRebind;
         internal long ModelRevision;
         internal bool NpcNameplate;
+        internal MirrorNativeActorKind StandaloneNpcKind;
         internal string? RemoteName;
         internal long RegistrationDeadline;
         internal readonly RemoteNameplateState Nameplate = new();
@@ -202,6 +203,8 @@ internal sealed unsafe partial class LocalRoomEntityDriver(IClientState client, 
     private Entry? Find(ActorBinding binding) => FindTracked(binding) is { } entry && Current(entry) ? entry : null;
 
     internal bool Owns(ActorBinding binding) => Find(binding) != null;
+    internal MirrorNativeActorKind ClassifyStandaloneNpc(ActorBinding binding) =>
+        Stable ? Find(binding)?.StandaloneNpcKind ?? MirrorNativeActorKind.None : MirrorNativeActorKind.None;
     internal bool OwnsRemotePresentation(ActorBinding binding) => Find(binding)?.RemotePresentation == true;
     internal ICharacter? ResolveAppearanceCarrier(ActorBinding binding) =>
         Find(binding) is { } entry && (!entry.RemotePresentation || HasRemoteRegistration(entry))

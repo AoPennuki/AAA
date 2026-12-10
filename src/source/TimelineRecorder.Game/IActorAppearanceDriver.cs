@@ -3,9 +3,11 @@ using Brio.Game.Actor.Appearance;
 using TimelineRecorder.Timeline;
 namespace TimelineRecorder.Game;
 public readonly record struct ActorWeaponVisibility(bool MainHidden,bool OffHidden,bool PropHidden,bool GlobalHidden);
+public readonly record struct ActorModelReadback(int Id, nint Renderer);
 public interface IActorAppearanceDriver : IDisposable
 {
 	bool IsModelAvailable(ActorBinding binding) => true;
+    ActorModelReadback? ReadReadyModel(ActorBinding binding) => null;
 	string Status {get;}
 	bool TrySetVisible(ActorBinding binding,bool visible)=>false;
 	bool TrySetWeaponsVisible(ActorBinding binding,bool? main,bool? off)=>false;

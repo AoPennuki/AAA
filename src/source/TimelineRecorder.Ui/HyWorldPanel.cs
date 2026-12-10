@@ -4,11 +4,14 @@ using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin.Services;
+using TimelineRecorder.Game;
 using TimelineRecorder.Game.Hyperborea;
+using TimelineRecorder.Mirror;
 
 namespace TimelineRecorder.Ui;
 
-internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMounts mounts, ITextureProvider textures)
+internal sealed partial class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMounts mounts,
+    ITextureProvider textures, HyCarpet carpet, IGameGui gameGui)
 {
     private bool show;
     private bool openDocked;
@@ -21,9 +24,64 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
     private string? indexedMountSearch;
     private HyMountOption[] mountMatches = [];
     private HyMountOption? selectedMount;
+    private Guid? travelRole;
 
     internal void Toggle() => show = !show;
     internal void HideFloating() => show = false;
+
+    internal void DrawRoomTravel(AaaMirrorRuntime relay, AaaMirrorRuntime.View room, bool compact)
+    {
+        if (room.AreaOffer is { } area && runtime.Catalog.Find(area.Territory) is { IsHousing: false } && !runtime.Busy)
+        {
+            ImGui.BeginDisabled(!runtime.IsCurrentTerritory(area.Territory) && runtime.PublicEntryRestriction != null);
+            if (ImGui.SmallButton(UiText.T("前往房主区域", "Visit Host Area", "ホストのエリアに移動") + "###aaa_room_visit"))
+                runtime.QueueRoomArea(area, relay.ReadRoomAreaOffer);
+            ImGui.EndDisabled();
+        }
+
+        if (compact && room.ActorAreas is { Length: > 0 } available)
+        {
+            var destinations = available.Where(HasRoomActorPosition).ToArray();
+            if (destinations.Length != 0)
+            {
+                var selected = destinations.FirstOrDefault(actor => actor.Role == travelRole, destinations[0]);
+                string Name(Guid role) => room.Roster.Roles.FirstOrDefault(entry => entry.Id == role)?.Name ?? "";
+                ImGui.SetNextItemWidth(-1);
+                if (ImGui.BeginCombo("##aaa_room_travel_actor", Name(selected.Role)))
+                {
+                    foreach (var actor in destinations)
+                    {
+                        ImGui.PushID(actor.Role.ToString("N"));
+                        if (ImGui.Selectable(Name(actor.Role), actor.Role == selected.Role))
+                        {
+                            travelRole = actor.Role;
+                            selected = actor;
+                        }
+                        ImGui.PopID();
+                    }
+                    ImGui.EndCombo();
+                }
+                DrawRoomActorTravel(relay, selected);
+            }
+        }
+
+        if (runtime.HasVisit && !runtime.Busy && ImGui.SmallButton(UiText.T("恢复原生地图", "Return to Original Area",
+            "元のエリアに戻る") + "###aaa_room_return")) runtime.QueueReturn();
+        if (runtime.RoomAreaEntryError is { } error) ImGui.TextWrapped(error);
+    }
+
+    private bool HasRoomActorPosition(RoomAreaOffer offer) =>
+        offer.Position is { } point && HyWorldRuntime.ValidPosition(point) &&
+        runtime.Catalog.Find(offer.Territory) is { IsHousing: false };
+
+    internal void DrawRoomActorTravel(AaaMirrorRuntime relay, RoomAreaOffer area)
+    {
+        ImGui.BeginDisabled(runtime.Busy || !HasRoomActorPosition(area) || runtime.PublicEntryRestriction != null);
+        if (ImGui.SmallButton(UiText.T("前往角色位置", "Go to Actor", "キャラクターの位置に移動") +
+            "###aaa_room_go_to_actor"))
+            runtime.QueueRoomArea(area, () => relay.ReadRoomActorArea(area.Role), goToActor: true);
+        ImGui.EndDisabled();
+    }
 
     internal void DrawEmbedded()
     {
@@ -61,6 +119,11 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
 
     private void DrawTabs(bool compact, bool embedded = false)
     {
+        if (runtime.PublicEntryRestriction is { } restriction)
+        {
+            ImGui.TextWrapped(restriction);
+            return;
+        }
         if (!ImGui.BeginTabBar("##hy_world_pages")) return;
         if (ImGui.BeginTabItem("地图")) { DrawContents(compact, embedded); ImGui.EndTabItem(); }
         if (ImGui.BeginTabItem("自由行动")) { DrawMotion(); ImGui.EndTabItem(); }
@@ -114,6 +177,7 @@ internal sealed class HyWorldPanel(HyWorldRuntime runtime, HyMotion motion, HyMo
         ImGui.EndDisabled();
         if (ImGui.Button("恢复默认移动")) motion.QueueReset();
         ImGui.EndDisabled();
+        DrawCarpetControls();
     }
 
     private void DrawFlightCheckbox(string label)
