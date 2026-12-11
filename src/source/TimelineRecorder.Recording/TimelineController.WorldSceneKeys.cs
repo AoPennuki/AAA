@@ -9,7 +9,7 @@ namespace TimelineRecorder.Recording;
 
 public sealed partial class TimelineController
 {
-    private sealed record SceneKeyHistory(string Id, SceneObjectFrame[] Frames, SceneObjectCue[] Cues,
+    private sealed record SceneKeyHistory(string Id, SceneObjectFrame Initial, SceneObjectFrame[] Frames, SceneObjectCue[] Cues,
         Dictionary<string, List<SceneObjectFrame>>? PartTracks, long? SelectionVersion, string? SelectedFrame, string? SelectedCue);
 
 
@@ -55,7 +55,7 @@ public sealed partial class TimelineController
     private SceneKeyHistory CaptureSceneKeys(SceneObjectEntry entry)
     {
         bool selected = entry.Id == SelectedSceneObjectId;
-        return new(entry.Id, entry.Keys.Select(frame => frame.Clone()).ToArray(), entry.Cues.Select(cue => cue.Clone()).ToArray(),
+        return new(entry.Id, entry.Initial.Clone(), entry.Keys.Select(frame => frame.Clone()).ToArray(), entry.Cues.Select(cue => cue.Clone()).ToArray(),
             entry.ClonePartTracks(), selected ? sceneSelectionVersion : null,
             selected ? selectedSceneTransformKeyId : null, selected ? SelectedSceneCueId : null);
     }
@@ -66,6 +66,7 @@ public sealed partial class TimelineController
         foreach (var item in saved)
         {
             if (sceneObjects.Find(entry => entry.Id == item.Id) is not { } entry) continue;
+            entry.Initial = item.Initial.Clone();
             entry.Keys = item.Frames.Select(frame => frame.Clone()).ToList();
             entry.Cues = item.Cues.Select(cue => cue.Clone()).ToList();
             entry.PartTracks = item.PartTracks?.ToDictionary(pair => pair.Key,

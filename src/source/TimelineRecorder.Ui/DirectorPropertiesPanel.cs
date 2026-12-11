@@ -1452,7 +1452,7 @@ internal sealed partial class DirectorPropertiesPanel(TimelineController control
                 controller.ResetCameraDofToCurrentDefaults();
             if (!compact) ImGui.SameLine();
             if (window.Button(UiText.T("读取当前景深", "Read Current DoF"), controller.IsGposeDofAvailable))
-                controller.ReadCurrentCameraDofToManual();
+                controller.ReadCurrentCameraDofToManual(refresh: true);
             if (!compact) ImGui.SameLine();
 			if (ImGui.Button(UiText.T("覆盖当前时间", "Overwrite at Current Time")))
 			{

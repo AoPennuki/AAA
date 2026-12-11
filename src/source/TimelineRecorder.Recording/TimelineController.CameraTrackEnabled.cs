@@ -13,11 +13,15 @@ public sealed partial class TimelineController
         track=CameraLane(track);if(track is not ("camera" or "lens" or "dof"))return;
         CameraTimeline.DisabledTracks??=new();
         if(enabled)CameraTimeline.DisabledTracks.Remove(track);else CameraTimeline.DisabledTracks.Add(track);
-        if(!enabled&&track=="dof")cameraDofDriver.SuspendPlayback();
+        if (!enabled && track == "dof")
+        {
+            dofPreviewActive = false;
+            cameraDofDriver.SuspendPlayback();
+        }
         if (!enabled && (track is "camera" or "lens") && CameraTransportActive && !HasEnabledCameraPlayback &&
             (cameraPlaybackOwnsOutput || directorOwnsCamera || workspaceOwnsCamera || rootPlaybackOwnsCamera))
             FinishCameraOutput(restoreFree: false);
-        if (!enabled || cameraDriver.IsFreeCameraEnabled ||
+        if (!enabled || (track != "dof" && cameraDriver.IsFreeCameraEnabled) ||
             CurrentCameraTransportPosition(depthOnly: track == "dof") is not { } playback) return;
         if (track == "dof") ApplyCameraDofAtTime(playback.Time);
         else ApplyCameraAtTime(playback.Time, playback.RootTime);

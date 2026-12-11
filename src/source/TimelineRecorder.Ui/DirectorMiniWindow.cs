@@ -195,14 +195,15 @@ internal sealed partial class DirectorMiniWindow(TimelineController controller, 
             controller.SetDirectorCurrentTime(Math.Clamp((ImGui.GetIO().MousePos.X-scrubMin.X)/scrubSize.X*num,0,num),evaluate:true);
         if(ImGui.IsItemHovered())ImGui.SetTooltip($"{controller.DirectorCurrentTime:0.000}s");
         float rowHeight=ImGui.GetTextLineHeight()+2*ImGuiHelpers.GlobalScale;
-        float canvasHeight=rowHeight*4+2;
+        var tracks = GetMiniTracks(rowHeight);
+        float canvasHeight = rowHeight * (tracks.Length + 1) + 2;
         minimumContentHeight=ImGui.GetCursorPosY()+canvasHeight+ImGui.GetStyle().ScrollbarSize+ImGui.GetStyle().WindowPadding.Y+ImGui.GetStyle().ItemSpacing.Y;
 		if (!ImGui.BeginChild("mini_director_timeline_scroll", new Vector2(0f, ImGui.GetContentRegionAvail().Y), border: false, ImGuiWindowFlags.HorizontalScrollbar))
 		{
 			ImGui.EndChild();
 			return;
 		}
-		float labelWidth = Math.Max(ImGui.CalcTextSize(UiText.T("角色动作", "Actor Actions", "キャラクターのアクション")).X, ImGui.CalcTextSize(UiText.T("根位移", "Root Motion", "ルート移動")).X) + ImGui.GetStyle().FramePadding.X * 3;
+		float labelWidth = tracks.Max(track => ImGui.CalcTextSize(track.Label).X) + ImGui.GetStyle().FramePadding.X * 3;
 		float x = Math.Max(ImGui.GetContentRegionAvail().X, labelWidth + num * ImGui.GetFontSize() * 3.5f);
 		ImGui.InvisibleButton(size: new Vector2(x, canvasHeight), strId: "mini_director_timeline");
 		Vector2 itemRectMin = ImGui.GetItemRectMin();
@@ -229,7 +230,6 @@ internal sealed partial class DirectorMiniWindow(TimelineController controller, 
 			text.AppendLiteral("s");
 			windowDrawList.AddText(pos, colorU3, text);
 		}
-        var tracks = GetMiniTracks(rowHeight);
         var hoveredKey = HandleMiniTimeline(tracks, itemRectMin, num2, num4, rowHeight, num);
         foreach (var track in tracks)
         {

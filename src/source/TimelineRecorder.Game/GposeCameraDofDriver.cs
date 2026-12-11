@@ -132,8 +132,9 @@ public sealed unsafe class GposeCameraDofDriver : ICameraDofDriver
 
 	private static bool SameSourceValue(float a, float b) => a.Equals(b) || (float.IsFinite(a) && float.IsFinite(b) && Near(a,b));
 	private static bool SameSource(SourceState a, SourceState b) =>
-		SameSourceValue(a.FNumber,b.FNumber) && SameSourceValue(a.FocusOverride,b.FocusOverride) && SameSourceValue(a.EffectMask,b.EffectMask)
-		&& a.Updated == b.Updated && a.Manual == b.Manual && a.Active == b.Active;
+		SameSourceValue(a.FNumber, b.FNumber) && SameSourceValue(a.EffectMask, b.EffectMask) &&
+		a.Manual == b.Manual && a.Active == b.Active &&
+		(a.Manual == 0 || SameSourceValue(a.FocusOverride, b.FocusOverride));
 
 	private bool TryGetNative(out PostEffectManager* manager, out GraphicsConfig* graphics)
 	{
@@ -186,6 +187,10 @@ public sealed unsafe class GposeCameraDofDriver : ICameraDofDriver
 	private void Observe(PostEffectManager* manager, GraphicsConfig* graphics)
 	{
 		if (!captured || yielded) return;
+		// The environment copies fresh values into this render buffer every frame.
+		// Once the hook owns output, that copy is not an external edit. The hook
+		// separately reads the GPose source and detects edits to its controls.
+		if (environmentHook != null) return;
 		NativeState current = Read(manager);
 		// Automatic focus changes every frame. It is game-owned unless the take
 		// explicitly selected manual focus or focus-distance override.

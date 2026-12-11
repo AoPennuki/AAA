@@ -827,6 +827,7 @@ public sealed partial class TimelineController
                 uint mask = GazeChannelMask(channel.Channel);
                 if ((localGazeChannels & mask) != 0) continue;
                 ApplyManualChannel(pose, channel);
+                pose.ResolvedObjectChannels &= ~mask;
                 if (channel.Enabled) pose.ControlledChannels |= mask;
                 else pose.ControlledChannels &= ~mask;
             }
@@ -866,7 +867,7 @@ public sealed partial class TimelineController
                 return true;
             }
             if (lastEyes?.SameLiveControls(frame) == true) return true;
-            eyes ??= editor.nativeEyeDriver.CreatePlaybackSibling(resolveRemoteCarrier, mirrorPlayback: true);
+            eyes ??= editor.nativeEyeDriver.CreatePlaybackSibling(resolveRemoteCarrier);
             if (eyes == null) return false;
             eyes.SetBinding(binding);
             if (!eyes.TryApply(frame)) return false;

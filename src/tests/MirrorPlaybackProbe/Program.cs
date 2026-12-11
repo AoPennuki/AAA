@@ -270,6 +270,12 @@ if (args is ["--room-native-carrier-unavailable", var carrierRelay])
     return;
 }
 
+if (args is ["--recording-scope"])
+{
+    RecordingScopeProbe.Run();
+    return;
+}
+
 if (args is ["--carpet-collision-sdk"])
 {
     CarpetCollisionProbe.Run();

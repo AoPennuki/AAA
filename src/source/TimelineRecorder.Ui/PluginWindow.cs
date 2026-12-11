@@ -544,12 +544,13 @@ public sealed class PluginWindow
 	internal void RouteHiddenFreeCameraInput(bool focusedScene, bool held, bool typing, bool pointerOnGameUi)
 	{
 		if (!hostUiHidden) return;
-		ApplyFreeCameraInput(focusedScene && controller.IsCameraFreeCamEnabled, held, typing, !pointerOnGameUi);
+		ApplyFreeCameraInput(focusedScene && controller.IsCameraFreeCamEnabled, held, typing, !pointerOnGameUi,
+			pointerBlocked: pointerOnGameUi);
 	}
 
-	private void ApplyFreeCameraInput(bool active, bool held, bool modal, bool sceneUnderPointer)
+	private void ApplyFreeCameraInput(bool active, bool held, bool modal, bool sceneUnderPointer, bool pointerBlocked = false)
 	{
-		freeCameraPointer = NextFreeCameraPointer(freeCameraPointer, active, held, modal, sceneUnderPointer);
+		freeCameraPointer = NextFreeCameraPointer(freeCameraPointer, active, held, modal || pointerBlocked, sceneUnderPointer);
 		controller.AllowFreeCamKeyboardInput = active && !modal;
 		AllowsFreeCameraWheel = active && !modal && sceneUnderPointer;
 	}
@@ -572,13 +573,14 @@ public sealed class PluginWindow
 		bool modal = filePicker != null || io.WantTextInput || DirectorInput.IsGameTextInputActive() ||
 			ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
 		bool uiUnderPointer = ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow) ||
-			(!studioPreview && DirectorInput.IsGamePointerOnUi());
-		bool sceneUnderPointer = inScene && !overlayOwnsPointer && !uiUnderPointer && !ImGui.IsAnyItemActive();
+			DirectorInput.IsGamePointerOnUi();
+		bool inClient = DirectorInput.IsPointerInGameClient();
+		bool sceneUnderPointer = inClient && inScene && !overlayOwnsPointer && !uiUnderPointer && !ImGui.IsAnyItemActive();
 		bool pressed = held && freeCameraPointer == PointerOwner.None;
 		// Mouse gesture ownership is decided on press and retained until release.
 		// Independently allow WASD while a bone editor owns the left mouse:
 		// blocking the mouse must never zero the entire camera framework dt.
-		ApplyFreeCameraInput(active: true, held, modal || uiUnderPointer, sceneUnderPointer);
+		ApplyFreeCameraInput(active: true, held, modal || uiUnderPointer || !inClient, sceneUnderPointer);
 		TimelineRecorder.Game.Camera.NativeControl.AaaCameraTrace.Record(
 			TimelineRecorder.Game.Camera.NativeControl.AaaCameraTrace.Stage.Route, (long)freeCameraPointer,
 			held ? 1 : 0, pressed ? 1 : 0, controller.AllowFreeCamKeyboardInput ? 1 : 0, overlayOwnsPointer ? 1 : 0);

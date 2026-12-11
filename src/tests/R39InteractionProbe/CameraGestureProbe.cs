@@ -81,6 +81,12 @@ internal static class CameraGestureProbe
         Sample(held: true, pointerOnGameUi: true);
         Report(!window.OwnsFreeCameraDrag && camera.LastFreeCameraDelta > 0, "Visible game UI owns clicks while WASD remains active");
 
+        Sample(held: true);
+        Report(!window.OwnsFreeCameraDrag, "Native UI drags keep ownership after the pointer crosses into the viewport");
+        Sample(held: false);
+        Sample(held: true);
+        Report(window.OwnsFreeCameraDrag, "A fresh scene press restores free camera drag");
+
         director.CameraTimeline.Keyframes.AddRange([
             new() { Time = 0, Position = new(1, 2, 3), LookAt = new(1, 2, 5), Fov = .7f, Distance = 2 },
             new() { Time = 1, Position = new(2, 2, 3), LookAt = new(2, 2, 5), Fov = .7f, Distance = 2 }

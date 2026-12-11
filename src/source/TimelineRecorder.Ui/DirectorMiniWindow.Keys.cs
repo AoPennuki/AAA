@@ -42,11 +42,14 @@ internal sealed partial class DirectorMiniWindow
             .Select(key => new MiniKey("root", key.Id, controller.ToDirectorActorRootTime(key.Time), actor?.Id));
         var animationKeys = animation.Keyframes.Where(key => showActorKeys && !TimelineController.IsPlaybackHold(key.Id))
             .Select(key => new MiniKey("anim", key.Id, controller.ToDirectorActorAnimationTime(key.Time), actor?.Id, key));
+        var gazeKeys = controller.MiniGazeKeyframes(actor).Where(key => showActorKeys && !TimelineController.IsPlaybackHold(key.Id))
+            .Select(key => new MiniKey("gaze", key.Id, controller.ToDirectorActorAnimationTime(key.Time), actor?.Id));
         return
         [
             new(UiText.T("相机", "Camera", "カメラ"), rowHeight * 1.5f, cameraKeys, new(.25f, .68f, 1, 1)),
             new(UiText.T("根位移", "Root Motion", "ルート移動"), rowHeight * 2.5f, rootKeys, new(.95f, .3f, .3f, 1)),
-            new(UiText.T("角色动作", "Actor Actions", "キャラクターのアクション"), rowHeight * 3.5f, animationKeys, new(1, .62f, .18f, 1))
+            new(UiText.T("角色动作", "Actor Actions", "キャラクターのアクション"), rowHeight * 3.5f, animationKeys, new(1, .62f, .18f, 1)),
+            new(UiText.T("上身/头部/眼神", "Torso/Head/Eyes", "上半身・頭・視線"), rowHeight * 4.5f, gazeKeys, new(.72f, .55f, 1, 1))
         ];
     }
 
@@ -133,6 +136,9 @@ internal sealed partial class DirectorMiniWindow
                 break;
             case "root":
                 controller.SelectActorKeyframe(controller.ActorTimeline.Keyframes.FindIndex(k => k.Id == key.Id), preview: false);
+                break;
+            case "gaze":
+                controller.SelectActorGazeKeyframe(controller.ActorAnimationTimeline.GazeKeyframes.FindIndex(k => k.Id == key.Id), preview: false);
                 break;
             case "anim":
                 controller.SelectActorAnimationKeyframe(controller.ActorAnimationTimeline.Keyframes.FindIndex(k => k.Id == key.Id), preview: false);

@@ -9,7 +9,7 @@ using TimelineRecorder.Timeline;
 
 namespace TimelineRecorder.Recording;
 
-internal sealed class SceneVfxTake(float start, bool workspace)
+internal sealed class SceneVfxTake(float start)
 {
     private readonly record struct Instance(bool Scheduled, ulong Id, uint Generation);
     private sealed record Clip(SceneObjectEntry Entry, AaaDutyVfx Last);
@@ -28,7 +28,6 @@ internal sealed class SceneVfxTake(float start, bool workspace)
 
     internal Guid Id { get; } = Guid.NewGuid();
     internal float Time { get; set; } = start;
-    internal bool Workspace { get; } = workspace;
     internal nint Layout { get; private set; }
     internal int Count => clips.Count;
     internal bool HasRead => havePlacements || haveScheduler || modelBaseline != null;

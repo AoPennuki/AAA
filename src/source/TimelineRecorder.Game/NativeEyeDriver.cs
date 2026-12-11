@@ -16,10 +16,9 @@ public sealed class NativeEyeDriver : IDisposable
     private readonly IObjectTable? objects;
     private readonly ITargetManager? targets;
     private readonly bool synchronizeConfig;
-    private bool mirrorPlayback;
     private readonly GposeNativeEyeBridge? nativeBridge;
     private string? nativeError;
-    private bool captured, yielded;
+    private bool captured, yielded, timelineOverride;
     private nint capturedActor;
     private string? bindingKey;
     private NativeEyeKeyframe? original, last;
@@ -30,12 +29,10 @@ public sealed class NativeEyeDriver : IDisposable
         this.client = client; this.config = config; this.scanner = scanner; this.log = log; this.objects = objects; this.targets = targets; this.synchronizeConfig = synchronizeConfig;
         if (scanner != null && log != null) { nativeBridge = new(scanner, log); if (objects != null && targets != null) nativeBridge.ConfigureResolver(objects, targets); }
     }
-    internal NativeEyeDriver? CreatePlaybackSibling(Func<ActorBinding, ICharacter?>? remoteResolver = null,
-        bool mirrorPlayback = false)
+    internal NativeEyeDriver? CreatePlaybackSibling(Func<ActorBinding, ICharacter?>? remoteResolver = null)
     {
         if (nativeBridge == null || scanner == null || log == null || objects == null || targets == null) return null;
-        var sibling = new NativeEyeDriver(client, config, scanner, log, objects, targets, synchronizeConfig: false)
-        { mirrorPlayback = mirrorPlayback };
+        var sibling = new NativeEyeDriver(client, config, scanner, log, objects, targets, synchronizeConfig: false);
         sibling.nativeBridge!.ResolveRemoteCarrier = remoteResolver;
         return sibling;
     }
@@ -86,13 +83,28 @@ public sealed class NativeEyeDriver : IDisposable
         else if (!yielded) Status = nativeError ?? (nativeBridge != null ? nativeBridge.Status : "已读取 GPose 原生眼开度配置。");
         return true;
     }
+    internal bool TryApplyTimeline(NativeEyeKeyframe frame)
+    {
+        if (frame.CopyLiveOverride() is not { } control)
+        {
+            if (timelineOverride) Reset();
+            return true;
+        }
+        bool wasOverriding = timelineOverride;
+        bool applied = TryApply(control);
+        timelineOverride = applied || (wasOverriding && captured);
+        return applied;
+    }
+
     public bool TryApply(NativeEyeKeyframe frame)
     {
         if (!float.IsFinite(frame.LeftOpening) || !float.IsFinite(frame.RightOpening)
             || (frame.TrackingIntensity.HasValue && !float.IsFinite(frame.TrackingIntensity.Value)) || !TryRead(out var current)) return false;
+        timelineOverride = false;
         // A new edit or playback sample explicitly takes control again. Preserve
         // the external state as the new baseline rather than locking out writes.
         if (yielded) { captured = yielded = false; original = last = null; }
+        bool initiallyCaptured = !captured;
         if (!captured) { original = current; capturedActor = nativeBridge?.TargetActor ?? 0; captured = true; }
         float tracking = Math.Clamp(frame.TrackingIntensity ?? (frame.Tracking ? 1f : 0f), 0f, 100f);
         float left = Math.Clamp(frame.LeftOpening, 0f, 100f), right = Math.Clamp(frame.RightOpening, 0f, 100f);
@@ -100,9 +112,10 @@ public sealed class NativeEyeDriver : IDisposable
         if (nativeBridge == null) { tracking = (uint)tracking; left = (uint)left; right = (uint)right; }
         var next = new NativeEyeKeyframe { Tracking = frame.Tracking, TrackingIntensity = tracking, ManualOpening = frame.ManualOpening,
             LeftOpening = left, RightOpening = right };
-        bool applied = nativeBridge?.TryApply(next, mirrorPlayback ? current : null) ?? true;
+        bool applied = nativeBridge?.TryApply(next, current) ?? true;
         if (!applied) { nativeError = nativeBridge!.Status; Status = "角色眼开度未更新：" + nativeError; return false; }
-        bool configWritten = !synchronizeConfig || !client.IsGPosing || TryWriteConfig(next);
+        bool configWritten = !synchronizeConfig || !client.IsGPosing ||
+            (!initiallyCaptured && Same(next, current)) || TryWriteConfig(next);
         if (!configWritten && nativeBridge == null) { Status = "无法写入 GPose 眼开度配置。"; return false; }
         last = next; nativeError = null;
         Status = configWritten ? "已应用绑定角色的原生眼开度参数。" : "已更新角色眼开度；GPose 配置同步失败。";
@@ -111,8 +124,8 @@ public sealed class NativeEyeDriver : IDisposable
     public void Reset()
     {
         if (captured && !yielded && original != null && TryRead(out var current) && captured && !yielded && last != null && Same(current, last))
-        { nativeBridge?.TryApply(original, mirrorPlayback ? current : null); if (synchronizeConfig && client.IsGPosing) TryWriteConfig(original); }
-        captured = yielded = false; capturedActor = 0; original = last = null;
+        { nativeBridge?.TryApply(original, current); if (synchronizeConfig && client.IsGPosing) TryWriteConfig(original); }
+        captured = yielded = timelineOverride = false; capturedActor = 0; original = last = null;
     }
     private bool TryWriteConfig(NativeEyeKeyframe f)
     {
@@ -126,9 +139,6 @@ public sealed class NativeEyeDriver : IDisposable
         }
         catch (Exception) { return false; }
     }
-    private bool Same(NativeEyeKeyframe a, NativeEyeKeyframe b) => mirrorPlayback ? a.SameLiveControls(b) :
-        a.Tracking == b.Tracking && Math.Abs((a.TrackingIntensity ?? 0) - (b.TrackingIntensity ?? 0)) < .001f &&
-        a.ManualOpening == b.ManualOpening && Math.Abs(a.LeftOpening - b.LeftOpening) < .001f &&
-        Math.Abs(a.RightOpening - b.RightOpening) < .001f;
+    private static bool Same(NativeEyeKeyframe a, NativeEyeKeyframe b) => a.SameLiveControls(b);
     public void Dispose() => Reset();
 }

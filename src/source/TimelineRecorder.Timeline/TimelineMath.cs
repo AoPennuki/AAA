@@ -251,9 +251,17 @@ public static class TimelineMath
 		else if (time >= keys[^1].Time) a = b = keys[^1];
 		float t = ReferenceEquals(a,b) || b.Interpolation == KeyframeInterpolationMode.Cut || b.Time <= a.Time ? 0 : Math.Clamp((time-a.Time)/(b.Time-a.Time),0,1);
 		if (time >= b.Time) { a = b; t = 0; }
-		sample = new NativeEyeKeyframe { Time=time, Tracking=a.Tracking, TrackingIntensity=LerpOptionalDof(a.TrackingIntensity,b.TrackingIntensity,t), ManualOpening=a.ManualOpening,
-			LeftOpening=a.LeftOpening+(b.LeftOpening-a.LeftOpening)*t,
-			RightOpening=a.RightOpening+(b.RightOpening-a.RightOpening)*t };
+		float openingBlend = a.ManualOpening && b.ManualOpening ? t : 0f;
+		float trackingBlend = a.Tracking && b.Tracking && a.LiveTrackingOverride == b.LiveTrackingOverride &&
+			a.ManualOpening == b.ManualOpening ? t : 0f;
+		sample = new NativeEyeKeyframe
+		{
+			Time = time, Tracking = a.Tracking, LiveTrackingOverride = a.LiveTrackingOverride,
+			TrackingIntensity = trackingBlend > 0f ? LerpOptionalDof(a.TrackingIntensity, b.TrackingIntensity, trackingBlend) : a.TrackingIntensity,
+			ManualOpening = a.ManualOpening,
+			LeftOpening = a.LeftOpening + (b.LeftOpening - a.LeftOpening) * openingBlend,
+			RightOpening = a.RightOpening + (b.RightOpening - a.RightOpening) * openingBlend
+		};
 		return true;
 	}
 

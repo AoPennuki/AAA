@@ -17,17 +17,17 @@
 
 该选项需要新的输出目录，WSS 证书由操作系统信任库校验。发布构建从项目配置读取正式地址。[当前验收记录](delivery/AAA-FULL-RELEASE-QA.md)
 
-## 3.0.8.2 release builds
+## 3.0.8.5 release builds
 
 Build both installation layouts with the CN 7.59 Dalamud API 15 SDK. The files use the same source, public relay and default room code.
 
 ~~~powershell
 $env:AAA_DALAMUD_SDK = Join-Path $env:APPDATA 'XIVLauncherCN/addon/Hooks/dev'
 $roomCode = (Get-Content -Raw ./default-room-code.txt).Trim()
-./build-r40.ps1 -OutputPath ./artifacts/manual-3.0.8.2 -QaDefaultRoomCode $roomCode
+./build-r40.ps1 -OutputPath ./artifacts/manual-3.0.8.5 -QaDefaultRoomCode $roomCode
 $env:AaaDefaultRoomCodeFile = (Resolve-Path ./default-room-code.txt).Path
 try {
-    ./build-r40.ps1 -OutputPath ./artifacts/dalamud-3.0.8.2 -DalamudInstall
+    ./build-r40.ps1 -OutputPath ./artifacts/dalamud-3.0.8.5 -DalamudInstall
 }
 finally {
     Remove-Item Env:AaaDefaultRoomCodeFile

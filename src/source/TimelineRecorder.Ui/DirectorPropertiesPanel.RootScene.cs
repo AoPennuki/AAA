@@ -26,7 +26,8 @@ internal sealed partial class DirectorPropertiesPanel
     private RootSceneDrag? rootSceneDrag;
     private sealed record TransformGizmoDrag(string Target, bool Scene, float Time, Matrix4x4 Request,
         Matrix4x4 Accepted, Vector3 Start, string? KeyId = null, bool Edited = false,
-        (List<ActorRootKeyframe> Keys, ActorRootKeyframe? Following)? Range = null, string? FurnitureGroup = null, string? Part = null);
+        (List<ActorRootKeyframe> Keys, ActorRootKeyframe? Following)? Range = null, string? FurnitureGroup = null, string? Part = null,
+        HashSet<string>? SceneKeys = null);
     private TransformGizmoDrag? transformGizmoDrag;
 
     internal delegate bool ViewportProjector(Vector3 world, out Vector2 screen);
@@ -47,6 +48,8 @@ internal sealed partial class DirectorPropertiesPanel
         internal string? KeyId { get; set; }
         internal bool Edited { get; set; }
         internal Vector2? AcceptedMouse { get; set; }
+        internal HashSet<string>? SceneKeys { get; init; }
+        internal Vector3 AcceptedSceneDelta { get; set; }
     }
 
     internal bool OwnsRootSceneDrag => rootSceneDrag != null || transformGizmoDrag != null;
@@ -90,7 +93,8 @@ internal sealed partial class DirectorPropertiesPanel
             Target = target, Scene = scene, Time = time, KeyId = keyId,
             Mouse = mouse, Position = position, Rotation = rotation,
             Axis = right, ScreenAxis = screenRight, SecondAxis = up, SecondScreenAxis = screenUp,
-            ScreenDeterminant = determinant
+            ScreenDeterminant = determinant,
+            SceneKeys = scene ? GetBoxedSceneTransformKeys(target, keyId) : null
         };
     }
 
@@ -111,15 +115,27 @@ internal sealed partial class DirectorPropertiesPanel
         var position = drag.Position + drag.Axis * alongFirst + drag.SecondAxis * alongSecond;
         if (!drag.Edited && position == drag.Position) return;
         string? key = drag.KeyId;
-        bool accepted = drag.Scene
-            ? controller.TryEditViewportSceneObject(drag.Target, position, drag.Rotation, !drag.Edited)
-            : controller.TryEditViewportRoot(drag.Time, key, position, drag.Rotation, !drag.Edited, out key);
+        var sceneDelta = position - drag.Position;
+        bool accepted = drag.SceneKeys is { } sceneKeys
+            ? controller.OffsetSceneObjectTracks(drag.Target, sceneKeys, sceneDelta - drag.AcceptedSceneDelta, beginEdit: !drag.Edited)
+            : drag.Scene ? controller.TryEditViewportSceneObject(drag.Target, position, drag.Rotation, !drag.Edited)
+                : controller.TryEditViewportRoot(drag.Time, key, position, drag.Rotation, !drag.Edited, out key);
         if (!accepted) return;
         if (!drag.Scene && key != null && (!drag.Edited || drag.KeyId != key))
             SelectRootSceneTimelineKey(drag.Target, key);
         drag.KeyId = key;
         drag.Edited = true;
         drag.AcceptedMouse = mouse;
+        drag.AcceptedSceneDelta = sceneDelta;
+    }
+
+    private HashSet<string>? GetBoxedSceneTransformKeys(string entryId, string? keyId)
+    {
+        if (keyId == null || state.SelectedTimelineKeys.Count < 2 ||
+            !state.SelectedTimelineKeys.Contains(TimelineController.SceneKeyToken(entryId, "scene-transform", keyId)))
+            return null;
+        var selected = state.SelectedTimelineKeys.Where(key => key.StartsWith("scene-transform:", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        return selected.Count > 1 ? selected : null;
     }
 
     internal bool PressSceneTrajectoryNode(SceneObjectEntry entry, SceneObjectFrame key, bool armDrag,
@@ -283,7 +299,11 @@ internal sealed partial class DirectorPropertiesPanel
                     TimelineKeyReference.Actor(target, "root", selectedKeyId), TimelineController.CanJoinRootTrajectoryKeys)
                 : null;
             bool shape = transformGizmoDrag?.Range != null || newRange != null;
-            if ((sceneObject ? rotateObjectHandles : rotateRootSceneHandles) && !shape) operation |= ImGuizmoOperation.Rotate;
+            var sceneKeys = transformGizmoDrag?.SceneKeys;
+            if (transformGizmoDrag == null && sceneObject && moveObjectHandles && group == null && part == null)
+                sceneKeys = GetBoxedSceneTransformKeys(target, controller.SelectedSceneTransformKeyId);
+            if ((sceneObject ? rotateObjectHandles : rotateRootSceneHandles) && !shape && sceneKeys == null)
+                operation |= ImGuizmoOperation.Rotate;
             if (operation == (ImGuizmoOperation)0) return false;
 
             var render = scene->RenderCamera;
@@ -308,7 +328,7 @@ internal sealed partial class DirectorPropertiesPanel
             {
                 if (shape) trajectoryShapePivot = null;
                 transformGizmoDrag = new(target, sceneObject, time, live, live, pivot, selectedKeyId, Range: newRange,
-                    FurnitureGroup: group, Part: part);
+                    FurnitureGroup: group, Part: part, SceneKeys: sceneKeys);
             }
             if (transformGizmoDrag is not { } drag) return interactive && ImGuizmo.IsOver();
             if (changed) drag = drag with { Request = matrix };
@@ -319,6 +339,8 @@ internal sealed partial class DirectorPropertiesPanel
                 bool accepted = drag.FurnitureGroup is { } groupId
                     ? controller.TryEditViewportFurnitureGroup(groupId, requestedPosition, requestedRotation, drag.Accepted, !drag.Edited)
                     : drag.Part is { } partId ? controller.TryEditViewportScenePart(target, partId, requestedPosition, requestedRotation, !drag.Edited)
+                    : drag.SceneKeys is { } selectedSceneKeys
+                        ? controller.OffsetSceneObjectTracks(target, selectedSceneKeys, requestedPosition - drag.Accepted.Translation, beginEdit: !drag.Edited)
                     : sceneObject ? controller.TryEditViewportSceneObject(target, requestedPosition, requestedRotation, !drag.Edited)
                     : drag.Range is { } range && key != null
                         ? controller.TryShapeViewportRoot(range.Keys, key, requestedPosition - drag.Start, !drag.Edited, range.Following)

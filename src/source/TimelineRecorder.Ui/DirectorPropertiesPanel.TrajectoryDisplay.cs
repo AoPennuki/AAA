@@ -176,8 +176,9 @@ internal sealed partial class DirectorPropertiesPanel
         state.SelectedActorId = null;
         state.ActorTrackOverview = false;
         state.ActorPickerVisible = false;
-        state.ClearTimelineKeySelection();
-        state.SelectedTimelineKeys.Add(TimelineController.SceneKeyToken(entry.Id, state.ActiveTimelineTrack, key.Id));
+        string token = TimelineController.SceneKeyToken(entry.Id, state.ActiveTimelineTrack, key.Id);
+        if (!state.SelectedTimelineKeys.Contains(token)) state.ClearTimelineKeySelection();
+        state.SelectedTimelineKeys.Add(token);
         return true;
     }
 }

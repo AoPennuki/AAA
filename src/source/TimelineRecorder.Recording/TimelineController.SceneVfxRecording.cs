@@ -17,12 +17,10 @@ public sealed partial class TimelineController
             $"Scene capture · {take.Count} clips · {take.Time:0.000}s", $"シーン収録 · {take.Count} クリップ · {take.Time:0.000}s")
         : UiText.T("等待场景加载。", "Waiting for the scene to load.", "シーンの読み込みを待機中です。");
 
-    internal void StartSceneVfxRecording() => BeginSceneVfxRecording(workspace: IsActorWorkspaceRecording);
-
-    private void BeginSceneVfxRecording(bool workspace)
+    internal void StartSceneVfxRecording()
     {
         if (sceneVfxTake != null || IsDirectorPlaying || ReadNativeSceneVfx == null) return;
-        sceneVfxTake = new(workspace ? actorWorkspaceRecordTime : DirectorCurrentTime, workspace);
+        sceneVfxTake = new(DirectorCurrentTime);
         sceneVfxRecordingResult = null;
     }
 
@@ -35,7 +33,7 @@ public sealed partial class TimelineController
             StopSceneVfxRecording();
             return;
         }
-        take.Time = take.Workspace ? actorWorkspaceRecordTime : take.Time + elapsed;
+        take.Time += elapsed;
         if (frame != null) take.Observe(frame);
     }
 

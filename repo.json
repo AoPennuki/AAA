@@ -4,9 +4,9 @@
     "Name": "AAA-创意工坊",
     "Punchline": "自由创作动画吧！",
     "Description": "自由创作动画吧！",
-    "Changelog": "自由世界新增原生地毯碰撞及独立控制栏。",
+    "Changelog": "修复拖动时间轴和暂停后预览景深失效的问题。",
     "InternalName": "TimelineRecorder",
-    "AssemblyVersion": "3.0.8.2",
+    "AssemblyVersion": "3.0.8.5",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "EffectiveApiLevel": 15,
@@ -23,9 +23,9 @@
     "_cn": true,
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1796921438,
-    "DownloadLinkInstall": "https://github.com/AoPennuki/AAA/releases/download/v3.0.8.2/AAA-3.0.8.2-DALAMUD.zip",
-    "DownloadLinkUpdate": "https://github.com/AoPennuki/AAA/releases/download/v3.0.8.2/AAA-3.0.8.2-DALAMUD.zip",
-    "IconUrl": "https://raw.githubusercontent.com/AoPennuki/AAA/v3.0.8.2/src/source/images/icon.png"
+    "LastUpdate": 1796987215,
+    "DownloadLinkInstall": "https://github.com/AoPennuki/AAA/releases/download/v3.0.8.5/AAA-3.0.8.5-DALAMUD.zip",
+    "DownloadLinkUpdate": "https://github.com/AoPennuki/AAA/releases/download/v3.0.8.5/AAA-3.0.8.5-DALAMUD.zip",
+    "IconUrl": "https://raw.githubusercontent.com/AoPennuki/AAA/v3.0.8.5/src/source/images/icon.png"
   }
 ]

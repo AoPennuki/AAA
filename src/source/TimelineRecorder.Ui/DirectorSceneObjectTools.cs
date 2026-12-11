@@ -48,6 +48,8 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
     private string? expandedCustomAssembly;
     private string partSearch = "";
     private readonly HashSet<string> assemblySelection = new(StringComparer.Ordinal);
+    private Vector2? assemblyBoxStart;
+    private string? assemblySelectionAnchor;
     private string customAssemblyName = "";
     private readonly WorldModelHoverPreview assemblyPreview = new();
 
@@ -58,6 +60,7 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
             DrawAddButton(vfx: false);
             DrawCreateSceneAssembly();
             DrawFurnitureCopy();
+            DrawSceneCapture();
         }
         if (UiLayout.Header(UiText.T("VFX##tools_vfx", "VFX##tools_vfx"), initialOpen: true))
             DrawAddButton(vfx: true);
@@ -283,21 +286,26 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
             window.OpenSaveFile(UiText.T("导出物体和 VFX 存档", "Export Object and VFX Archive", "オブジェクトとVFXを書き出す"), ".gaaa",
                 sceneObjectArchivePath.Length > 0 ? sceneObjectArchivePath : DefaultArchivePath(), SaveSceneObjectArchive);
         if (archiveStatus != null) ImGui.TextWrapped(archiveStatus);
-        if (vfx)
-        {
-            ImGui.BeginDisabled(controller.IsDirectorPlaying && !controller.IsSceneVfxRecording);
-            if (ImGui.SmallButton(controller.IsSceneVfxRecording
-                    ? UiText.T("停止场景录制", "Stop Scene Capture", "シーン収録を停止")
-                    : UiText.T("录制场景变化", "Capture Scene Changes", "シーンの変化を収録")))
-            {
-                if (controller.IsSceneVfxRecording) controller.StopSceneVfxRecording();
-                else controller.StartSceneVfxRecording();
-            }
-            ImGui.EndDisabled();
-            if (controller.SceneVfxRecordingStatus is { } status) ImGui.TextWrapped(status);
-        }
+        if (!vfx) DrawSceneCapture();
 
         DrawEntries(vfx ? VfxKinds : WorldWorkspaceKinds);
+    }
+
+    private void DrawSceneCapture()
+    {
+        ImGui.BeginDisabled(controller.IsDirectorPlaying && !controller.IsSceneVfxRecording);
+        if (ImGui.SmallButton(controller.IsSceneVfxRecording
+                ? UiText.T("停止场景检测", "Stop Scene Capture", "シーン検出を停止")
+                : UiText.T("检测场景变化", "Capture Scene Changes", "シーンの変化を検出")))
+        {
+            if (controller.IsSceneVfxRecording) controller.StopSceneVfxRecording();
+            else controller.StartSceneVfxRecording();
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(UiText.T("单独检测并记录场景模型和特效变化。", "Capture changes to scene models and effects independently.",
+                "シーンモデルとエフェクトの変化を個別に記録します。"));
+        if (controller.SceneVfxRecordingStatus is { } status) ImGui.TextWrapped(status);
     }
 
     private void DrawCreateSceneAssembly()
@@ -306,6 +314,8 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
         if (ImGui.SmallButton(UiText.T("创建物件组合", "Create Object Group")))
         {
             assemblySelection.Clear();
+            assemblyBoxStart = null;
+            assemblySelectionAnchor = null;
             customAssemblyName = "";
             ImGui.OpenPopup(popup);
         }
@@ -316,20 +326,14 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
         if (ImGui.BeginChild("##custom_assembly_members",
             new Vector2(320, Math.Max(2, Math.Min(available.Length, 9)) * ImGui.GetFrameHeightWithSpacing()), false))
         {
-            foreach (var entry in available)
-            {
-                bool selected = assemblySelection.Contains(entry.Id);
-                if (ImGui.Checkbox($"{entry.Name}##{entry.Id}", ref selected))
-                {
-                    if (selected) assemblySelection.Add(entry.Id);
-                    else assemblySelection.Remove(entry.Id);
-                }
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip(entry.Path);
-            }
+            DrawAssemblyMemberSelection(available);
             if (available.Length < 2)
                 ImGui.TextDisabled(UiText.T("先添加至少两个世界物体", "Add at least two world objects first"));
         }
         ImGui.EndChild();
+        if (available.Length >= 2)
+            ImGui.TextDisabled(UiText.T("Shift＋拖动框选，Shift＋点击选范围", "Shift-drag to box-select or Shift-click for a range",
+                "Shift＋ドラッグで範囲選択、Shift＋クリックで連続選択"));
         ImGui.BeginDisabled(assemblySelection.Count < 2 || controller.IsDirectorPlaying);
         if (ImGui.Button(UiText.T("组成一组", "Group")) &&
             controller.CreateSceneAssembly(assemblySelection, customAssemblyName) is { } assembly)
@@ -340,6 +344,65 @@ internal sealed class DirectorSceneObjectTools(TimelineController controller, Pl
         }
         ImGui.EndDisabled();
         ImGui.EndPopup();
+    }
+
+    private void DrawAssemblyMemberSelection(SceneObjectEntry[] entries)
+    {
+        bool shift = DirectorInput.IsShiftDown();
+        var mouse = ImGui.GetMousePos();
+        bool arm = shift && ImGui.IsWindowHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
+        if (arm) assemblyBoxStart = mouse;
+        bool selecting = assemblyBoxStart.HasValue;
+        var start = assemblyBoxStart.GetValueOrDefault();
+        var min = Vector2.Min(start, mouse);
+        var max = Vector2.Max(start, mouse);
+        bool drag = selecting && Vector2.DistanceSquared(start, mouse) > 16;
+        bool released = selecting && !ImGui.IsMouseDown(ImGuiMouseButton.Left);
+        string? hovered = null;
+
+        foreach (var entry in entries)
+        {
+            ImGui.PushID(entry.Id);
+            bool selected = assemblySelection.Contains(entry.Id);
+            if (ImGui.Selectable(entry.Name + "##assembly_member", selected) && !selecting && !shift)
+            {
+                if (!assemblySelection.Add(entry.Id)) assemblySelection.Remove(entry.Id);
+                assemblySelectionAnchor = entry.Id;
+            }
+            if (ImGui.IsItemHovered())
+            {
+                hovered = entry.Id;
+                if (!selecting && entry.Path.Length != 0) ImGui.SetTooltip(entry.Path);
+            }
+            if (drag && released && ImGui.IsItemVisible())
+            {
+                var rowMin = ImGui.GetItemRectMin();
+                var rowMax = ImGui.GetItemRectMax();
+                if (rowMax.X >= min.X && rowMin.X <= max.X && rowMax.Y >= min.Y && rowMin.Y <= max.Y)
+                    assemblySelection.Add(entry.Id);
+            }
+            ImGui.PopID();
+        }
+
+        if (drag)
+        {
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRectFilled(min, max, 0x303388ff);
+            draw.AddRect(min, max, 0xff3388ff);
+        }
+        if (!released) return;
+        assemblyBoxStart = null;
+        if (drag || hovered == null) return;
+
+        int last = Array.FindIndex(entries, entry => entry.Id == hovered);
+        int first = Array.FindIndex(entries, entry => entry.Id == assemblySelectionAnchor);
+        if (first < 0)
+        {
+            assemblySelectionAnchor = hovered;
+            first = last;
+        }
+        for (int index = Math.Min(first, last); index <= Math.Max(first, last); index++)
+            assemblySelection.Add(entries[index].Id);
     }
 
     private void DrawEntries(SceneObjectKind[] kinds)

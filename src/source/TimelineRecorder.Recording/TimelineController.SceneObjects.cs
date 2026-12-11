@@ -273,6 +273,35 @@ public sealed partial class TimelineController
         if (applyPreview) ApplySceneEditorPreview(entry, frame);
     }
 
+    internal bool OffsetSceneObjectTracks(string activeId, IReadOnlySet<string> selectedKeys, Vector3 worldDelta,
+        bool beginEdit = true)
+    {
+        if (IsDirectorPlaying || IsSceneVfxRecording || !ActorRootKeyframe.IsFinitePosition(worldDelta) ||
+            worldDelta == Vector3.Zero || sceneObjects.Find(entry => entry.Id == activeId) is not { } active)
+            return false;
+
+        var selected = sceneObjects.Where(entry => SceneObjectKeyTokens(entry).Any(selectedKeys.Contains)).ToArray();
+        if (selected.Length == 0) selected = [active];
+        var roots = selected.Select(entry => ParentAssembly(entry) ?? entry).Distinct().ToArray();
+        if (roots.Any(entry => entry.Kind == SceneObjectKind.ActorVfx || IsRoomSceneReplica(entry) || IsLiveSceneMirror(entry)))
+            return false;
+        var frames = roots.SelectMany(entry => entry.Keys.Prepend(entry.Initial)).ToArray();
+        if (frames.Any(frame => !ActorRootKeyframe.IsFinitePosition(frame.Value.Position + worldDelta))) return false;
+
+        if (beginEdit)
+            BeginWorldSceneKeyEdit(roots.SelectMany(SceneKeyTokens).ToHashSet(StringComparer.Ordinal), roots, includeWorld: false);
+        foreach (var frame in frames)
+        {
+            var value = frame.Value;
+            value.Position += worldDelta;
+            frame.Value = value;
+        }
+        sceneFrameDraft = null;
+        heldScenePlaybackFrame = null;
+        RefreshRetimedSceneObjects(roots);
+        return true;
+    }
+
     internal bool ResetSceneObjectParameters(string id, string group)
     {
         var entry = sceneObjects.Find(candidate => candidate.Id == id);

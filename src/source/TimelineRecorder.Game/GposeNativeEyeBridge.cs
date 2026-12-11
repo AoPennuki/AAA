@@ -120,10 +120,10 @@ internal sealed class GposeNativeEyeBridge(ISigScanner scanner, IPluginLog log)
             setTracking!(context, actor, frame.Tracking ? (byte)1 : (byte)0, intensity);
         if (previous is null || previous.ManualOpening != frame.ManualOpening)
             setManual!(context, actor, frame.ManualOpening ? (byte)1 : (byte)0);
-        if (previous is null || frame.ManualOpening && (!previous.ManualOpening ||
+        if (frame.ManualOpening && (previous is null || !previous.ManualOpening ||
             Math.Abs(previous.LeftOpening - frame.LeftOpening) >= NativeEyeKeyframe.LiveWriteTolerance))
             setOpening!(context, actor, 0, Math.Clamp(frame.LeftOpening, 0, 100) / 100f);
-        if (previous is null || frame.ManualOpening && (!previous.ManualOpening ||
+        if (frame.ManualOpening && (previous is null || !previous.ManualOpening ||
             Math.Abs(previous.RightOpening - frame.RightOpening) >= NativeEyeKeyframe.LiveWriteTolerance))
             setOpening!(context, actor, 1, Math.Clamp(frame.RightOpening, 0, 100) / 100f);
         Status = objects != null ? "已向 AAA 绑定角色写入原生眼开度参数。" : "已向 GPose 选中角色写入原生眼开度参数。";

@@ -52,7 +52,8 @@ internal static class DirectorInput
 	{
 		if (FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Addresses.Instance.Value == 0) return false;
 		var ui = RaptureAtkModule.Instance();
-		return ui != null && ui->IsUiVisible && ui->AtkCollisionManager.IntersectingCollisionNode != null;
+		return ui != null && ui->IsUiVisible &&
+			(ui->AtkCollisionManager.IntersectingCollisionNode != null || ui->AtkCollisionManager.IntersectingAddon != null);
 	}
 
 	internal static unsafe bool IsGameTextInputActive()
@@ -61,6 +62,29 @@ internal static class DirectorInput
 		var ui = RaptureAtkModule.Instance();
 		return ui != null && ui->IsTextInputActive();
 	}
+
+	internal static bool IsPointerInGameClient()
+	{
+		nint window = GetForegroundWindow();
+		return window != 0 && GetCursorPos(out var point) && ScreenToClient(window, ref point) &&
+			GetClientRect(window, out var rect) && point.X >= rect.Left && point.X < rect.Right &&
+			point.Y >= rect.Top && point.Y < rect.Bottom;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct PointerPoint { internal int X, Y; }
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct ClientRect { internal int Left, Top, Right, Bottom; }
+
+	[DllImport("user32.dll")]
+	private static extern bool GetCursorPos(out PointerPoint point);
+
+	[DllImport("user32.dll")]
+	private static extern bool ScreenToClient(nint window, ref PointerPoint point);
+
+	[DllImport("user32.dll")]
+	private static extern bool GetClientRect(nint window, out ClientRect rect);
 
 	[DllImport("user32.dll")]
 	private static extern nint GetForegroundWindow();

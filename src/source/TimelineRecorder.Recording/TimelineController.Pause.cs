@@ -245,5 +245,10 @@ public sealed partial class TimelineController
         if (!preserveCameraDuringCleanup && !(IsCameraRecording && cameraDriver.IsFreeCameraEnabled))
             cameraDriver.StopPlayback();
     }
-    private void ReleaseDofOutput(){if(!preserveCameraDuringCleanup)cameraDofDriver.Reset();}
+    private void ReleaseDofOutput()
+    {
+        if (preserveCameraDuringCleanup) return;
+        dofPreviewActive = false;
+        cameraDofDriver.Reset();
+    }
 }

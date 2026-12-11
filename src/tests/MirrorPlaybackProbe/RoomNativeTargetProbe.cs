@@ -388,7 +388,7 @@ internal static class RoomNativeTargetProbe
 
     private static void VerifyRecordedSceneModel(NativeSceneModel native)
     {
-        var take = new TimelineRecorder.Recording.SceneVfxTake(0, workspace: false);
+        var take = new TimelineRecorder.Recording.SceneVfxTake(0);
         AddFrame(0);
         AddFrame(1, native);
         var moved = native with { Position = native.Position + Vector3.UnitZ, Visible = false };

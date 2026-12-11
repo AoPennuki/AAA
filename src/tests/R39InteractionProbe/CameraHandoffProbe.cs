@@ -1034,6 +1034,86 @@ internal static class CameraHandoffProbe
 
     private static T Stub<T>() where T : class => DispatchProxy.Create<T, RootSourceProbe.NullProxy>();
 
+    internal static void VerifyStickyDof()
+    {
+        var camera = new Camera();
+        var dof = new RecordingDof { FixtureFocusDistance = 8 };
+        using var controller = Create(camera, dof: dof);
+        controller.ReadCurrentCameraDofToManual();
+        controller.ManualCameraDofFrame.FocusDistance = 20;
+        controller.ManualCameraDofFrame.ManualFocus = true;
+        CheckFocused(controller.ApplyManualCameraDof(), "manual DoF preview applies");
+        dof.FixtureFocusDistance = 80;
+        CheckFocused(controller.ReadCurrentCameraDofToManual() && controller.ManualCameraDofFrame.FocusDistance == 20,
+            "live readback retains authored focus while manual preview is active");
+        controller.ManualCameraDofFrame.FNumber = 2;
+        CheckFocused(controller.ApplyManualCameraDof() && dof.Last is { FocusDistance: 20, FNumber: 2 },
+            "adjusting the aperture preserves the manual focus");
+        CheckFocused(controller.ResetCameraDofToCurrentDefaults() && controller.ManualCameraDofFrame.FocusDistance == 80,
+            "reset releases the manual preview");
+        camera.SetFreeCameraEnabled(true);
+        controller.CameraTimeline.DofKeyframes.AddRange([new() { Time = 0, FocusDistance = 10 },
+            new() { Time = 1, FocusDistance = 20 }]);
+        controller.PlayDirector();
+        controller.Update(.1f);
+        CheckFocused(camera.IsFreeCameraEnabled && camera.LastApplied == null && dof.Last?.FocusDistance > 10,
+            "DoF-only playback advances with free camera still in control of motion");
+        Console.WriteLine("PASS stable manual DoF preview and DoF-only playback with free camera");
+    }
+
+    internal static void VerifyDofTrackPreview()
+    {
+        var camera = new Camera();
+        var dof = new RecordingDof { FixtureFocusDistance = 80 };
+        using var controller = Create(camera, dof: dof);
+        controller.UseSafeCameraBackend = true;
+        controller.CameraTimeline.DofKeyframes.AddRange([
+            new() { Id = "near", Time = 0, Enabled = true, ManualFocus = true, FocusDistance = 10, FNumber = 2 },
+            new() { Id = "far", Time = 2, Enabled = true, ManualFocus = true, FocusDistance = 30, FNumber = 6 },
+        ]);
+
+        controller.SetDirectorCurrentTime(.5f, evaluate: true);
+        CheckFocused(!controller.IsUsingExperimentalCameraBackend && camera.LastApplied == null &&
+            dof.Last is { Enabled: true, ManualFocus: true, FocusDistance: 15, FNumber: 3 },
+            "unified timeline scrubs native DoF with the safe camera backend");
+        CheckFocused(controller.ReadCurrentCameraDofToManual() &&
+            controller.ManualCameraDofFrame is { FocusDistance: 15, FNumber: 3 },
+            "inspector readback keeps the previewed key sample");
+
+        int writes = dof.ApplyCount;
+        controller.SetDirectorCurrentTime(1, evaluate: false);
+        CheckFocused(dof.ApplyCount == writes, "a passive cursor move leaves DoF output untouched");
+        controller.SelectCameraDofKeyframe(1, preview: true);
+        CheckFocused(dof.Last is { FocusDistance: 30, FNumber: 6 }, "selecting a DoF key previews its exact values");
+
+        controller.SetDirectorCurrentTime(0, evaluate: true);
+        controller.PlayDirector();
+        controller.ReleaseCameraControl();
+        writes = dof.ApplyCount;
+        controller.Update(.1f);
+        CheckFocused(dof.ApplyCount == writes, "background playback respects released camera control");
+        controller.SetDirectorCurrentTime(.5f, evaluate: true);
+        CheckFocused(controller.IsPlaybackPaused && dof.Last is { FocusDistance: 15 },
+            "explicit scrubbing previews DoF after camera control was released");
+        controller.SetCameraCurrentTime(1, evaluate: true);
+        CheckFocused(dof.Last is { FocusDistance: 20 }, "the camera timeline previews DoF after release");
+        controller.SetCameraDofCurrentTime(1.5f, preview: true);
+        CheckFocused(dof.Last is { FocusDistance: 25 } && camera.LastApplied == null,
+            "the DoF editor previews without taking over camera motion");
+
+        controller.SetCameraTrackEnabled("dof", false);
+        writes = dof.ApplyCount;
+        controller.SetDirectorCurrentTime(.5f, evaluate: true);
+        controller.SelectCameraDofKeyframe(0, preview: true);
+        CheckFocused(dof.ApplyCount == writes, "muted DoF is not applied by scrubbing or selecting a key");
+        Console.WriteLine("PASS DoF track preview with safe camera, released camera, key selection, and mute");
+    }
+
+    private static void CheckFocused(bool value, string scenario)
+    {
+        if (!value) throw new InvalidOperationException(scenario);
+    }
+
     private sealed class RecordingDof : ICameraDofDriver
     {
         public string Status => "";

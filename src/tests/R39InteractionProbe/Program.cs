@@ -2,6 +2,14 @@ using System.Numerics;
 using TimelineRecorder.Game;
 using TimelineRecorder.Timeline;
 
+if (args is ["--dof-camera-pointer"])
+{
+    CameraHandoffProbe.VerifyStickyDof();
+    CameraHandoffProbe.VerifyDofTrackPreview();
+    CameraGestureProbe.Verify();
+    return;
+}
+
 if (args is ["--scene-vfx-take"])
 {
     SceneVfxTakeProbe.Verify();

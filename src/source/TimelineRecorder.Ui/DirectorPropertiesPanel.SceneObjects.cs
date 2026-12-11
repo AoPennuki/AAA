@@ -11,6 +11,7 @@ internal sealed partial class DirectorPropertiesPanel
 {
     private (string Entry, string? Key, float Time)? sceneEditGesture;
     private string? furnitureGroupDrag;
+    private Vector3 sceneTrackOffset;
 
     private void DrawSceneObjectProperties()
     {
@@ -96,6 +97,21 @@ internal sealed partial class DirectorPropertiesPanel
             ImGui.TextDisabled(UiText.T("绑定锚点目前随角色和特效资源决定。", "The actor and effect asset determine the attachment anchor."));
             DrawSceneActorBinding(entry, caster: true);
             DrawSceneActorBinding(entry, caster: false);
+        }
+
+        if (entry.Kind != SceneObjectKind.ActorVfx && !controller.IsRoomSceneReplica(entry))
+        {
+            ImGui.BeginDisabled(controller.IsDirectorPlaying || controller.IsSceneVfxRecording);
+            ImGui.InputFloat3(UiText.T("整体偏移 XYZ", "Whole Track Offset XYZ", "トラック全体のオフセット XYZ"),
+                ref sceneTrackOffset);
+            if (ImGui.SmallButton(UiText.T("应用偏移", "Apply Offset", "オフセットを適用")) &&
+                controller.OffsetSceneObjectTracks(entry.Id, state.SelectedTimelineKeys, sceneTrackOffset))
+                sceneTrackOffset = Vector3.Zero;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(UiText.T("平移框选物体的初始位置和全部变换关键帧。无框选时平移当前物体。",
+                    "Translate the initial placement and all transform keys of the selected objects, or the current object.",
+                    "選択したオブジェクトの初期位置と全キーフレームを移動します。選択がない場合は現在のオブジェクトに適用します。"));
+            ImGui.EndDisabled();
         }
 
         if (controller.SelectedSceneTransformKeyId != null && ImGui.SmallButton(UiText.T("返回初始参数", "Initial Parameters", "初期パラメータ")))

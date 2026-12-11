@@ -10,18 +10,18 @@ AAA is an in-game animation and cinematography toolkit for the Chinese FINAL FAN
 
 Add this custom plugin repository in Dalamud, then search for **AAA-创意工坊** in the installer. Existing installations from the same repository can update in place.
 
-\`\`\`text
+```text
 https://raw.githubusercontent.com/AoPennuki/AAA/main/repo.json
-\`\`\`
+```
 
-For a manual install, download and extract the [3.0.8.2 manual package](https://github.com/AoPennuki/AAA/releases/download/v3.0.8.2/AAA-3.0.8.2.zip) and load the root \`AAA.dll\` as a development plugin. Enable one installation at a time.
+For a manual install, download and extract the [3.0.8.5 manual package](https://github.com/AoPennuki/AAA/releases/download/v3.0.8.5/AAA-3.0.8.5.zip) and load the root `AAA.dll` as a development plugin. Enable one installation at a time.
 
-- \`/AAA on\` opens the panel.
-- \`/AAA off\` closes it.
+- `/AAA on` opens the panel.
+- `/AAA off` closes it.
 
-[Release notes](delivery/3.0.8.2.md) · [Build instructions](BUILD.md) · [License](LICENSE) · [Third-party notices](src/THIRD_PARTY_NOTICES.md)
+[Release notes](delivery/3.0.8.5.md) · [Build instructions](BUILD.md) · [License](LICENSE) · [Third-party notices](src/THIRD_PARTY_NOTICES.md)
 
-Version 3.0.8.2 has the default room code `XX0A-19B5-1EC3`. Pressing **Join Room** with the field empty uses this code. Entering another code takes precedence.
+Version 3.0.8.5 has the default room code `XX0A-19B5-1EC3`. Pressing **Join Room** with the field empty uses this code. Entering another code takes precedence.
 
 Free World starts from an inn room in the public build. Open **Free World → Free Movement → Carpet Collision** for the new collision controls and floating bar.
 
@@ -29,6 +29,7 @@ Free World starts from an inn room in the public build. Open **Free World → Fr
 
 | Version | Source | Download |
 | --- | --- | --- |
+| 3.0.8.2 | [Source](https://github.com/AoPennuki/AAA/tree/v3.0.8.2) | [Download](https://github.com/AoPennuki/AAA/releases/tag/v3.0.8.2) |
 | 3.0.7.5 | [Source](https://github.com/AoPennuki/AAA/tree/v3.0.7.5) | [Download](https://github.com/AoPennuki/AAA/releases/tag/v3.0.7.5) |
 | 3.0.6.9 | [Source](https://github.com/AoPennuki/AAA/tree/v3.0.6.9) | [Download](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.9) |
 | 3.0.6.8 | [Source](https://github.com/AoPennuki/AAA/tree/v3.0.6.8-R41) | [Download](https://github.com/AoPennuki/AAA/releases/tag/v3.0.6.8-R41) |

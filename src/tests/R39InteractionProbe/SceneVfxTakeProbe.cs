@@ -8,7 +8,7 @@ internal static class SceneVfxTakeProbe
 {
     internal static void Verify()
     {
-        var take = new SceneVfxTake(2, false);
+        var take = new SceneVfxTake(2);
         var ambient = Sample(1, 1, 1, null);
         var placement = Sample(2, 2, 4, null);
         var moving = Sample(1, 3, 8, 40);

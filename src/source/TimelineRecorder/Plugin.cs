@@ -48,7 +48,7 @@ public sealed class Plugin(IDalamudPluginInterface pluginInterface, ICommandMana
 
 internal sealed class PluginRuntime
 {
-	internal const string BuildVersion = "3.0.8.2";
+	internal const string BuildVersion = "3.0.8.5";
 	internal const string ProductName = "AAA-创意工坊";
 	internal const string DisplayVersion = BuildVersion;
 
@@ -264,8 +264,10 @@ internal sealed class PluginRuntime
 			HyWorld = new HyWorldPanel(hyWorld, hyMotion, hyMounts, textureProvider, hyCarpet, gameGui),
 			NativeMapStages = nativeMapStages,
 		};
-		nativeCameraBackend.OwnsViewportDrag = () => window.OwnsFreeCameraDrag;
-		nativeCameraBackend.AllowsViewportWheel = () => window.AllowsFreeCameraWheel;
+		nativeCameraBackend.OwnsViewportDrag = () => window.OwnsFreeCameraDrag &&
+			DirectorInput.IsPointerInGameClient() && !DirectorInput.IsGamePointerOnUi();
+		nativeCameraBackend.AllowsViewportWheel = () => window.AllowsFreeCameraWheel &&
+			DirectorInput.IsPointerInGameClient() && !DirectorInput.IsGamePointerOnUi();
 		this.framework.Update += OnFrameworkUpdate;
 		this.clientState.TerritoryChanged += OnTerritoryChanged;
 		this.clientState.Logout += OnLogout;
@@ -620,7 +622,8 @@ internal sealed class PluginRuntime
 					!pluginInterface.UiBuilder.CutsceneActive && DirectorInput.IsGameForeground();
 				window.RouteHiddenFreeCameraInput(focused,
 					focused && (DirectorInput.IsNativeKeyDown(0x01) || DirectorInput.IsNativeKeyDown(0x02)),
-					focused && DirectorInput.IsGameTextInputActive(), focused && DirectorInput.IsGamePointerOnUi());
+					focused && DirectorInput.IsGameTextInputActive(),
+					focused && (!DirectorInput.IsPointerInGameClient() || DirectorInput.IsGamePointerOnUi()));
 			}
 			controller.Update(elapsed);
 		}
